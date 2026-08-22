@@ -1,117 +1,435 @@
-/* ZuseRemote - TV-Portal auf dem PC
+/* ZuseRemote - TV-Portal auf dem Surface
  *
  * Im Vorgaengerprojekt war das Portal eine lose HTML-Datei ohne Verbindung zum
- * Server. Die Fernbedienung konnte es nur blind ueber Pfeiltasten steuern: Man
- * druckte am Handy mehrfach "runter" und sah ueber den Bildschirmstream, wo der
- * Auswahlbalken gerade stand.
+ * Server. Die Fernbedienung konnte es nur blind ueber Pfeiltasten steuern.
+ * Hier meldet sich die Seite beim Server an und bekommt Sendernamen geschickt.
  *
- * Hier meldet sich die Seite selbst beim Server an. Das Handy schickt dann den
- * Sendernamen, und der Server reicht ihn durch.
+ * Vier Dinge aus LiveTV6.html sind hier wieder drin, die beim ersten Neubau
+ * verlorengegangen waren:
+ *
+ *   - Untertitel ein- und ausschalten (der CC-Knopf am Handy lief ins Leere)
+ *   - Untertitel beim Senderwechsel abschalten, sonst blenden manche Sender
+ *     sie von sich aus ein
+ *   - Auswahlbalken mit Pfeiltasten, getrennt vom laufenden Sender
+ *   - Beim Start den zuletzt gesehenen Sender wieder aufnehmen
  */
 
 (() => {
   "use strict";
 
-  const $ = (sel) => document.querySelector(sel);
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
+
   const video = $("#player");
   const dot = $("#dot");
   const stateLabel = $("#state");
 
   let hls = null;
-  let channels = [];
-  let current = "";
+  let channels = [];          // flach, in Anzeigereihenfolge
+  let grouped = [];           // wie vom Server gebuendelt
+  let current = "";           // laufender Sender
+  let cursor = 0;             // Auswahlbalken der Pfeiltasten
+  let showHidden = false;
+  let closedGroups = new Set(load("zuse.closedGroups", []));
 
-  function showOverlay(name, sub) {
+  function load(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+    catch (e) { return fallback; }
+  }
+  function store(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* egal */ }
+  }
+
+  let toastTimer = null;
+  function toast(text) {
+    const el = $("#toast");
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  let overlayTimer = null;
+  function overlay(name, sub) {
     $("#ov-name").textContent = name;
     $("#ov-sub").textContent = sub || "";
     const el = $("#overlay");
     el.classList.add("show");
-    clearTimeout(showOverlay.timer);
-    showOverlay.timer = setTimeout(() => el.classList.remove("show"), 3500);
+    clearTimeout(overlayTimer);
+    overlayTimer = setTimeout(() => el.classList.remove("show"), 4000);
   }
 
+  // --- Untertitel -----------------------------------------------------------
+
+  const Subtitles = {
+    get on() {
+      for (const track of video.textTracks) {
+        if (track.mode === "showing") return true;
+      }
+      return false;
+    },
+
+    set(on) {
+      for (const track of video.textTracks) {
+        track.mode = on ? "showing" : "disabled";
+      }
+      $("#btn-subs").classList.toggle("on", on);
+    },
+
+    toggle() {
+      // Ehrlich bleiben: viele Sender liefern gar keine Untertitelspur. Ohne
+      // diese Pruefung wechselt der Knopf seinen Zustand und tut so, als
+      // haette er etwas bewirkt.
+      if (!video.textTracks.length) {
+        overlay(current || "Untertitel", "Dieser Sender bietet keine Untertitel");
+        $("#btn-subs").classList.remove("on");
+        return false;
+      }
+      const neu = !this.on;
+      this.set(neu);
+      overlay(current || "Untertitel", "Untertitel " + (neu ? "an" : "aus"));
+      return neu;
+    },
+
+    // Beim Senderwechsel abschalten. Manche Sender blenden sie sonst von
+    // selbst ein, und man sitzt mit Untertiteln da, die niemand wollte.
+    forceOff() {
+      // Zweimal: die Spuren erscheinen erst, nachdem das Manifest gelesen ist.
+      this.set(false);
+      setTimeout(() => this.set(false), 600);
+      setTimeout(() => this.set(false), 2000);
+    },
+  };
+
   // --- Wiedergabe -----------------------------------------------------------
+
+  /**
+   * Wiedergabe starten und den Fall abfangen, dass der Browser sie verweigert.
+   *
+   * Browser lassen Ton erst zu, wenn der Anwender die Seite einmal beruehrt
+   * hat. Genau das ist beim Portal aber nicht gegeben: es oeffnet sich beim
+   * Hochfahren von selbst und nimmt den letzten Sender wieder auf - ohne dass
+   * jemand etwas angetippt haette. Ohne diese Behandlung stuende dort ein
+   * schwarzes Bild ohne jeden Hinweis.
+   *
+   * Zwei Auswege, beide hier drin: erst stumm weiterversuchen, damit wenigstens
+   * ein Bild da ist, und dazu einen deutlichen Hinweis einblenden.
+   */
+  function startPlayback(name) {
+    video.play().then(() => {
+      $("#tapstart").classList.remove("show");
+    }).catch(() => {
+      video.muted = true;
+      video.play().then(() => {
+        $("#tapstart").classList.add("show");
+        overlay(name, "Ton gesperrt – zum Einschalten antippen");
+      }).catch(() => {
+        $("#tapstart").classList.add("show");
+        overlay(name, "Wiedergabe gesperrt – zum Starten antippen");
+      });
+    });
+  }
 
   function play(name, url) {
     $("#idle").style.display = "none";
     current = name;
     markPlaying(name);
-    showOverlay(name, "wird geladen…");
+    store("zuse.lastChannel", name);
+
+    const eintrag = channels.find((c) => c.name === name);
+    overlay(name, eintrag && eintrag.resolution ? eintrag.resolution : "wird geladen…");
 
     if (hls) { hls.destroy(); hls = null; }
 
     if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      // Safari kann HLS von Haus aus.
       video.src = url;
-      video.play().catch(() => {});
+      startPlayback(name);
+      Subtitles.forceOff();
     } else if (window.Hls && Hls.isSupported()) {
-      hls = new Hls({
-        // Fuer Live-Fernsehen zaehlt kurze Verzoegerung mehr als ein
-        // grosszuegiger Puffer.
-        lowLatencyMode: true,
-        backBufferLength: 30,
-        maxBufferLength: 12,
-      });
+      hls = new Hls({ lowLatencyMode: true, backBufferLength: 30, maxBufferLength: 12 });
       hls.loadSource(url);
       hls.attachMedia(video);
+
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        video.play().catch(() => {});
-        showOverlay(name, "");
+        startPlayback(name);
+        Subtitles.forceOff();
+        const hoehe = video.videoHeight;
+        overlay(name, hoehe ? `${video.videoWidth}×${hoehe}` : "");
       });
+
       hls.on(Hls.Events.ERROR, (evt, data) => {
         if (!data.fatal) return;
-        // Netzwerk- und Medienfehler lassen sich oft im laufenden Betrieb
-        // beheben; erst danach aufgeben.
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          showOverlay(name, "Netzwerkfehler – neuer Versuch");
+          overlay(name, "Netzwerkfehler – neuer Versuch");
           hls.startLoad();
         } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          showOverlay(name, "Wiedergabefehler – wird behoben");
+          overlay(name, "Wiedergabefehler – wird behoben");
           hls.recoverMediaError();
         } else {
-          showOverlay(name, "Sender nicht erreichbar");
-          hls.destroy();
-          hls = null;
+          overlay(name, "Sender nicht erreichbar");
+          hls.destroy(); hls = null;
         }
       });
     } else {
-      showOverlay(name, "Dieser Browser kann kein HLS abspielen");
+      overlay(name, "Dieser Browser kann kein HLS abspielen");
     }
 
     Link.send({ t: "playing", name: name });
   }
 
-  function markPlaying(name) {
-    document.querySelectorAll(".channel").forEach((el) => {
-      el.classList.toggle("playing", el.dataset.name === name);
-    });
+  function playByName(name) {
+    const eintrag = channels.find((c) => c.name === name);
+    if (eintrag) play(eintrag.name, eintrag.url);
   }
 
-  // --- Steuerbefehle --------------------------------------------------------
+  function markPlaying(name) {
+    $$(".chan").forEach((el) => el.classList.toggle("playing", el.dataset.name === name));
+  }
+
+  // --- Steuerbefehle vom Handy ----------------------------------------------
 
   const actions = {
     playpause() {
-      if (video.paused) video.play().catch(() => {});
-      else video.pause();
-      showOverlay(current || "TV", video.paused ? "Pause" : "Wiedergabe");
+      if (video.paused) startPlayback(current || "TV"); else video.pause();
+      overlay(current || "TV", video.paused ? "Pause" : "Wiedergabe");
     },
     mute() {
       video.muted = !video.muted;
-      showOverlay(current || "TV", video.muted ? "Ton aus" : "Ton an");
+      overlay(current || "TV", video.muted ? "Ton aus" : "Ton an");
     },
     fullscreen() {
       if (document.fullscreenElement) document.exitFullscreen();
       else document.documentElement.requestFullscreen().catch(() => {});
     },
+    subtitles() { Subtitles.toggle(); },
+    next() { step(+1); enter(); },
+    prev() { step(-1); enter(); },
     stop() {
       if (hls) { hls.destroy(); hls = null; }
-      video.removeAttribute("src");
-      video.load();
-      current = "";
-      markPlaying("");
-      $("#idle").style.display = "";
+      video.removeAttribute("src"); video.load();
+      current = ""; markPlaying(""); $("#idle").style.display = "";
     },
   };
+
+  // --- Auswahlbalken --------------------------------------------------------
+
+  function step(delta) {
+    if (!channels.length) return;
+    cursor = (cursor + delta + channels.length) % channels.length;
+    renderCursor();
+  }
+
+  function enter() {
+    const ziel = channels[cursor];
+    if (ziel) play(ziel.name, ziel.url);
+  }
+
+  function renderCursor() {
+    $$(".chan").forEach((el) => el.classList.remove("cursor"));
+    const ziel = channels[cursor];
+    if (!ziel) return;
+    const el = $(`.chan[data-name="${CSS.escape(ziel.name)}"]`);
+    if (el) {
+      el.classList.add("cursor");
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
+
+  // --- Senderliste ----------------------------------------------------------
+
+  async function loadChannels() {
+    try {
+      const url = "/api/channels" + (showHidden ? "?all=1" : "");
+      const antwort = await fetch(url, { credentials: "same-origin" });
+      if (antwort.status === 401) { location.href = "/login"; return; }
+      applyChannels(await antwort.json());
+    } catch (err) {
+      $("#channel-list").textContent = "Senderliste nicht ladbar.";
+    }
+  }
+
+  function applyChannels(daten) {
+    grouped = daten.groups || [];
+    channels = [];
+    grouped.forEach((g) => g.channels.forEach((c) => channels.push(c)));
+    renderChannels();
+
+    const tot = daten.dead || 0;
+    $("#summary").innerHTML =
+      `${daten.count} Sender sichtbar, ${daten.total} insgesamt` +
+      (tot ? ` · <span style="color:#ff8a80">${tot} nicht erreichbar</span>` : "") +
+      (daten.hidden ? ` · ${daten.hidden} ausgeblendet` : "");
+  }
+
+  function renderChannels() {
+    const filter = $("#filter").value.trim().toLowerCase();
+    const liste = $("#channel-list");
+    liste.innerHTML = "";
+
+    grouped.forEach((gruppe) => {
+      const treffer = gruppe.channels.filter(
+        (c) => !filter || c.name.toLowerCase().includes(filter));
+      if (!treffer.length) return;
+
+      const zu = closedGroups.has(gruppe.name) && !filter;
+
+      const kopf = document.createElement("button");
+      kopf.className = "group" + (zu ? " closed" : "");
+      kopf.innerHTML = `<span class="caret">▼</span><span>${gruppe.name}</span>` +
+                       `<span class="count">${treffer.length}</span>`;
+      kopf.addEventListener("click", () => {
+        if (closedGroups.has(gruppe.name)) closedGroups.delete(gruppe.name);
+        else closedGroups.add(gruppe.name);
+        store("zuse.closedGroups", [...closedGroups]);
+        renderChannels();
+      });
+      liste.appendChild(kopf);
+
+      if (zu) return;
+      treffer.forEach((kanal) => liste.appendChild(channelRow(kanal)));
+    });
+
+    if (!liste.children.length) {
+      liste.innerHTML = `<div class="hint" style="padding:20px">Kein Sender gefunden.</div>`;
+    }
+    markPlaying(current);
+    renderCursor();
+  }
+
+  function channelRow(kanal) {
+    const zeile = document.createElement("div");
+    zeile.className = "chan"
+      + (kanal.status === "dead" ? " dead" : "")
+      + (kanal.hidden ? " hiddench" : "");
+    zeile.dataset.name = kanal.name;
+
+    const mitte = document.createElement("button");
+    mitte.className = "cmain";
+    mitte.style.cssText = "background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0";
+
+    const teile = [];
+    if (kanal.resolution) {
+      const hd = /x(\d+)$/.exec(kanal.resolution);
+      const istHd = hd && Number(hd[1]) >= 1080;
+      teile.push(`<span class="${istHd ? "hd" : ""}">${kanal.resolution}</span>`);
+    }
+    if (kanal.status === "dead") teile.push(`<span class="bad">${kanal.error || "nicht erreichbar"}</span>`);
+    else if (kanal.latency_ms) teile.push(`${kanal.latency_ms} ms`);
+
+    mitte.innerHTML = `<span class="cname">${kanal.name}</span>` +
+                      (teile.length ? `<span class="cmeta">${teile.join(" · ")}</span>` : "");
+    mitte.addEventListener("click", () => {
+      cursor = channels.findIndex((c) => c.name === kanal.name);
+      play(kanal.name, kanal.url);
+    });
+    zeile.appendChild(mitte);
+
+    zeile.appendChild(actionButton("★", kanal.favourite, "favourite", kanal));
+    zeile.appendChild(actionButton(kanal.hidden ? "🚫" : "👁", kanal.hidden, "hidden", kanal));
+    return zeile;
+  }
+
+  function actionButton(zeichen, aktiv, feld, kanal) {
+    const knopf = document.createElement("button");
+    knopf.className = "cact" + (aktiv ? " on" : "");
+    knopf.textContent = zeichen;
+    knopf.title = feld === "favourite" ? "Favorit" : "Ausblenden";
+    knopf.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      try {
+        const antwort = await fetch("/api/channels/flag", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: kanal.name, field: feld, value: !aktiv }),
+        });
+        const daten = await antwort.json();
+        if (daten.channels) {
+          if (!showHidden && feld === "hidden" && !aktiv) toast(`${kanal.name} ausgeblendet`);
+          applyChannels(filterHidden(daten.channels));
+        }
+      } catch (err) { toast("Änderung fehlgeschlagen"); }
+    });
+    return knopf;
+  }
+
+  function filterHidden(daten) {
+    // Der Server liefert bei Änderungen immer alles mit; hier wird gefiltert,
+    // damit die Anzeige der Einstellung "Alle zeigen" folgt.
+    if (showHidden) return daten;
+    const gruppen = daten.groups
+      .map((g) => ({ name: g.name, channels: g.channels.filter((c) => !c.hidden) }))
+      .filter((g) => g.channels.length);
+    return { ...daten, groups: gruppen,
+             count: gruppen.reduce((n, g) => n + g.channels.length, 0) };
+  }
+
+  // --- Prüflauf und Import ---------------------------------------------------
+
+  async function startScan() {
+    $("#btn-scan").disabled = true;
+    try {
+      const antwort = await fetch("/api/channels/scan", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" }, body: "{}",
+      });
+      if (!antwort.ok) { toast("Prüflauf läuft bereits"); $("#btn-scan").disabled = false; }
+    } catch (err) {
+      toast("Prüflauf nicht startbar");
+      $("#btn-scan").disabled = false;
+    }
+  }
+
+  function scanProgress(msg) {
+    const bar = $("#scanbar");
+    if (msg.phase === "start") {
+      bar.classList.add("on");
+      $("#scanfill").style.width = "0%";
+      $("#scantext").textContent = "Prüflauf läuft…";
+      return;
+    }
+    if (msg.phase === "progress") {
+      const anteil = Math.round(msg.done / msg.total * 100);
+      $("#scanfill").style.width = anteil + "%";
+      $("#scantext").textContent = `${msg.done} / ${msg.total} – ${msg.name}`;
+      return;
+    }
+    if (msg.phase === "done") {
+      $("#scanfill").style.width = "100%";
+      $("#scantext").textContent = `${msg.ok} erreichbar, ${msg.dead} tot (${msg.duration}s)`;
+      $("#btn-scan").disabled = false;
+      if (msg.channels) applyChannels(filterHidden(msg.channels));
+      toast(`Prüflauf fertig: ${msg.ok} von ${msg.total} erreichbar`);
+      setTimeout(() => bar.classList.remove("on"), 6000);
+    }
+  }
+
+  async function runImport() {
+    const url = $("#import-url").value.trim();
+    const text = $("#import-text").value.trim();
+    const gruppe = $("#import-group").value.trim();
+    const ergebnis = $("#import-result");
+
+    if (!url && !text) { ergebnis.className = "bad"; ergebnis.textContent = "Adresse oder Text angeben."; return; }
+
+    ergebnis.className = ""; ergebnis.textContent = "Wird eingelesen…";
+    try {
+      const antwort = await fetch("/api/channels/import", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: url || undefined, text: text || undefined, group: gruppe }),
+      });
+      const daten = await antwort.json();
+      if (daten.error) {
+        ergebnis.className = "bad"; ergebnis.textContent = daten.error; return;
+      }
+      ergebnis.className = "ok";
+      ergebnis.textContent = `${daten.added} neu übernommen, ${daten.skipped} waren schon da ` +
+                             `(${daten.found} in der Playlist gefunden).`;
+      if (daten.channels) applyChannels(filterHidden(daten.channels));
+    } catch (err) {
+      ergebnis.className = "bad"; ergebnis.textContent = "Einlesen fehlgeschlagen.";
+    }
+  }
 
   // --- Verbindung zum Server -------------------------------------------------
 
@@ -122,12 +440,8 @@
     connect() {
       const scheme = location.protocol === "https:" ? "wss:" : "ws:";
       let ws;
-      try {
-        ws = new WebSocket(`${scheme}//${location.host}/ws/tv`);
-      } catch (err) {
-        this.scheduleRetry();
-        return;
-      }
+      try { ws = new WebSocket(`${scheme}//${location.host}/ws/tv`); }
+      catch (err) { this.scheduleRetry(); return; }
       this.ws = ws;
 
       ws.onopen = () => {
@@ -140,12 +454,10 @@
       ws.onmessage = (event) => {
         let msg;
         try { msg = JSON.parse(event.data); } catch (err) { return; }
-
-        if (msg.t === "play") {
-          play(msg.name, msg.url);
-        } else if (actions[msg.t]) {
-          actions[msg.t]();
-        }
+        if (msg.t === "play") play(msg.name, msg.url);
+        else if (msg.t === "scan") scanProgress(msg);
+        else if (msg.t === "channels") loadChannels();
+        else if (actions[msg.t]) actions[msg.t]();
       };
 
       ws.onclose = () => {
@@ -168,47 +480,68 @@
     },
   };
 
-  // --- Senderliste in der Seitenleiste ---------------------------------------
+  // --- Bedienelemente --------------------------------------------------------
 
-  async function loadChannels() {
-    try {
-      const response = await fetch("/api/channels", { credentials: "same-origin" });
-      if (response.status === 401) { location.href = "/login"; return; }
-      const data = await response.json();
-
-      const list = $("#channel-list");
-      list.innerHTML = "";
-      channels = [];
-
-      data.groups.forEach((group) => {
-        const title = document.createElement("div");
-        title.className = "group-title";
-        title.textContent = group.name;
-        list.appendChild(title);
-
-        group.channels.forEach((channel) => {
-          channels.push(channel);
-          const row = document.createElement("button");
-          row.className = "channel";
-          row.dataset.name = channel.name;
-          row.textContent = channel.name;
-          row.addEventListener("click", () => play(channel.name, channel.url));
-          list.appendChild(row);
-        });
-      });
-    } catch (err) {
-      $("#channel-list").textContent = "Senderliste nicht ladbar.";
+  // Erster Tipp aufs Bild hebt die Ton- bzw. Wiedergabesperre auf.
+  $("#stage").addEventListener("click", (e) => {
+    if (e.target.closest("#handle")) return;
+    if (video.muted || video.paused) {
+      video.muted = false;
+      video.play().then(() => {
+        $("#tapstart").classList.remove("show");
+        overlay(current || "TV", "Ton an");
+      }).catch(() => {});
     }
-  }
-
-  // --- Tastatur am PC --------------------------------------------------------
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key === " ") { e.preventDefault(); actions.playpause(); }
-    else if (e.key === "f") actions.fullscreen();
-    else if (e.key === "m") actions.mute();
   });
 
-  loadChannels();
-  Link.connect();
+  $("#handle").addEventListener("click", () => {
+    document.body.classList.toggle("collapsed");
+    store("zuse.collapsed", document.body.classList.contains("collapsed"));
+  });
+  if (load("zuse.collapsed", false)) document.body.classList.add("collapsed");
+
+  $("#filter").addEventListener("input", renderChannels);
+  $("#btn-scan").addEventListener("click", startScan);
+  $("#btn-subs").addEventListener("click", () => Subtitles.toggle());
+  $("#btn-showhidden").addEventListener("click", (e) => {
+    showHidden = !showHidden;
+    e.currentTarget.classList.toggle("on", showHidden);
+    loadChannels();
+  });
+
+  $("#btn-import").addEventListener("click", () => $("#import-sheet").classList.add("open"));
+  $("#import-cancel").addEventListener("click", () => $("#import-sheet").classList.remove("open"));
+  $("#import-go").addEventListener("click", runImport);
+  $("#import-sheet").addEventListener("click", (e) => {
+    if (e.target.id === "import-sheet") e.currentTarget.classList.remove("open");
+  });
+
+  // Tastatur am Surface - wie im alten Portal
+  document.addEventListener("keydown", (e) => {
+    if (e.target.matches("input, textarea")) return;
+    switch (e.key) {
+      case " ":         e.preventDefault(); actions.playpause(); break;
+      case "f": case "F": actions.fullscreen(); break;
+      case "m": case "M": actions.mute(); break;
+      case "s": case "S": Subtitles.toggle(); break;     // der CC-Knopf
+      case "ArrowDown": e.preventDefault(); step(+1); break;
+      case "ArrowUp":   e.preventDefault(); step(-1); break;
+      case "Enter":     e.preventDefault(); enter(); break;
+    }
+  });
+
+  // --- Start -----------------------------------------------------------------
+
+  (async () => {
+    await loadChannels();
+
+    // Zuletzt gesehenen Sender wieder aufnehmen. Das alte Portal startete
+    // immer stur mit dem ersten Eintrag der Liste.
+    const zuletzt = load("zuse.lastChannel", "");
+    if (zuletzt && channels.some((c) => c.name === zuletzt)) {
+      cursor = channels.findIndex((c) => c.name === zuletzt);
+      playByName(zuletzt);
+    }
+    Link.connect();
+  })();
 })();

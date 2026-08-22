@@ -162,6 +162,9 @@
           if (msg.msg) toast(msg.msg);
           if (msg.current) UI.markPlaying(msg.current);
           break;
+        case "scan":
+          UI.scanProgress(msg);
+          break;
         case "video":
           document.body.classList.toggle("no-video", !msg.on);
           break;
@@ -394,8 +397,10 @@
 
   const UI = {
     channels: [],
-    favourites: new Set(),
+    groups: [],
     playing: "",
+    dead: 0,
+    showDead: false,
 
     init() {
       // Reiter
@@ -470,7 +475,13 @@
 
       $("#channel-filter").addEventListener("input", () => this.renderChannels());
 
-      this.loadFavourites();
+      $("#btn-scan").addEventListener("click", () => this.startScan());
+      $("#btn-showdead").addEventListener("click", (e) => {
+        this.showDead = !this.showDead;
+        e.currentTarget.classList.toggle("pressed", this.showDead);
+        this.renderChannels();
+      });
+
       this.fetchChannels();
     },
 
@@ -534,87 +545,138 @@
       try {
         const response = await fetch("/api/channels", { credentials: "same-origin" });
         if (response.status === 401) { location.href = "/login"; return; }
-        const data = await response.json();
-        this.channels = [];
-        data.groups.forEach((g) => {
-          g.channels.forEach((c) => this.channels.push({ ...c, group: g.name }));
-        });
-        this.renderChannels();
+        this.applyChannels(await response.json());
       } catch (err) {
         $("#channel-list").textContent = "Senderliste konnte nicht geladen werden.";
       }
     },
 
-    loadFavourites() {
+    // Favoriten liegen jetzt im Server, nicht im Browser. Nur so sehen Handy
+    // und Portal dieselben - vorher hing das am jeweiligen Geraet.
+    async setFlag(name, field, value) {
       try {
-        const raw = localStorage.getItem("zuse.favourites");
-        if (raw) this.favourites = new Set(JSON.parse(raw));
-      } catch (err) { /* Speicher gesperrt - dann eben ohne */ }
+        const antwort = await fetch("/api/channels/flag", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, field, value }),
+        });
+        const daten = await antwort.json();
+        if (daten.channels) this.applyChannels(daten.channels);
+      } catch (err) { toast("\u00c4nderung fehlgeschlagen"); }
     },
 
-    saveFavourites() {
+    async startScan() {
+      $("#btn-scan").disabled = true;
       try {
-        localStorage.setItem("zuse.favourites", JSON.stringify([...this.favourites]));
-      } catch (err) { /* egal */ }
+        const antwort = await fetch("/api/channels/scan", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" }, body: "{}",
+        });
+        if (!antwort.ok) {
+          toast("Pr\u00fcflauf l\u00e4uft bereits");
+          $("#btn-scan").disabled = false;
+        }
+      } catch (err) {
+        toast("Pr\u00fcflauf nicht startbar");
+        $("#btn-scan").disabled = false;
+      }
+    },
+
+    scanProgress(msg) {
+      const bar = $("#scanbar-m");
+      if (msg.phase === "start") {
+        bar.classList.add("on");
+        $("#scanfill-m").style.width = "0%";
+        $("#scantext-m").textContent = "Pr\u00fcflauf l\u00e4uft\u2026";
+      } else if (msg.phase === "progress") {
+        $("#scanfill-m").style.width = Math.round(msg.done / msg.total * 100) + "%";
+        $("#scantext-m").textContent = `${msg.done}/${msg.total} \u00b7 ${msg.name}`;
+      } else if (msg.phase === "done") {
+        $("#scanfill-m").style.width = "100%";
+        $("#scantext-m").textContent =
+          `${msg.ok} erreichbar, ${msg.dead} tot (${msg.duration}s)`;
+        $("#btn-scan").disabled = false;
+        if (msg.channels) this.applyChannels(msg.channels);
+        toast(`${msg.ok} von ${msg.total} Sendern erreichbar`);
+        setTimeout(() => bar.classList.remove("on"), 6000);
+      }
+    },
+
+    applyChannels(data) {
+      // Gruppierung und Favoriten kommen fertig vom Server - damit sehen
+      // Handy und Portal dieselbe Ordnung. Vorher lagen die Favoriten im
+      // Speicher des jeweiligen Browsers und wichen voneinander ab.
+      this.groups = data.groups || [];
+      this.channels = [];
+      this.groups.forEach((g) => g.channels.forEach((c) => this.channels.push(c)));
+      this.dead = data.dead || 0;
+      this.renderChannels();
     },
 
     renderChannels() {
       const filter = $("#channel-filter").value.trim().toLowerCase();
       const list = $("#channel-list");
       list.innerHTML = "";
+      let gezeigt = 0;
 
-      const matching = this.channels.filter(
-        (c) => !filter || c.name.toLowerCase().includes(filter));
+      this.groups.forEach((group) => {
+        const treffer = group.channels.filter((c) =>
+          (!filter || c.name.toLowerCase().includes(filter)) &&
+          (this.showDead || c.status !== "dead"));
+        if (!treffer.length) return;
 
-      const groups = new Map();
-      // Favoriten immer zuoberst - das war der haeufigste Wunsch beim
-      // Vorgaenger, wo man sich durch 40 Sender bloettern musste.
-      const favs = matching.filter((c) => this.favourites.has(c.name));
-      if (favs.length) groups.set("Favoriten", favs);
-      matching.forEach((c) => {
-        if (this.favourites.has(c.name)) return;
-        if (!groups.has(c.group)) groups.set(c.group, []);
-        groups.get(c.group).push(c);
-      });
-
-      groups.forEach((channels, group) => {
         const title = document.createElement("div");
         title.className = "group-title";
-        title.textContent = group;
+        title.textContent = group.name;
         list.appendChild(title);
 
-        channels.forEach((channel) => {
-          const row = document.createElement("button");
-          row.className = "channel" + (channel.name === this.playing ? " playing" : "");
+        treffer.forEach((channel) => {
+          gezeigt += 1;
+          const row = document.createElement("div");
+          row.className = "channel"
+            + (channel.name === this.playing ? " playing" : "")
+            + (channel.status === "dead" ? " dead" : "");
           row.dataset.name = channel.name;
 
-          const name = document.createElement("span");
-          name.textContent = channel.name;
-          row.appendChild(name);
+          const main = document.createElement("button");
+          main.style.cssText = "flex:1;background:none;border:0;color:inherit;"
+            + "font:inherit;text-align:left;padding:0;cursor:pointer";
+
+          const teile = [];
+          if (channel.resolution) {
+            const hd = /x(\d+)$/.exec(channel.resolution);
+            const istHd = hd && Number(hd[1]) >= 1080;
+            teile.push(`<span class="${istHd ? "hd" : ""}">${channel.resolution}</span>`);
+          }
+          if (channel.status === "dead") {
+            teile.push(`<span class="bad">${channel.error || "nicht erreichbar"}</span>`);
+          }
+          main.innerHTML = `<span class="cname">${channel.name}</span>`
+            + (teile.length ? `<span class="meta">${teile.join(" · ")}</span>` : "");
+          main.addEventListener("click", () => {
+            Link.send({ t: "tv", action: "switch", channel: channel.name });
+          });
+          row.appendChild(main);
 
           const star = document.createElement("span");
-          star.className = "fav" + (this.favourites.has(channel.name) ? " on" : "");
+          star.className = "fav" + (channel.favourite ? " on" : "");
           star.textContent = "★";
           star.addEventListener("click", (e) => {
             e.stopPropagation();
-            if (this.favourites.has(channel.name)) this.favourites.delete(channel.name);
-            else this.favourites.add(channel.name);
-            this.saveFavourites();
-            this.renderChannels();
+            this.setFlag(channel.name, "favourite", !channel.favourite);
           });
           row.appendChild(star);
-
-          row.addEventListener("click", () => {
-            Link.send({ t: "tv", action: "switch", channel: channel.name });
-          });
           list.appendChild(row);
         });
       });
 
-      if (!matching.length) {
+      if (!gezeigt) {
         const empty = document.createElement("div");
         empty.className = "hint";
-        empty.textContent = "Kein Sender gefunden.";
+        empty.textContent = filter
+          ? "Kein Sender gefunden."
+          : (this.dead ? `Alle sichtbaren Sender gelten als tot (${this.dead}).`
+                       : "Keine Sender.");
         list.appendChild(empty);
       }
     },

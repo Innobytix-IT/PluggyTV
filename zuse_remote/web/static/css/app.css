@@ -299,6 +299,31 @@ label.field .value { color: var(--accent); font-weight: 700; }
 }
 .channel .fav.on { color: var(--warn); }
 
+/* Fortschritt des Sender-Prueflaufs */
+#scanbar-m {
+  flex: 0 0 auto;
+  height: 0;
+  background: var(--surface);
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+  transition: height .2s, margin .2s;
+}
+#scanbar-m.on { height: 20px; margin: 4px 0; }
+#scanfill-m { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+#scantext-m {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: .68rem; font-weight: 700; color: var(--text);
+  mix-blend-mode: difference;
+}
+
+.channel.dead { opacity: .5; }
+.channel.dead .cname { text-decoration: line-through; }
+.channel .meta { font-size: .68rem; color: var(--text-dim); display: block; margin-top: 2px; }
+.channel .meta .hd { color: var(--ok); font-weight: 700; }
+.channel .meta .bad { color: #ff8a80; }
+
 /* --- Meldungen ------------------------------------------------------------ */
 
 #toast {

@@ -18,19 +18,9 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .channels import ChannelStore
+
 log = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class Channel:
-    """Ein Fernsehsender."""
-
-    name: str
-    url: str
-    group: str = "Weitere"
-
-    def as_dict(self) -> dict:
-        return {"name": self.name, "url": self.url, "group": self.group}
 
 
 @dataclass
@@ -48,51 +38,29 @@ class Display:
 class TvService:
     """Haelt die Senderliste und die verbundenen Portalseiten."""
 
-    def __init__(self, channels_file: Path | None = None) -> None:
-        self._channels: list[Channel] = []
+    def __init__(self, store: ChannelStore | None = None) -> None:
+        self.store = store or ChannelStore()
         self._displays: dict[int, Display] = {}
         self._next_id = 1
         self._lock = threading.Lock()
-        self._file = channels_file
-        self.reload()
+        #: Zuletzt gespielter Sender, damit das Portal ihn beim Start
+        #: wieder aufnehmen kann.
+        self._last_channel = ""
 
     # --- Senderliste ---------------------------------------------------------
 
     def reload(self) -> None:
-        """Senderliste aus der JSON-Datei lesen."""
-        path = self._file or (Path(__file__).parent / "data" / "channels.json")
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-            self._channels = [
-                Channel(name=c["name"], url=c["url"], group=c.get("group", "Weitere"))
-                for c in raw.get("channels", [])
-                if c.get("name") and c.get("url")
-            ]
-            log.info("%d Sender geladen aus %s", len(self._channels), path.name)
-        except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
-            log.warning("Senderliste nicht lesbar (%s) - Portal bleibt leer", exc)
-            self._channels = []
+        self.store.load()
 
     @property
-    def channels(self) -> list[Channel]:
-        return list(self._channels)
+    def channels(self):
+        return self.store.channels
 
-    def find(self, name: str) -> Channel | None:
-        """Sender ueber den Namen suchen, Gross- und Kleinschreibung egal."""
-        needle = (name or "").strip().lower()
-        for channel in self._channels:
-            if channel.name.lower() == needle:
-                return channel
-        return None
+    def find(self, name: str):
+        return self.store.find(name)
 
-    def as_dict(self) -> dict:
-        groups: dict[str, list[dict]] = {}
-        for channel in self._channels:
-            groups.setdefault(channel.group, []).append(channel.as_dict())
-        return {
-            "count": len(self._channels),
-            "groups": [{"name": g, "channels": c} for g, c in sorted(groups.items())],
-        }
+    def as_dict(self, include_hidden: bool = False) -> dict:
+        return self.store.as_dict(include_hidden)
 
     # --- Portalseiten --------------------------------------------------------
 
@@ -135,8 +103,16 @@ class TvService:
         if self.display_count == 0:
             return False, "Keine Portalseite offen - /tv auf dem PC oeffnen"
 
+        if channel.status == "dead":
+            # Nicht blockieren - vielleicht laeuft er wieder. Aber sagen, was
+            # der letzte Prueflauf ergeben hat, statt den Anwender vor ein
+            # schwarzes Bild zu setzen.
+            log.info("Sender %s galt zuletzt als nicht erreichbar (%s)",
+                     channel.name, channel.error)
+
         self.broadcast({"t": "play", "name": channel.name, "url": channel.url})
         with self._lock:
+            self._last_channel = channel.name
             for display in self._displays.values():
                 display.channel = channel.name
         return True, f"Schalte auf {channel.name}"
@@ -148,9 +124,20 @@ class TvService:
                     return display.channel
         return ""
 
+    @property
+    def last_channel(self) -> str:
+        with self._lock:
+            return self._last_channel
+
+    def remember(self, name: str) -> None:
+        """Merken, was das Portal gerade spielt."""
+        with self._lock:
+            self._last_channel = name
+
     def status(self) -> dict:
         return {
-            "channels": len(self._channels),
+            "channels": len(self.store.channels),
             "displays": self.display_count,
-            "current": self.current_channel(),
+            "current": self.current_channel() or self._last_channel,
+            "scan": self.store.scan_status(),
         }

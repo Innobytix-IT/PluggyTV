@@ -5,70 +5,77 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ZuseRemote &ndash; TV-Portal</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
-  <style>
-    /* Diese Seite laeuft auf dem PC am Fernseher, nicht auf dem Handy.
-       Deshalb hier grosse Flaechen statt Daumenbedienung. */
-    body { flex-direction: row; }
-
-    #stage { flex: 1; background: #000; position: relative; display: flex;
-             align-items: center; justify-content: center; }
-    video  { width: 100%; height: 100%; background: #000; }
-
-    #overlay {
-      position: absolute; top: 24px; left: 24px;
-      background: #000000cc; border: 1px solid var(--border);
-      padding: 14px 20px; border-radius: 10px;
-      font-size: 1.1rem; opacity: 0; transition: opacity .4s;
-      pointer-events: none; max-width: 60vw;
-    }
-    #overlay.show { opacity: 1; }
-    #overlay .name { color: var(--accent); font-weight: 700; font-size: 1.4rem; }
-    #overlay .sub  { color: var(--text-dim); font-size: .82rem; margin-top: 4px; }
-
-    #idle {
-      position: absolute; text-align: center; color: #555; padding: 30px;
-      max-width: 640px;
-    }
-    #idle h1 { color: var(--accent); font-size: 1.6rem; margin: 0 0 12px; }
-    #idle code { color: var(--warn); }
-    #idle .link { color: var(--text); font-size: 2rem; margin: 18px 0;
-                  letter-spacing: 1px; }
-
-    #sidebar { width: 320px; background: var(--panel); overflow-y: auto;
-               border-left: 2px solid var(--surface); }
-    #sidebar .group-title { background: var(--panel); }
-    .channel { border-radius: 0; margin: 0; border-left: 0; border-right: 0; }
-
-    #linkstate {
-      position: absolute; right: 22px; top: 22px;
-      display: flex; align-items: center; gap: 7px;
-      background: #000000aa; padding: 6px 12px; border-radius: 14px;
-      font-size: .76rem; color: var(--text-dim);
-    }
-  </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tv.css') }}">
 </head>
-<body>
+<body class="portal">
 
   <div id="stage">
     <video id="player" playsinline></video>
 
     <div id="idle">
       <h1>TV-Portal bereit</h1>
-      <p>Diese Seite bleibt auf dem PC ge&ouml;ffnet. Die Senderwahl passiert am Handy
-         im Reiter <b>&#128225; Sender</b>.</p>
-      <div class="link">http://{{ request.host }}</div>
-      <p>Rechts kann auch direkt hier umgeschaltet werden.</p>
+      <p>Senderwahl am Handy im Reiter &#128225; &ndash; oder rechts in der Liste.</p>
+      <div class="addr">http://{{ request.host }}</div>
     </div>
 
     <div id="overlay">
-      <div class="name" id="ov-name"></div>
-      <div class="sub" id="ov-sub"></div>
+      <div class="ov-name" id="ov-name"></div>
+      <div class="ov-sub" id="ov-sub"></div>
     </div>
 
-    <div id="linkstate"><span id="dot" class="off"></span><span id="state">verbinde&hellip;</span></div>
+    <div id="tapstart">&#9654;<span>Antippen zum Starten</span></div>
+
+    <div id="linkstate">
+      <span id="dot" class="off"></span><span id="state">verbinde&hellip;</span>
+    </div>
+
+    <!-- Griff zum Ein- und Ausblenden der Senderliste. Fingergross, weil das
+         Surface an der Wand auch direkt angetippt wird. -->
+    <button id="handle" title="Senderliste ein-/ausblenden">&#9776;</button>
   </div>
 
-  <div id="sidebar"><div id="channel-list"></div></div>
+  <aside id="sidebar">
+    <div id="toolbar">
+      <input type="search" id="filter" placeholder="Sender suchen&hellip;"
+             autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="tools">
+        <button class="tool" id="btn-scan" title="Alle Sender pr&uuml;fen">
+          &#128260;<span>Pr&uuml;fen</span>
+        </button>
+        <button class="tool" id="btn-import" title="Playlist einlesen">
+          &#128229;<span>Import</span>
+        </button>
+        <button class="tool" id="btn-showhidden" title="Ausgeblendete zeigen">
+          &#128065;<span>Alle</span>
+        </button>
+        <button class="tool" id="btn-subs" title="Untertitel">
+          &#128488;<span>CC</span>
+        </button>
+      </div>
+      <div id="scanbar"><div id="scanfill"></div><span id="scantext"></span></div>
+    </div>
+
+    <div id="channel-list"></div>
+
+    <div id="summary"></div>
+  </aside>
+
+  <!-- Import-Dialog -->
+  <div id="import-sheet" class="sheet">
+    <div class="sheet-inner">
+      <h2>Playlist einlesen</h2>
+      <p>Adresse einer M3U-Datei, oder den Inhalt unten einf&uuml;gen. Sender,
+         die es schon gibt, werden &uuml;bersprungen.</p>
+      <input type="text" id="import-url" placeholder="https://&hellip;/playlist.m3u">
+      <textarea id="import-text" placeholder="#EXTM3U&#10;#EXTINF:-1,Sendername&#10;https://&hellip;"></textarea>
+      <input type="text" id="import-group" placeholder="Gruppe (Standard: Importiert)">
+      <div class="sheet-buttons">
+        <button class="btn" id="import-cancel">Abbrechen</button>
+        <button class="btn btn-ok" id="import-go">Einlesen</button>
+      </div>
+      <div id="import-result"></div>
+    </div>
+  </div>
 
   <div id="toast"></div>
   <script src="{{ url_for('static', filename='vendor/hls.min.js') }}"></script>

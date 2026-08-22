@@ -194,16 +194,68 @@ schaut.
 
 ## Fernsehportal
 
-Auf dem PC im Browser `http://<adresse>/tv` öffnen. Die Seite meldet sich beim
-Server an; danach schaltet das Handy im Reiter 📡 direkt um.
+Auf dem Surface im Browser `http://<adresse>/tv` öffnen. Die Seite meldet sich
+beim Server an; danach schaltet das Handy im Reiter 📡 direkt um.
 
-Die 40 Sender stammen aus den Dateien `LiveTV.html` bis `LiveTV6.html` des
-Vorgängerprojekts und liegen jetzt zusammengeführt in
-`zuse_remote/data/channels.json`. Eigene Sender lassen sich dort ergänzen:
+Bedienbar ist das Portal auf drei Wegen, und alle drei müssen funktionieren:
+vom Handy, mit Tastatur am Surface (Pfeiltasten und Enter, Leertaste, `f`, `m`,
+`s`), und **direkt mit dem Finger** — das Surface hängt an der Wand. Der letzte
+Fall bestimmt die Maße: Senderzeilen sind 64 Pixel hoch, Werkzeugtasten 56,
+das Suchfeld 52.
 
-```json
-{ "name": "Mein Sender", "url": "https://…/master.m3u8", "group": "Weitere" }
-```
+### Sendersuchlauf
+
+Ein Frequenzsuchlauf wie beim Kabelfernsehen ergibt bei IPTV keinen Sinn — es
+gibt kein Frequenzband. Sinnvoll sind zwei andere Dinge, beide über 🔄 **Prüfen**
+und 📥 **Import** erreichbar:
+
+**Prüflauf.** Geht alle Sender parallel durch, holt den Anfang jeder Playlist
+und stellt fest, ob sie gültig ist und welche Auflösungen sie anbietet.
+Gemessen: 40 Sender in 0,9 Sekunden. Tote Sender werden durchgestrichen und mit
+Grund versehen (`HTTP 403`, `getaddrinfo failed` und so weiter).
+
+Das ist bei IPTV das eigentliche Problem: URLs veralten ständig. Beim ersten
+Lauf über die übernommene Liste waren vier von vierzig tot — zwei WDR-Einträge,
+deren Server gar nicht mehr existiert, sowie WDR Köln (403) und
+SCHLAGER DELUXE (404).
+
+Der Prüflauf läuft **im Server**, nicht im Browser: fremde CDN-Adressen darf
+eine Webseite wegen der Herkunftsregeln nicht abfragen, Python schon.
+
+**Import.** Eine M3U-Playlist von einer Adresse oder als eingefügter Text.
+Sender, die es dem Namen nach schon gibt, werden übersprungen — die eigenen
+Einstellungen bleiben unangetastet.
+
+### Ordnung in der Senderliste
+
+Favoriten, Reihenfolge und Ausblenden liegen **im Server**, nicht im Browser.
+Nur so zeigen Handy und Portal dieselbe Ordnung; vorher hing das am jeweiligen
+Gerät und wich voneinander ab.
+
+- ★ macht einen Sender zum Favoriten, er rückt in eine eigene Gruppe nach oben
+- 👁 blendet ihn aus; 👁 **Alle** in der Werkzeugleiste zeigt die Ausgeblendeten
+- Gruppen lassen sich antippen und zuklappen
+- Tote Sender sind am Handy standardmäßig ausgeblendet
+
+### Wo die Senderliste liegt
+
+Beim ersten Start wird `channels.json` **neben der `config.json`** angelegt,
+vorbelegt aus der mitgelieferten Fassung. Getrennte Dateien, damit ein
+Programmupdate eigene Sender, Favoriten und Reihenfolge nicht überschreibt.
+
+Die 40 mitgelieferten Sender stammen aus `LiveTV.html` bis `LiveTV6.html` des
+Vorgängerprojekts, zusammengeführt (drei kamen nur in älteren Fassungen vor).
+
+### Wenn das Bild schwarz bleibt
+
+Browser lassen Ton erst zu, wenn jemand die Seite einmal berührt hat. Beim
+Portal ist das nicht gegeben: Es öffnet sich beim Hochfahren von selbst und
+nimmt den zuletzt gesehenen Sender wieder auf, ohne Zutun. Wird die Wiedergabe
+abgelehnt, versucht ZuseRemote es stumm weiter und blendet groß
+**„Antippen zum Starten"** ein. Ein Tipp aufs Bild schaltet den Ton frei.
+
+Wer das ganz vermeiden will, startet den Browser auf dem Surface mit
+`--autoplay-policy=no-user-gesture-required`.
 
 ---
 
@@ -284,7 +336,8 @@ zuse_remote/
 ├── capture.py      Aufnahmeschleife für alle Zuschauer
 ├── grabbers.py     Aufnahme-Backends (mss / DXGI)
 ├── timing.py       Zeitraster unter Windows
-├── tv.py           Senderliste und Portalverbindung
+├── tv.py           Portalverbindung und Senderwechsel
+├── channels.py     Senderliste, Prueflauf, M3U-Import
 ├── display.py      Umschaltung Notebook-Bildschirm / Fernseher
 ├── watcher.py      merkt, wenn der Fernseher ausgeht
 ├── floating.py     schwebender Umschaltknopf

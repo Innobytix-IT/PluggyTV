@@ -34,7 +34,7 @@
     <div id="view-tv" class="view active">
       <div class="row">
         <button class="btn" data-key="volumedown">Vol &minus;</button>
-        <button class="btn btn-cc" data-key="s" style="flex:.5">CC</button>
+        <button class="btn btn-cc" data-tv="subtitles" style="flex:.5">CC</button>
         <button class="btn" data-key="volumeup">Vol +</button>
       </div>
       <div class="row">
@@ -119,7 +119,13 @@
         <button class="btn btn-small" data-tv="playpause">Play / Pause</button>
         <button class="btn btn-small" data-tv="fullscreen">Vollbild</button>
         <button class="btn btn-small" data-tv="mute">Ton aus</button>
+        <button class="btn btn-small" data-tv="subtitles">CC</button>
       </div>
+      <div class="row fixed" style="min-height:38px">
+        <button class="btn btn-small" id="btn-scan">&#128260; Sender pr&uuml;fen</button>
+        <button class="btn btn-small" id="btn-showdead">Tote zeigen</button>
+      </div>
+      <div id="scanbar-m"><div id="scanfill-m"></div><span id="scantext-m"></span></div>
       <div id="channel-list"></div>
       <div class="hint" id="tv-hint">
         Die Portalseite muss auf dem PC unter <b>/tv</b> ge&ouml;ffnet sein.

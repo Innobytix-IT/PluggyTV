@@ -1,0 +1,132 @@
+# Offene Punkte
+
+Was bewusst zurückgestellt ist, mit dem Stand der Überlegungen. Damit später
+niemand — auch nicht ich — dieselbe Frage noch einmal von vorn durchdenken muss.
+
+---
+
+## Fernseher ein- und ausschalten, HDMI-Eingang wählen
+
+**Zurückgestellt am 22.08.2026.** Erst wird das Portal überarbeitet.
+
+**Worum es geht.** Der Sharp Aquos ist kein Smart-TV, und die Fernbedienung
+deckt bisher alles ab *außer* Einschalten und Eingangswahl. Dafür liegt noch
+die Original-Fernbedienung daneben. Ein einziger Tipp am Handy — Fernseher an,
+richtiger HDMI-Eingang, Surface-Display aus, Portal offen — wäre der
+Unterschied zwischen „funktioniert" und „fühlt sich an wie ein echtes Gerät".
+
+**HDMI-CEC scheidet vermutlich aus.** Sharp nennt das „Aquos Link"; im Menü des
+Geräts ist es nach Einschätzung des Besitzers nicht vorhanden. Bei Baujahren
+vor etwa 2009 war das noch nicht selbstverständlich.
+
+**Reihenfolge, in der zu prüfen wäre:**
+
+1. **Kostenlos zuerst:** Wacht der Fernseher von selbst auf, wenn ein
+   HDMI-Signal anliegt? Viele Geräte tun das auch ohne CEC. Test: Fernseher in
+   Bereitschaft, dann am Surface auf „nur externer Bildschirm" schalten. Kommt
+   das Bild von allein, erledigt sich die halbe Frage.
+
+2. **RS-232C.** Auf der Rückseite nach einer 9-poligen Sub-D-Buchse mit der
+   Beschriftung `RS-232C` sehen. Aquos-Geräte jener Jahre haben die häufig; sie
+   war für Installateure gedacht. Sharp dokumentiert vierstellige ASCII-Befehle
+   über 9600 Baud für Ein/Aus, Eingangswahl und Lautstärke — die genaue Tabelle
+   steht im Handbuch des jeweiligen Modells.
+
+   Das wäre die beste Lösung, besser noch als CEC: kein Sichtkontakt nötig,
+   deterministisch, und vor allem **abfragbar** — man kann den Fernseher fragen,
+   ob er an ist, statt es zu raten. Ein USB-Seriell-Kabel kostet unter 10 Euro.
+   In ZuseRemote wären das etwa 80 Zeilen neben `display.py`.
+
+3. **Infrarot**, falls keine serielle Buchse da ist. Ein netzwerkfähiger
+   IR-Sender (Broadlink RM4 Mini o. ä., 20–25 Euro) lernt die Codes der
+   vorhandenen Fernbedienung. Handy → ZuseRemote → IR-Sender → Fernseher.
+
+   Nachteil: Sichtkontakt nötig, und „Ein/Aus" ist auf vielen Fernbedienungen
+   ein Umschaltbefehl — hinterher weiß man nicht sicher, in welchem Zustand das
+   Gerät ist. Manche Aquos-Modelle haben getrennte Codes für Ein und Aus, das
+   ließe sich beim Anlernen ausprobieren.
+
+**Nächster Schritt:** Modellbezeichnung und Baujahr des Fernsehers feststellen,
+dann Punkt 1 und 2 prüfen.
+
+---
+
+## Portal: was noch fehlt
+
+Erledigt sind Prueflauf, M3U-Import, Favoriten und Reihenfolge im Server,
+touchgerechte Masse, sowie die vier beim Neubau verlorenen Funktionen
+(Untertitel samt CC-Knopf, Untertitel beim Senderwechsel aus, Autostart des
+zuletzt gesehenen Senders, Pfeilnavigation).
+
+Offen geblieben ist der Punkt, den der Anwender bei der Richtungswahl NICHT
+gewaehlt hat und der deshalb bewusst wartet:
+
+- **EPG und Senderlogos.** Was laeuft gerade, was kommt danach,
+  Fortschrittsbalken der laufenden Sendung. Braucht eine zusaetzliche
+  Datenquelle; ARD und ZDF bieten offene Schnittstellen an.
+
+Ausserdem beim Betrieb auf dem Surface zu pruefen:
+
+- **Autoplay.** Browser lassen Ton erst nach einer Beruehrung zu. Das Portal
+  faengt das ab (stumm weiterspielen, gross "Antippen zum Starten"), aber
+  ausprobiert werden konnte es hier nur mit erzwungener Ablehnung - das
+  Browserfenster im Entwicklungsaufbau war nicht sichtbar, und eine versteckte
+  Seite verhaelt sich bei Medien ohnehin anders. Auf dem Surface faellt die
+  Entscheidung anders aus; notfalls hilft der Browserstart mit
+  `--autoplay-policy=no-user-gesture-required`.
+
+- **Untertitel.** Der CC-Weg funktioniert, konnte aber an keinem Sender mit
+  tatsaechlicher Untertitelspur erprobt werden - die getesteten Streams boten
+  keine an. Dass "keine Untertitel vorhanden" sauber gemeldet wird, ist
+  geprueft; dass das Ein- und Ausschalten bei vorhandener Spur greift, nicht.
+
+---
+
+## Automatisierte Tests
+
+**Noch nicht angefangen.** Der ganze Umbau hatte zum Ziel, Änderungen billig zu
+machen — ohne Tests bleibt jede Änderung trotzdem eine Mutprobe. Nicht alles
+abdecken, sondern die drei Stellen, an denen Fehler teuer sind und die bisher
+nur von Hand geprüft wurden:
+
+- **Anzeigeerkennung** (`display.py`). Genau hier steckte der Fehler, der im
+  Vorgängerprojekt sechs Skriptfassungen gekostet hat: verglichen wurde gegen
+  die feste Zahl 1 statt gegen den Ausgangszustand. Der kritische Fall — genau
+  ein Monitor aktiv, aber unverändert — gehört festgeschrieben.
+- **Bruchteil-Sammler** (`inputs/base.py`) für Maus und Mausrad. Dass nichts
+  verlorengeht, ist die Grundlage für flüssiges Zeigen.
+- **Zugriffsprüfung** (`security.py`). PIN, Sperre nach Fehlversuchen,
+  Herkunftsprüfung.
+
+Schätzung: rund 150 Zeilen für den höchsten Gegenwert im ganzen Projekt.
+
+---
+
+## Inbetriebnahme auf dem Surface
+
+Entwickelt und gemessen wurde auf einem Laptop. Auf dem Surface an der Wand
+sind drei Dinge ungeprüft:
+
+- **dxcam** auf der dortigen Grafikeinheit — fällt sonst auf mss zurück, das
+  läuft, kostet aber 26,6 statt 6,2 ms je Bild
+- **Skalierung**, vermutlich 200 % — die DPI-Behandlung ist eingebaut, aber nicht
+  auf einem hochauflösenden Gerät erprobt
+- **Touch auf dem dunklen Display** — der eigentliche Zweck des schwebenden
+  Knopfes
+
+Dabei nicht vergessen: den alten Autostart-Eintrag deaktivieren, sonst belegen
+sich beide Fassungen gegenseitig den Port. `autostart status` zeigt ihn an.
+
+---
+
+## macOS und Linux
+
+Die Backends sind geschrieben, aber auf diesen Systemen nie ausgeführt worden.
+Zu prüfen wäre dort:
+
+- Setzt `pynput` die Medientasten um? Unter Linux hängt das vom Desktop ab,
+  unter macOS von der Systemversion.
+- Liefert `mss` die richtige Auflösung bei hoher Punktdichte?
+- Greifen die Freigaben unter macOS (Bedienungshilfen, Bildschirmaufnahme)?
+- Unter Wayland ist das Einspeisen von Eingaben gesperrt — dort bleibt nur eine
+  Xorg-Sitzung oder eine Umstellung auf uinput.

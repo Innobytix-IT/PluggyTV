@@ -1,0 +1,345 @@
+/* TV-Portal - laeuft auf dem Surface an der Wand, angezeigt auf dem Fernseher.
+ *
+ * Zwei Bedienwege, die sich widersprechen und beide funktionieren muessen:
+ *
+ *   1. Vom Handy aus. Dann zaehlt nur, dass man auf dem Fernseher aus drei
+ *      Metern erkennt, was gerade laeuft.
+ *   2. Direkt mit dem Finger am Surface. Dann brauchen die Flaechen
+ *      Fingergroesse - nicht Mausgroesse.
+ *
+ * Der zweite Fall bestimmt die Masse. Die Faustregel fuer Beruehrflaechen sind
+ * rund 9 Millimeter Kantenlaenge; auf dem Surface-Display sind das etwa 48
+ * Pixel. Die Senderzeilen hier sind 64 Pixel hoch, mit Luft dazwischen.
+ */
+
+body.portal {
+  flex-direction: row;
+  overflow: hidden;
+}
+
+/* --- Bildbereich ---------------------------------------------------------- */
+
+#stage {
+  flex: 1;
+  min-width: 0;
+  background: #000;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#player {
+  width: 100%;
+  height: 100%;
+  background: #000;
+  display: block;
+}
+
+#idle {
+  position: absolute;
+  text-align: center;
+  color: #666;
+  padding: 30px;
+  max-width: 680px;
+}
+#idle h1 { color: var(--accent); font-size: 2rem; margin: 0 0 14px; }
+#idle p { font-size: 1.1rem; line-height: 1.5; }
+#idle .addr {
+  color: var(--text);
+  font-size: 2.2rem;
+  margin-top: 24px;
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Einblendung beim Senderwechsel. Gross genug, um vom Sofa aus lesbar zu sein. */
+#overlay {
+  position: absolute;
+  top: 28px; left: 28px;
+  background: #000000d0;
+  border: 1px solid var(--border);
+  border-left: 5px solid var(--accent);
+  padding: 16px 26px;
+  border-radius: 10px;
+  opacity: 0;
+  transition: opacity .4s;
+  pointer-events: none;
+  max-width: 60%;
+}
+#overlay.show { opacity: 1; }
+.ov-name { color: var(--accent); font-weight: 700; font-size: 2rem; line-height: 1.15; }
+.ov-sub  { color: var(--text-dim); font-size: .95rem; margin-top: 6px; }
+
+#linkstate {
+  position: absolute;
+  right: 20px; top: 20px;
+  display: flex; align-items: center; gap: 8px;
+  background: #000000aa;
+  padding: 7px 14px;
+  border-radius: 16px;
+  font-size: .78rem;
+  color: var(--text-dim);
+}
+
+/* Hinweis, wenn der Browser die Wiedergabe verweigert. Absichtlich gross:
+   das Portal wird aus mehreren Metern Entfernung gelesen. */
+#tapstart {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #000000b0;
+  color: var(--accent);
+  font-size: 5rem;
+  cursor: pointer;
+  z-index: 4;
+}
+#tapstart.show { display: flex; }
+#tapstart span { font-size: 1.3rem; color: var(--text); font-weight: 600; }
+
+/* Griff zum Ein- und Ausblenden der Liste. */
+#handle {
+  position: absolute;
+  right: 0; top: 50%;
+  transform: translateY(-50%);
+  width: 44px; height: 96px;
+  border: 1px solid var(--border);
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  background: #000000cc;
+  color: var(--text-dim);
+  font-size: 1.4rem;
+  cursor: pointer;
+  z-index: 5;
+}
+#handle:active { background: var(--accent); color: #000; }
+
+/* --- Senderleiste --------------------------------------------------------- */
+
+#sidebar {
+  width: 400px;
+  flex: 0 0 400px;
+  background: var(--panel);
+  border-left: 2px solid var(--surface);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  transition: margin-right .25s ease;
+}
+body.portal.collapsed #sidebar { margin-right: -400px; }
+
+#toolbar {
+  flex: 0 0 auto;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+}
+
+#filter {
+  width: 100%;
+  height: 52px;                 /* fingergerecht */
+  font-size: 1.05rem;
+  margin-bottom: 10px;
+}
+
+.tools { display: flex; gap: 8px; }
+
+.tool {
+  flex: 1;
+  height: 56px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+.tool span { font-size: .68rem; font-weight: 600; color: var(--text-dim); }
+.tool:active { background: var(--accent); color: #000; }
+.tool:active span { color: #000; }
+.tool.on { border-color: var(--accent); color: var(--accent); }
+.tool.on span { color: var(--accent); }
+.tool:disabled { opacity: .45; }
+
+/* Fortschritt des Prueflaufs */
+#scanbar {
+  height: 0;
+  margin-top: 0;
+  background: var(--surface);
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+  transition: height .2s, margin-top .2s;
+}
+#scanbar.on { height: 22px; margin-top: 10px; }
+#scanfill {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width .2s;
+}
+#scantext {
+  position: absolute;
+  inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: .72rem; font-weight: 700; color: var(--text);
+  mix-blend-mode: difference;
+}
+
+/* --- Senderliste ---------------------------------------------------------- */
+
+#channel-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 6px;
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 44px;
+  padding: 0 10px;
+  margin-top: 8px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: .8rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 2;
+}
+.group .caret { transition: transform .15s; }
+.group.closed .caret { transform: rotate(-90deg); }
+.group .count { margin-left: auto; font-weight: 600; letter-spacing: 0; }
+
+.chan {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;             /* Fingergroesse */
+  padding: 8px 12px;
+  margin: 4px 0;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1.05rem;
+  text-align: left;
+  cursor: pointer;
+}
+.chan:active { background: var(--surface); }
+
+.chan.playing {
+  border-color: var(--accent);
+  background: #00bcd415;
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+.chan.playing .cname { color: var(--accent); font-weight: 700; }
+
+/* Auswahlbalken der Pfeiltasten - getrennt vom laufenden Sender, damit man
+   beim Durchblaettern sieht, wo man steht, ohne umzuschalten. */
+.chan.cursor { outline: 3px solid var(--warn); outline-offset: -3px; }
+
+.chan.dead { opacity: .5; }
+.chan.dead .cname { text-decoration: line-through; }
+.chan.hiddench { opacity: .4; font-style: italic; }
+
+.cmain { flex: 1; min-width: 0; }
+.cname { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmeta { display: block; font-size: .7rem; color: var(--text-dim); margin-top: 3px; }
+.cmeta .hd { color: var(--ok); font-weight: 700; }
+.cmeta .bad { color: #ff8a80; }
+
+/* Aktionen rechts in der Zeile: gross genug, um sie mit dem Finger zu treffen,
+   ohne versehentlich den Sender zu wechseln. */
+.cact {
+  flex: 0 0 auto;
+  width: 48px; height: 48px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #555;
+  font-size: 1.2rem;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.cact:active { background: var(--surface); }
+.cact.on { color: var(--warn); }
+
+#summary {
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  font-size: .74rem;
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+
+/* --- Dialog --------------------------------------------------------------- */
+
+.sheet {
+  position: fixed;
+  inset: 0;
+  background: #000000cc;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 20px;
+}
+.sheet.open { display: flex; }
+
+.sheet-inner {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+  width: min(620px, 92vw);
+  max-height: 88vh;
+  overflow-y: auto;
+}
+.sheet-inner h2 { margin: 0 0 8px; color: var(--accent); font-size: 1.3rem; }
+.sheet-inner p { margin: 0 0 16px; font-size: .88rem; color: var(--text-dim); line-height: 1.5; }
+.sheet-inner input, .sheet-inner textarea { margin-bottom: 12px; }
+.sheet-inner input { height: 48px; }
+.sheet-inner textarea { min-height: 150px; font-family: ui-monospace, monospace; font-size: .82rem; }
+
+.sheet-buttons { display: flex; gap: 10px; }
+.sheet-buttons .btn { height: 52px; font-size: 1rem; }
+
+#import-result { margin-top: 14px; font-size: .85rem; color: var(--text-dim); }
+#import-result.ok { color: var(--ok); }
+#import-result.bad { color: #ff8a80; }
+
+/* --- Schmale Fenster ------------------------------------------------------ */
+
+@media (max-width: 900px) {
+  body.portal { flex-direction: column; }
+  #sidebar { width: auto; flex: 0 0 55%; border-left: 0; border-top: 2px solid var(--surface); }
+  body.portal.collapsed #sidebar { margin-right: 0; margin-bottom: -55vh; }
+  #handle { right: 50%; top: auto; bottom: 0; transform: translateX(50%);
+            width: 96px; height: 40px; border-radius: 10px 10px 0 0;
+            border: 1px solid var(--border); border-bottom: 0; }
+}

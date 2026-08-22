@@ -85,6 +85,24 @@ def create_app(config: Config,
     app.extensions["security"] = security
     sock = Sock(app)
 
+    # Offene Fernbedienungsverbindungen. Der Prueflauf laeuft im Hintergrund
+    # und muss allen Zusehenden melden koennen, wie weit er ist.
+    remotes: set = set()
+    remotes_lock = threading.Lock()
+
+    def _broadcast_all(payload: dict) -> None:
+        """An Handys UND Portalseiten schicken.
+
+        Beide haengen an verschiedenen WebSocket-Pfaden - /ws und /ws/tv -,
+        und der Prueflauf laesst sich von beiden Seiten anstossen. Wer ihn
+        angestossen hat, soll auch zusehen koennen.
+        """
+        with remotes_lock:
+            offene = list(remotes)
+        for verbindung in offene:
+            verbindung.notify(payload)
+        tv.broadcast(payload)
+
     # --- Seiten -------------------------------------------------------------
 
     @app.get("/login")
@@ -154,7 +172,81 @@ def create_app(config: Config,
     @app.get("/api/channels")
     @require_session
     def api_channels():
-        return flask.jsonify(tv.as_dict())
+        versteckte = flask.request.args.get("all") == "1"
+        return flask.jsonify(tv.as_dict(include_hidden=versteckte))
+
+    @app.post("/api/channels/flag")
+    @require_origin
+    @require_session
+    def api_channel_flag():
+        """Favorit oder Ausgeblendet setzen."""
+        daten = flask.request.get_json(silent=True) or {}
+        ok = tv.store.set_flag(str(daten.get("name", "")),
+                               str(daten.get("field", "")),
+                               bool(daten.get("value")))
+        return flask.jsonify(ok=ok, channels=tv.as_dict(include_hidden=True))
+
+    @app.post("/api/channels/order")
+    @require_origin
+    @require_session
+    def api_channel_order():
+        namen = (flask.request.get_json(silent=True) or {}).get("names")
+        if not isinstance(namen, list):
+            return flask.jsonify(ok=False, error="Liste erwartet"), 400
+        return flask.jsonify(ok=tv.store.reorder([str(n) for n in namen]))
+
+    @app.post("/api/channels/import")
+    @require_origin
+    @require_session
+    def api_channel_import():
+        """Playlist einlesen - entweder von einer Adresse oder als Text."""
+        daten = flask.request.get_json(silent=True) or {}
+        gruppe = str(daten.get("group") or "Importiert")
+
+        if daten.get("url"):
+            ergebnis = tv.store.import_from_url(str(daten["url"]), gruppe)
+        elif daten.get("text"):
+            ergebnis = tv.store.import_m3u(str(daten["text"]), gruppe)
+        else:
+            return flask.jsonify(error="Weder url noch text angegeben"), 400
+
+        ergebnis["channels"] = tv.as_dict(include_hidden=True)
+        return flask.jsonify(ergebnis)
+
+    @app.post("/api/channels/scan")
+    @require_origin
+    @require_session
+    def api_channel_scan():
+        """Prueflauf anstossen.
+
+        Laeuft in einem eigenen Thread und meldet den Fortschritt ueber die
+        WebSocket-Verbindungen - sonst haenge die Anfrage sekundenlang und die
+        Oberflaeche saehe nichts davon.
+        """
+        if tv.store.scan_status()["running"]:
+            return flask.jsonify(ok=False, error="Laeuft bereits"), 409
+
+        nur_unbekannte = (flask.request.get_json(silent=True) or {}).get("only_unknown", False)
+
+        def lauf():
+            def melden(kanal, fertig, gesamt):
+                _broadcast_all({
+                    "t": "scan", "phase": "progress",
+                    "name": kanal.name, "status": kanal.status,
+                    "resolution": kanal.resolution, "error": kanal.error,
+                    "done": fertig, "total": gesamt,
+                })
+
+            _broadcast_all({"t": "scan", "phase": "start",
+                                   "total": len(tv.store.channels)})
+            ergebnis = tv.store.scan(on_progress=melden, only_unknown=bool(nur_unbekannte))
+            ergebnis["phase"] = "done"
+            ergebnis["t"] = "scan"
+            ergebnis["channels"] = tv.as_dict(include_hidden=True)
+            _broadcast_all(ergebnis)
+
+        threading.Thread(target=lauf, name="channel-scan", daemon=True).start()
+        return flask.jsonify(ok=True)
 
     @app.get("/api/status")
     @require_session
@@ -212,7 +304,13 @@ def create_app(config: Config,
             return
 
         connection = _Connection(ws, capture, backend, tv, config, display)
-        connection.run()
+        with remotes_lock:
+            remotes.add(connection)
+        try:
+            connection.run()
+        finally:
+            with remotes_lock:
+                remotes.discard(connection)
 
     # --- WebSocket der Portalseite ------------------------------------------
 
@@ -266,7 +364,9 @@ def _handle_display_message(tv: TvService, display, message: str) -> None:
     except (json.JSONDecodeError, TypeError):
         return
     if data.get("t") == "playing":
-        display.channel = str(data.get("name", ""))
+        name = str(data.get("name", ""))
+        display.channel = name
+        tv.remember(name)
 
 
 class _Connection:
@@ -336,6 +436,11 @@ class _Connection:
                  self._frames_sent, self._bytes_sent / 1_048_576)
 
     # --- Senden ---------------------------------------------------------------
+
+    def notify(self, payload: dict) -> None:
+        """Von aussen etwas schicken - etwa den Fortschritt des Prueflaufs."""
+        if not self._stop.is_set():
+            self._send_json(payload)
 
     def _send_json(self, payload: dict) -> None:
         try:
