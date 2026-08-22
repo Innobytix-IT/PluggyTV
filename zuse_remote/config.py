@@ -68,7 +68,10 @@ class UiConfig:
     """Schwebender Umschaltknopf auf dem Bildschirm des Rechners."""
 
     floating_button: bool = True
-    button_position: str = "top-right"   # top-right, top-left, bottom-right, bottom-left
+
+    #: Oben LINKS, nicht rechts. Rechts liegt im TV-Portal die Senderliste -
+    #: eine 320 Pixel breite Leiste -, der Knopf saesse sonst mitten darauf.
+    button_position: str = "top-left"    # top-left, top-right, bottom-left, bottom-right
     button_x: int = -1                   # -1 = aus der Position berechnen
     button_y: int = -1
 

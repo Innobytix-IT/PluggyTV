@@ -74,7 +74,7 @@ class FloatingButton:
     #: hier kaum noch auffallen.
     ALPHA_TV = 0.30
 
-    def __init__(self, controller, watcher=None, position: str = "top-right",
+    def __init__(self, controller, watcher=None, position: str = "top-left",
                  offset: tuple[int, int] | None = None) -> None:
         self._controller = controller
         self._watcher = watcher
@@ -90,7 +90,9 @@ class FloatingButton:
         #: Sollposition als Anteil der Bildschirmflaeche (0 bis 1). Nur so
         #: landet der Knopf nach einem Wechsel der Anzeigekonfiguration wieder
         #: in derselben Ecke - siehe Modulbeschreibung.
-        self._anchor: tuple[float, float] = (1.0, 0.0)
+        #: Voreinstellung oben links, weil rechts die Senderliste des
+        #: TV-Portals liegt.
+        self._anchor: tuple[float, float] = (0.0, 0.0)
 
         #: Zuletzt gesehene Bildschirmgroesse, um Aenderungen zu bemerken.
         self._last_screen: tuple[int, int] = (0, 0)
@@ -165,13 +167,14 @@ class FloatingButton:
         width = self._root.winfo_screenwidth()
         height = self._root.winfo_screenheight()
 
-        # Unten etwas mehr Luft lassen - dort sitzt die Taskleiste.
-        frei_x = max(0, width - self.SIZE - self.MARGIN)
-        frei_y = max(0, height - self.SIZE - self.MARGIN * 4)
+        # Unten mehr Luft lassen - dort sitzt die Taskleiste.
+        rechts = max(self.MARGIN, width - self.SIZE - self.MARGIN)
+        unten = max(self.MARGIN, height - self.SIZE - self.MARGIN * 4)
 
-        x = round(self._anchor[0] * frei_x)
-        y = round(self._anchor[1] * frei_y)
-        return (max(self.MARGIN if self._anchor[0] < 0.5 else 0, x), max(self.MARGIN, y))
+        x = round(self._anchor[0] * rechts)
+        y = round(self._anchor[1] * unten)
+        return (min(rechts, max(self.MARGIN, x)),
+                min(unten, max(self.MARGIN, y)))
 
     def _apply_anchor(self) -> None:
         """Fenster an die Sollposition setzen."""
@@ -226,11 +229,11 @@ class FloatingButton:
             if self._root is not None:
                 # Die neue Stelle ebenfalls als Anteil merken, damit sie einen
                 # Wechsel der Anzeigekonfiguration uebersteht.
-                frei_x = max(1, self._root.winfo_screenwidth() - self.SIZE - self.MARGIN)
-                frei_y = max(1, self._root.winfo_screenheight() - self.SIZE - self.MARGIN * 4)
+                rechts = max(1, self._root.winfo_screenwidth() - self.SIZE - self.MARGIN)
+                unten = max(1, self._root.winfo_screenheight() - self.SIZE - self.MARGIN * 4)
                 self._anchor = (
-                    min(1.0, max(0.0, self._root.winfo_x() / frei_x)),
-                    min(1.0, max(0.0, self._root.winfo_y() / frei_y)),
+                    min(1.0, max(0.0, self._root.winfo_x() / rechts)),
+                    min(1.0, max(0.0, self._root.winfo_y() / unten)),
                 )
                 self._last_screen = (self._root.winfo_screenwidth(),
                                      self._root.winfo_screenheight())

@@ -102,9 +102,14 @@ Programm — beim Start ohne Konsole ist das die einzige Spur.
 
 ## Der Umschaltknopf am Bildschirm
 
-Oben rechts liegt ein kleiner Knopf im Vordergrund, wie im Vorgängerprojekt
+Oben **links** liegt ein kleiner Knopf im Vordergrund, wie im Vorgängerprojekt
 (`Zusatzscripte\Scripts\Floating_Button.ps1`). Ein Tipp schaltet zwischen
 Fernsehmodus (Surface-Display aus, nur der Fernseher) und Normalbetrieb um.
+
+Links, weil im TV-Portal rechts die Senderliste sitzt — eine 320 Pixel breite
+Leiste. Ein Knopf oben rechts läge mitten darauf. Ändern lässt sich das über
+`ui.button_position` in der `config.json`: `top-left`, `top-right`,
+`bottom-left` oder `bottom-right`.
 
 **Warum die Ecke keine Geschmacksfrage ist.** Im Fernsehmodus wird das
 Surface-Display abgeschaltet, damit das helle Rechteck neben dem Fernsehbild
@@ -241,7 +246,7 @@ davor und setzt `trust_proxy` in der `config.json`.
                 "backend": "auto" },
   "display":  { "tv_mode": "external", "normal_mode": "clone",
                 "auto_return": true },
-  "ui":       { "floating_button": true, "button_position": "top-right",
+  "ui":       { "floating_button": true, "button_position": "top-left",
                 "button_x": -1, "button_y": -1 }
 }
 ```
