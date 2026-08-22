@@ -1,0 +1,144 @@
+"""Konfiguration: laden, anlegen, speichern.
+
+Die Konfiguration liegt als config.json neben dem Programm. Beim ersten Start
+wird sie automatisch mit einer zufaelligen PIN erzeugt.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import secrets
+import sys
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+CONFIG_NAME = "config.json"
+
+
+def app_dir() -> Path:
+    """Verzeichnis, in dem Konfiguration und Log abgelegt werden.
+
+    Als PyInstaller-Exe liegt das Programm entpackt in einem Temp-Ordner, der
+    bei jedem Start ein anderer ist. Die Konfiguration muss deshalb neben der
+    .exe liegen, nicht neben dem Modul.
+    """
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+@dataclass
+class CaptureConfig:
+    """Einstellungen der Bildschirmaufnahme."""
+
+    fps: int = 15               # Zielbildrate; darueber hinaus wird nicht aufgenommen
+    quality: int = 65           # JPEG-Qualitaet 1-95
+    max_width: int = 1280       # Breite, auf die vor dem Kodieren verkleinert wird
+    monitor: int = 1            # 1 = Hauptmonitor, 0 = alle Monitore nebeneinander
+    show_cursor: bool = True    # Mauszeiger ins Bild zeichnen
+    idle_fps: int = 2           # Bildrate, wenn sich auf dem Schirm nichts aendert
+    backend: str = "auto"       # "auto", "dxgi" (nur Windows, schnell) oder "mss"
+
+
+@dataclass
+class SecurityConfig:
+    """Einstellungen des Zugriffsschutzes."""
+
+    pin: str = ""                       # wird beim ersten Start erzeugt
+    session_hours: int = 12             # Gueltigkeit einer Anmeldung
+    max_failed_attempts: int = 5        # danach Sperre fuer dieselbe IP
+    lockout_seconds: int = 300          # Dauer der Sperre
+    trust_proxy: bool = False           # X-Forwarded-For auswerten (nur hinter Reverse Proxy)
+
+
+@dataclass
+class ServerConfig:
+    """Netzwerkeinstellungen."""
+
+    host: str = "0.0.0.0"       # 0.0.0.0 = im ganzen LAN erreichbar
+    port: int = 5000
+
+
+@dataclass
+class Config:
+    """Gesamtkonfiguration."""
+
+    server: ServerConfig = field(default_factory=ServerConfig)
+    security: SecurityConfig = field(default_factory=SecurityConfig)
+    capture: CaptureConfig = field(default_factory=CaptureConfig)
+
+    # --- Laden und Speichern -------------------------------------------------
+
+    @classmethod
+    def load(cls, path: Path | None = None) -> "Config":
+        """Konfiguration lesen; fehlende Datei oder Felder werden ergaenzt."""
+        path = path or (app_dir() / CONFIG_NAME)
+        raw: dict = {}
+        if path.exists():
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError) as exc:
+                log.warning("config.json unlesbar (%s) - benutze Standardwerte", exc)
+                raw = {}
+
+        cfg = cls(
+            server=ServerConfig(**_known(ServerConfig, raw.get("server", {}))),
+            security=SecurityConfig(**_known(SecurityConfig, raw.get("security", {}))),
+            capture=CaptureConfig(**_known(CaptureConfig, raw.get("capture", {}))),
+        )
+
+        # Erster Start: PIN erzeugen und Datei schreiben.
+        if not cfg.security.pin:
+            cfg.security.pin = generate_pin()
+            cfg.save(path)
+            log.info("Neue config.json angelegt: %s", path)
+
+        cfg.validate()
+        return cfg
+
+    def save(self, path: Path | None = None) -> None:
+        """Konfiguration schreiben."""
+        path = path or (app_dir() / CONFIG_NAME)
+        path.write_text(
+            json.dumps(asdict(self), indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
+    def validate(self) -> None:
+        """Werte in sinnvolle Grenzen zwingen, damit ein Tippfehler in der
+        config.json nicht den Server lahmlegt."""
+        c = self.capture
+        c.fps = _clamp(c.fps, 1, 60)
+        c.idle_fps = _clamp(c.idle_fps, 1, c.fps)
+        c.quality = _clamp(c.quality, 10, 95)
+        c.max_width = _clamp(c.max_width, 320, 3840)
+        self.server.port = _clamp(self.server.port, 1, 65535)
+        self.security.session_hours = _clamp(self.security.session_hours, 1, 720)
+        if c.backend not in ("auto", "dxgi", "mss"):
+            log.warning("Unbekanntes Aufnahme-Backend %r - benutze \"auto\"", c.backend)
+            c.backend = "auto"
+
+
+def generate_pin(digits: int = 6) -> str:
+    """Zufaellige PIN erzeugen (gleichverteilt, aus secrets)."""
+    return "".join(secrets.choice("0123456789") for _ in range(digits))
+
+
+def _clamp(value: int, low: int, high: int) -> int:
+    return max(low, min(high, value))
+
+
+def _known(cls, data: dict) -> dict:
+    """Nur Felder uebernehmen, die die Dataclass wirklich kennt.
+
+    So fuehrt ein veraltetes oder vertipptes Feld in der config.json zu einer
+    Warnung statt zu einem Absturz beim Start.
+    """
+    valid = {f for f in cls.__dataclass_fields__}
+    unknown = set(data) - valid
+    if unknown:
+        log.warning("Unbekannte Felder in config.json ignoriert: %s", ", ".join(sorted(unknown)))
+    return {k: v for k, v in data.items() if k in valid}

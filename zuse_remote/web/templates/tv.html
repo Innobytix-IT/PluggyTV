@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ZuseRemote &ndash; TV-Portal</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <style>
+    /* Diese Seite laeuft auf dem PC am Fernseher, nicht auf dem Handy.
+       Deshalb hier grosse Flaechen statt Daumenbedienung. */
+    body { flex-direction: row; }
+
+    #stage { flex: 1; background: #000; position: relative; display: flex;
+             align-items: center; justify-content: center; }
+    video  { width: 100%; height: 100%; background: #000; }
+
+    #overlay {
+      position: absolute; top: 24px; left: 24px;
+      background: #000000cc; border: 1px solid var(--border);
+      padding: 14px 20px; border-radius: 10px;
+      font-size: 1.1rem; opacity: 0; transition: opacity .4s;
+      pointer-events: none; max-width: 60vw;
+    }
+    #overlay.show { opacity: 1; }
+    #overlay .name { color: var(--accent); font-weight: 700; font-size: 1.4rem; }
+    #overlay .sub  { color: var(--text-dim); font-size: .82rem; margin-top: 4px; }
+
+    #idle {
+      position: absolute; text-align: center; color: #555; padding: 30px;
+      max-width: 640px;
+    }
+    #idle h1 { color: var(--accent); font-size: 1.6rem; margin: 0 0 12px; }
+    #idle code { color: var(--warn); }
+    #idle .link { color: var(--text); font-size: 2rem; margin: 18px 0;
+                  letter-spacing: 1px; }
+
+    #sidebar { width: 320px; background: var(--panel); overflow-y: auto;
+               border-left: 2px solid var(--surface); }
+    #sidebar .group-title { background: var(--panel); }
+    .channel { border-radius: 0; margin: 0; border-left: 0; border-right: 0; }
+
+    #linkstate {
+      position: absolute; right: 22px; top: 22px;
+      display: flex; align-items: center; gap: 7px;
+      background: #000000aa; padding: 6px 12px; border-radius: 14px;
+      font-size: .76rem; color: var(--text-dim);
+    }
+  </style>
+</head>
+<body>
+
+  <div id="stage">
+    <video id="player" playsinline></video>
+
+    <div id="idle">
+      <h1>TV-Portal bereit</h1>
+      <p>Diese Seite bleibt auf dem PC ge&ouml;ffnet. Die Senderwahl passiert am Handy
+         im Reiter <b>&#128225; Sender</b>.</p>
+      <div class="link">http://{{ request.host }}</div>
+      <p>Rechts kann auch direkt hier umgeschaltet werden.</p>
+    </div>
+
+    <div id="overlay">
+      <div class="name" id="ov-name"></div>
+      <div class="sub" id="ov-sub"></div>
+    </div>
+
+    <div id="linkstate"><span id="dot" class="off"></span><span id="state">verbinde&hellip;</span></div>
+  </div>
+
+  <div id="sidebar"><div id="channel-list"></div></div>
+
+  <div id="toast"></div>
+  <script src="{{ url_for('static', filename='vendor/hls.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tv.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,533 @@
+"""Webserver: Seiten ausliefern, WebSocket bedienen, Befehle ausfuehren.
+
+Der wichtigste Unterschied zum Vorgaengerprojekt steckt in der Uebertragung.
+
+**Vorher:** Ein HTTP-Aufruf pro Mausbewegung (``fetch('/move?x=..&y=..')``) und
+ein MJPEG-Dauerstream fuer das Bild. Beides hat je einen eigenen Fehler:
+
+* Pro Bewegung ein kompletter Anfrage-Antwort-Wechsel. Deshalb musste die
+  Oberflaeche auf 40 Millisekunden drosseln, sonst staute sich alles.
+* Bei MJPEG schiebt der Server Bilder los, ohne zu wissen, ob das Handy
+  hinterherkommt. Ist die Verbindung langsamer als die Aufnahme, fuellen sich
+  die Puffer und der Rueckstand waechst immer weiter. Genau das Gefuehl von
+  "die Maus reagiert Sekunden zu spaet".
+
+**Jetzt:** Eine WebSocket-Verbindung fuer beides. Eingaben gehen ohne
+Verbindungsaufbau raus, und fuer das Video gilt eine einfache Regel: der
+Server schickt erst dann das naechste Bild, wenn der Client das vorherige
+bestaetigt hat. Ist die Leitung langsam, kommen eben weniger Bilder an - aber
+immer die aktuellsten, und der Rueckstand kann nicht wachsen.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from pathlib import Path
+
+import flask
+from flask_sock import Sock
+
+from . import inputs
+from .capture import ScreenCapture
+from .config import Config
+from .security import (COOKIE_NAME, SecurityManager, client_address,
+                       require_origin, require_session, same_origin)
+from .tv import TvService
+
+log = logging.getLogger(__name__)
+
+WEB_DIR = Path(__file__).parent / "web"
+
+#: Tastenkombinationen, die die Oberflaeche unter einem Kurznamen anfordert.
+HOTKEYS = {
+    "taskmanager": ("ctrl", "shift", "esc"),
+    "copy": ("ctrl", "c"),
+    "paste": ("ctrl", "v"),
+    "cut": ("ctrl", "x"),
+    "selectall": ("ctrl", "a"),
+    "undo": ("ctrl", "z"),
+    "close": ("alt", "f4"),
+    "switch": ("alt", "tab"),
+    "desktop": ("win", "d"),
+    "lock": ("win", "l"),
+}
+
+
+def create_app(config: Config) -> tuple[flask.Flask, ScreenCapture, TvService]:
+    """Flask-Anwendung samt Aufnahme und Fernsehdienst aufbauen."""
+    app = flask.Flask(
+        __name__,
+        template_folder=str(WEB_DIR / "templates"),
+        static_folder=str(WEB_DIR / "static"),
+    )
+    app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024
+
+    backend = inputs.get_backend()
+    capture = ScreenCapture(config.capture, cursor_provider=backend.cursor_pos)
+    security = SecurityManager(config.security)
+    tv = TvService()
+
+    app.extensions["security"] = security
+    sock = Sock(app)
+
+    # --- Seiten -------------------------------------------------------------
+
+    @app.get("/login")
+    def login():
+        address = client_address(config.security)
+        if security.is_locked(address):
+            return flask.render_template(
+                "login.html",
+                error=f"Zu viele Fehlversuche. Noch {security.lock_expires_in(address)} "
+                      f"Sekunden gesperrt.",
+                locked=True,
+            ), 429
+        return flask.render_template("login.html", error=None, locked=False)
+
+    @app.post("/login")
+    @require_origin
+    def do_login():
+        address = client_address(config.security)
+        pin = (flask.request.form.get("pin") or "").strip()
+        session = security.check_pin(pin, address)
+
+        if session is None:
+            if security.is_locked(address):
+                message = (f"Zu viele Fehlversuche. Noch "
+                           f"{security.lock_expires_in(address)} Sekunden gesperrt.")
+            else:
+                message = (f"PIN falsch. Noch {security.attempts_left(address)} "
+                           f"Versuche.")
+            return flask.render_template("login.html", error=message,
+                                         locked=security.is_locked(address)), 401
+
+        target = flask.request.args.get("next") or "/"
+        # Nur eigene Pfade zulassen - sonst waere das eine offene Weiterleitung.
+        if not target.startswith("/") or target.startswith("//"):
+            target = "/"
+
+        response = flask.make_response(flask.redirect(target))
+        response.set_cookie(
+            COOKIE_NAME, session.token,
+            max_age=config.security.session_hours * 3600,
+            httponly=True,      # kein Zugriff aus JavaScript
+            samesite="Strict",  # wird bei Anfragen von fremden Seiten nicht mitgeschickt
+        )
+        return response
+
+    @app.post("/logout")
+    @require_origin
+    def logout():
+        security.revoke(flask.request.cookies.get(COOKIE_NAME))
+        response = flask.make_response(flask.redirect("/login"))
+        response.delete_cookie(COOKIE_NAME)
+        return response
+
+    @app.get("/")
+    @require_session
+    def index():
+        return flask.render_template("remote.html")
+
+    @app.get("/tv")
+    @require_session
+    def tv_page():
+        """Fernsehportal - gedacht fuer den Browser auf dem PC."""
+        return flask.render_template("tv.html")
+
+    # --- Datenschnittstellen -------------------------------------------------
+
+    @app.get("/api/channels")
+    @require_session
+    def api_channels():
+        return flask.jsonify(tv.as_dict())
+
+    @app.get("/api/status")
+    @require_session
+    def api_status():
+        return flask.jsonify({
+            "capture": capture.status(),
+            "tv": tv.status(),
+            "input": backend.name,
+            "sessions": len(security.active_sessions()),
+        })
+
+    # --- MJPEG als Rueckfallebene -------------------------------------------
+
+    @app.get("/stream.mjpg")
+    @require_session
+    def stream_mjpg():
+        """Einfacher MJPEG-Strom fuer den Fall, dass WebSocket nicht geht.
+
+        Ohne Flusskontrolle, also mit demselben Rueckstandsproblem wie im
+        Vorgaengerprojekt - deshalb nur Rueckfallebene, nicht der Normalweg.
+        """
+        def frames():
+            capture.add_viewer()
+            last = 0
+            try:
+                while True:
+                    frame = capture.wait_for_frame(last, timeout=10.0)
+                    if frame is None:
+                        break
+                    last = frame.seq
+                    yield (b"--frame\r\nContent-Type: image/jpeg\r\n"
+                           b"Content-Length: " + str(len(frame.data)).encode() +
+                           b"\r\n\r\n" + frame.data + b"\r\n")
+            finally:
+                capture.remove_viewer()
+
+        return flask.Response(frames(),
+                              mimetype="multipart/x-mixed-replace; boundary=frame")
+
+    # --- WebSocket der Fernbedienung ----------------------------------------
+
+    @sock.route("/ws")
+    def websocket(ws):
+        token = flask.request.cookies.get(COOKIE_NAME)
+        if security.get_session(token) is None:
+            ws.send(json.dumps({"t": "error", "msg": "nicht angemeldet"}))
+            return
+        # Der Browser sendet bei WebSockets immer einen Origin-Kopf. Fehlt er
+        # oder zeigt er woanders hin, kommt die Verbindung nicht von unserer
+        # Seite - dann ist es ein fremdes Skript.
+        if not same_origin():
+            log.warning("WebSocket von fremder Herkunft abgewiesen: %r",
+                        flask.request.headers.get("Origin"))
+            return
+
+        connection = _Connection(ws, capture, backend, tv, config)
+        connection.run()
+
+    # --- WebSocket der Portalseite ------------------------------------------
+
+    @sock.route("/ws/tv")
+    def websocket_tv(ws):
+        """Verbindung zur Fernsehseite auf dem PC."""
+        if security.get_session(flask.request.cookies.get(COOKIE_NAME)) is None:
+            return
+        if not same_origin():
+            return
+
+        display = tv.attach_display()
+        try:
+            while True:
+                # Auf Befehle vom Handy warten und weiterreichen.
+                try:
+                    payload = display.outbox.get(timeout=0.5)
+                    ws.send(payload)
+                except Exception:
+                    payload = None
+
+                # Rueckmeldungen der Seite abholen, damit die Verbindung lebt.
+                message = ws.receive(timeout=0)
+                if message is None and payload is None:
+                    if not _still_connected(ws):
+                        break
+                elif message:
+                    _handle_display_message(tv, display, message)
+        except Exception as exc:
+            log.debug("Portalverbindung beendet: %s", exc)
+        finally:
+            tv.detach_display(display)
+
+    @app.errorhandler(404)
+    def not_found(_):
+        return flask.jsonify(error="nicht gefunden"), 404
+
+    return app, capture, tv
+
+
+def _still_connected(ws) -> bool:
+    try:
+        return ws.connected
+    except AttributeError:
+        return True
+
+
+def _handle_display_message(tv: TvService, display, message: str) -> None:
+    try:
+        data = json.loads(message)
+    except (json.JSONDecodeError, TypeError):
+        return
+    if data.get("t") == "playing":
+        display.channel = str(data.get("name", ""))
+
+
+class _Connection:
+    """Eine Fernbedienungsverbindung.
+
+    Zwei Threads teilen sich den Socket: der aufrufende Thread liest Eingaben,
+    ein zweiter schickt Bilder. Das Senden ist durch eine Sperre geschuetzt,
+    weil sonst zwei Nachrichten ineinander laufen koennten.
+    """
+
+    #: So lange wartet der Sendethread hoechstens auf die Bestaetigung des
+    #: Clients, bevor er das naechste Bild trotzdem schickt. Verhindert, dass
+    #: ein verlorengegangenes Ack das Video fuer immer anhaelt.
+    ACK_TIMEOUT = 2.0
+
+    def __init__(self, ws, capture: ScreenCapture, backend, tv: TvService,
+                 config: Config) -> None:
+        self._ws = ws
+        self._capture = capture
+        self._backend = backend
+        self._tv = tv
+        self._config = config
+
+        self._send_lock = threading.Lock()
+        self._stop = threading.Event()
+        self._ready = threading.Event()   # Client hat das letzte Bild bestaetigt
+        self._ready.set()
+        self._video = False
+        self._sender: threading.Thread | None = None
+        self._frames_sent = 0
+        self._bytes_sent = 0
+
+    # --- Ablauf --------------------------------------------------------------
+
+    def run(self) -> None:
+        self._send_json({
+            "t": "hello",
+            "input": self._backend.name,
+            "capture": self._capture.status(),
+            "tv": self._tv.status(),
+        })
+        try:
+            while not self._stop.is_set():
+                message = self._ws.receive(timeout=30)
+                if message is None:
+                    # Zeitueberschreitung: nachsehen, ob die Gegenstelle noch da ist.
+                    if not _still_connected(self._ws):
+                        break
+                    continue
+                self._handle(message)
+        except Exception as exc:
+            log.debug("Verbindung beendet: %s", exc)
+        finally:
+            self._shutdown()
+
+    def _shutdown(self) -> None:
+        self._stop.set()
+        self._ready.set()
+        if self._video:
+            self._video = False
+            self._capture.remove_viewer()
+        if self._sender is not None:
+            self._sender.join(timeout=2.0)
+        log.info("Verbindung geschlossen (%d Bilder, %.1f MB gesendet)",
+                 self._frames_sent, self._bytes_sent / 1_048_576)
+
+    # --- Senden ---------------------------------------------------------------
+
+    def _send_json(self, payload: dict) -> None:
+        try:
+            with self._send_lock:
+                self._ws.send(json.dumps(payload))
+        except Exception:
+            self._stop.set()
+
+    def _send_bytes(self, data: bytes) -> None:
+        try:
+            with self._send_lock:
+                self._ws.send(data)
+        except Exception:
+            self._stop.set()
+
+    def _video_loop(self) -> None:
+        """Bilder senden - immer nur eines unterwegs.
+
+        Der Client bestaetigt jedes dargestellte Bild. Erst danach geht das
+        naechste raus. Dadurch bestimmt die langsamste Stelle der Kette die
+        Bildrate, und es kann sich kein Rueckstand aufbauen.
+        """
+        last_seq = 0
+        while not self._stop.is_set() and self._video:
+            if not self._ready.wait(timeout=self.ACK_TIMEOUT):
+                # Keine Bestaetigung. Trotzdem weitermachen, sonst bliebe das
+                # Bild nach einem einzigen verlorenen Ack fuer immer stehen.
+                log.debug("Keine Bestaetigung binnen %.1fs - sende trotzdem weiter",
+                          self.ACK_TIMEOUT)
+            self._ready.clear()
+
+            frame = self._capture.wait_for_frame(last_seq, timeout=1.0)
+            if frame is None:
+                self._ready.set()      # nichts Neues - nicht auf Ack warten
+                continue
+
+            last_seq = frame.seq
+            self._send_bytes(frame.data)
+            self._frames_sent += 1
+            self._bytes_sent += len(frame.data)
+
+    def _set_video(self, enabled: bool) -> None:
+        """Videoübertragung ein- oder ausschalten (Blind-Modus)."""
+        if enabled == self._video:
+            return
+        self._video = enabled
+
+        if enabled:
+            self._capture.add_viewer()
+            self._ready.set()
+            self._sender = threading.Thread(target=self._video_loop,
+                                            name="ws-video", daemon=True)
+            self._sender.start()
+        else:
+            self._ready.set()          # Sendethread aus dem Warten holen
+            if self._sender is not None:
+                self._sender.join(timeout=2.0)
+                self._sender = None
+            self._capture.remove_viewer()
+
+    # --- Empfangen ------------------------------------------------------------
+
+    def _handle(self, message) -> None:
+        if isinstance(message, (bytes, bytearray)):
+            return
+        try:
+            data = json.loads(message)
+        except (json.JSONDecodeError, TypeError):
+            log.debug("Unlesbare Nachricht verworfen")
+            return
+        if not isinstance(data, dict):
+            return
+
+        kind = data.get("t")
+        handler = self._HANDLERS.get(kind)
+        if handler is None:
+            log.debug("Unbekannter Nachrichtentyp: %r", kind)
+            return
+        try:
+            handler(self, data)
+        except Exception as exc:
+            log.warning("Befehl %r fehlgeschlagen: %s", kind, exc)
+
+    # --- Einzelne Befehle -----------------------------------------------------
+
+    def _on_ack(self, data: dict) -> None:
+        self._ready.set()
+
+    def _on_ping(self, data: dict) -> None:
+        self._send_json({"t": "pong", "ts": data.get("ts")})
+
+    def _on_video(self, data: dict) -> None:
+        self._set_video(bool(data.get("on", True)))
+        self._send_json({"t": "video", "on": self._video})
+
+    def _on_move(self, data: dict) -> None:
+        self._backend.move_relative(float(data.get("dx", 0)), float(data.get("dy", 0)))
+
+    def _on_tap(self, data: dict) -> None:
+        """Tippen ins Videobild: dorthin zeigen und klicken.
+
+        Der Client schickt die Position als Anteil von 0 bis 1. Damit ist es
+        egal, wie gross das Bild gerade dargestellt wird und in welcher
+        Aufloesung es uebertragen wurde.
+        """
+        frame = self._capture.latest
+        if frame is None:
+            return
+        nx = min(1.0, max(0.0, float(data.get("nx", 0.5))))
+        ny = min(1.0, max(0.0, float(data.get("ny", 0.5))))
+        x, y = frame.to_screen(nx * frame.width, ny * frame.height)
+        self._backend.move_absolute(x, y)
+        if data.get("click", True):
+            self._backend.click(str(data.get("b", "left")))
+
+    def _on_click(self, data: dict) -> None:
+        self._backend.click(str(data.get("b", "left")), bool(data.get("double", False)))
+
+    def _on_down(self, data: dict) -> None:
+        self._backend.mouse_down(str(data.get("b", "left")))
+
+    def _on_up(self, data: dict) -> None:
+        self._backend.mouse_up(str(data.get("b", "left")))
+
+    def _on_scroll(self, data: dict) -> None:
+        dy = float(data.get("dy", 0))
+        dx = float(data.get("dx", 0))
+        if dy:
+            self._backend.scroll(dy)
+        if dx:
+            self._backend.scroll(dx, horizontal=True)
+
+    def _on_key(self, data: dict) -> None:
+        self._backend.press(str(data.get("k", "")))
+
+    def _on_hotkey(self, data: dict) -> None:
+        name = data.get("name")
+        if name in HOTKEYS:
+            self._backend.hotkey(*HOTKEYS[name])
+            return
+        keys = data.get("keys")
+        if isinstance(keys, list) and 0 < len(keys) <= 4:
+            self._backend.hotkey(*[str(k) for k in keys])
+
+    def _on_text(self, data: dict) -> None:
+        text = str(data.get("s", ""))
+        if len(text) > 4096:
+            text = text[:4096]
+        self._backend.type_text(text)
+
+    def _on_clipboard(self, data: dict) -> None:
+        if "s" in data:
+            ok = inputs.set_clipboard(str(data["s"])[:100_000])
+            self._send_json({"t": "clip", "ok": ok})
+        else:
+            self._send_json({"t": "clip", "s": inputs.get_clipboard()[:100_000]})
+
+    def _on_settings(self, data: dict) -> None:
+        capture = self._capture
+        if "quality" in data:
+            capture.set_quality(int(data["quality"]))
+        if "fps" in data:
+            capture.set_fps(int(data["fps"]))
+        if "max_width" in data:
+            capture.set_max_width(int(data["max_width"]))
+        if "monitor" in data:
+            capture.set_monitor(int(data["monitor"]))
+        if "cursor" in data:
+            capture.set_show_cursor(bool(data["cursor"]))
+        if data.get("save"):
+            self._config.save()
+        self._send_json({"t": "status", "capture": capture.status()})
+
+    def _on_status(self, data: dict) -> None:
+        self._send_json({
+            "t": "status",
+            "capture": self._capture.status(),
+            "tv": self._tv.status(),
+        })
+
+    def _on_tv(self, data: dict) -> None:
+        action = data.get("action", "switch")
+        if action == "switch":
+            ok, message = self._tv.switch_to(str(data.get("channel", "")))
+            self._send_json({"t": "tv", "ok": ok, "msg": message,
+                             "current": self._tv.current_channel()})
+        else:
+            # Steuerbefehle wie Pause oder Vollbild an die Portalseite geben.
+            count = self._tv.broadcast({"t": action})
+            self._send_json({"t": "tv", "ok": count > 0,
+                             "msg": "Kein Portal offen" if count == 0 else ""})
+
+    _HANDLERS = {
+        "ack": _on_ack,
+        "ping": _on_ping,
+        "video": _on_video,
+        "move": _on_move,
+        "tap": _on_tap,
+        "click": _on_click,
+        "down": _on_down,
+        "up": _on_up,
+        "scroll": _on_scroll,
+        "key": _on_key,
+        "hotkey": _on_hotkey,
+        "text": _on_text,
+        "clip": _on_clipboard,
+        "set": _on_settings,
+        "status": _on_status,
+        "tv": _on_tv,
+    }

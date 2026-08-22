@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#111111">
+  <title>ZuseRemote</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+
+  <div id="topbar">
+    <span id="dot" class="off"></span>
+    <span id="state">verbinde&hellip;</span>
+    <span id="stats"></span>
+  </div>
+
+  <div id="screen-area">
+    <canvas id="screen"></canvas>
+    <div id="screen-hint">Warte auf das erste Bild&hellip;</div>
+  </div>
+
+  <div id="controls">
+    <div class="tabs">
+      <button class="tab active" data-view="tv">&#128250;</button>
+      <button class="tab" data-view="touch">&#128070;</button>
+      <button class="tab" data-view="text">&#9000;</button>
+      <button class="tab" data-view="sender">&#128225;</button>
+      <button class="tab" data-view="setup">&#9881;</button>
+    </div>
+
+    <!-- Fernsehbedienung, uebernommen aus Version 9 des Vorgaengerprojekts -->
+    <div id="view-tv" class="view active">
+      <div class="row">
+        <button class="btn" data-key="volumedown">Vol &minus;</button>
+        <button class="btn btn-cc" data-key="s" style="flex:.5">CC</button>
+        <button class="btn" data-key="volumeup">Vol +</button>
+      </div>
+      <div class="row">
+        <button class="btn" data-key="volumemute" style="flex:.45">&#128263;</button>
+        <button class="btn" data-key="space">Play / Pause</button>
+      </div>
+      <div class="row">
+        <button class="btn" data-key="f11" style="color:#2196f3">Kiosk</button>
+        <button class="btn" data-key="up">&#9650;</button>
+        <button class="btn" data-key="f">Vollbild</button>
+      </div>
+      <div class="row">
+        <button class="btn" data-key="left">&#9664;</button>
+        <button class="btn btn-ok" data-key="enter">OK</button>
+        <button class="btn" data-key="right">&#9654;</button>
+      </div>
+      <div class="row">
+        <button class="btn btn-danger" data-key="esc">ESC</button>
+        <button class="btn" data-key="down">&#9660;</button>
+        <button class="btn" data-key="win">Win</button>
+      </div>
+    </div>
+
+    <!-- Touchpad -->
+    <div id="view-touch" class="view">
+      <div id="touchpad">TOUCHPAD</div>
+      <div class="row fixed" style="min-height:46px">
+        <button class="btn" data-click="left">Links</button>
+        <button class="btn" data-click="middle" style="flex:.6">Mitte</button>
+        <button class="btn" data-click="right">Rechts</button>
+      </div>
+      <div class="row fixed" style="min-height:40px">
+        <button class="btn btn-small" data-hotkey="switch">Alt+Tab</button>
+        <button class="btn btn-small" data-hotkey="desktop">Desktop</button>
+        <button class="btn btn-small" data-hotkey="copy">Kopieren</button>
+        <button class="btn btn-small" data-hotkey="paste">Einf&uuml;gen</button>
+      </div>
+      <div class="hint">
+        1 Finger: bewegen &middot; 2 Finger: scrollen &middot; Tippen: Klick<br>
+        Lang dr&uuml;cken: Rechtsklick &middot; Doppeltippen und halten: ziehen
+      </div>
+    </div>
+
+    <!-- Texteingabe -->
+    <div id="view-text" class="view">
+      <textarea id="text-input" placeholder="Text eingeben, dann Senden&hellip;"
+                autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <div class="row fixed" style="min-height:46px">
+        <button class="btn btn-ok" id="send-text">Senden</button>
+        <button class="btn" data-key="enter" style="flex:.4">&#9166;</button>
+        <button class="btn" data-key="backspace" style="flex:.4">&#9003;</button>
+      </div>
+      <div class="row fixed" style="min-height:40px">
+        <button class="btn btn-small" data-key="tab">Tab</button>
+        <button class="btn btn-small" data-key="esc">Esc</button>
+        <button class="btn btn-small" data-key="delete">Entf</button>
+        <button class="btn btn-small" data-hotkey="selectall">Alles</button>
+        <button class="btn btn-small" data-hotkey="undo">Zur&uuml;ck</button>
+      </div>
+      <div class="row fixed" style="min-height:40px">
+        <button class="btn btn-small" id="clip-get">Zwischenablage holen</button>
+        <button class="btn btn-small" id="clip-set">Text dorthin kopieren</button>
+      </div>
+      <div class="hint">
+        Umlaute und Sonderzeichen funktionieren hier &ndash; im Vorgaenger nicht,
+        weil pyautogui.write() sie nicht tippen konnte.
+      </div>
+    </div>
+
+    <!-- Senderliste -->
+    <div id="view-sender" class="view">
+      <div class="row fixed" style="min-height:40px">
+        <input type="text" id="channel-filter" placeholder="Sender suchen&hellip;">
+      </div>
+      <div class="row fixed" style="min-height:38px">
+        <button class="btn btn-small" data-tv="playpause">Play / Pause</button>
+        <button class="btn btn-small" data-tv="fullscreen">Vollbild</button>
+        <button class="btn btn-small" data-tv="mute">Ton aus</button>
+      </div>
+      <div id="channel-list"></div>
+      <div class="hint" id="tv-hint">
+        Die Portalseite muss auf dem PC unter <b>/tv</b> ge&ouml;ffnet sein.
+      </div>
+    </div>
+
+    <!-- Einstellungen -->
+    <div id="view-setup" class="view">
+      <div class="switch">
+        <span>Video anzeigen</span>
+        <input type="checkbox" id="opt-video" checked>
+      </div>
+      <div class="switch">
+        <span>Mauszeiger einzeichnen</span>
+        <input type="checkbox" id="opt-cursor" checked>
+      </div>
+      <label class="field">
+        Bildrate: <span class="value" id="lbl-fps">15</span> Bilder/s
+        <input type="range" id="opt-fps" min="1" max="30" value="15">
+      </label>
+      <label class="field">
+        Qualit&auml;t: <span class="value" id="lbl-quality">65</span>
+        <input type="range" id="opt-quality" min="20" max="90" value="65">
+      </label>
+      <label class="field">
+        Breite: <span class="value" id="lbl-width">1280</span> Pixel
+        <input type="range" id="opt-width" min="480" max="1920" step="80" value="1280">
+      </label>
+      <label class="field">
+        Monitor
+        <select id="opt-monitor"></select>
+      </label>
+      <div class="row fixed" style="min-height:42px">
+        <button class="btn btn-small" id="save-settings">Als Standard speichern</button>
+      </div>
+      <div class="row fixed" style="min-height:42px">
+        <button class="btn btn-small" data-hotkey="lock">PC sperren</button>
+        <button class="btn btn-small" data-hotkey="taskmanager">Task-Manager</button>
+      </div>
+      <div class="row fixed" style="min-height:42px">
+        <form method="post" action="{{ url_for('logout') }}" style="flex:1;display:flex">
+          <button class="btn btn-small btn-danger" type="submit" style="flex:1">Abmelden</button>
+        </form>
+      </div>
+      <div class="hint" id="info-line"></div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <script src="{{ url_for('static', filename='js/remote.js') }}"></script>
+</body>
+</html>

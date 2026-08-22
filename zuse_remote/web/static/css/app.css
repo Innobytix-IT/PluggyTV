@@ -1,0 +1,374 @@
+/* ZuseRemote - Oberflaeche
+ *
+ * Im Vorgaengerprojekt stand all das als 200-Zeilen-Zeichenkette mitten in der
+ * Python-Datei. Jede Aenderung an einem Knopf bedeutete deshalb: Datei
+ * kopieren, umbenennen, neue Version. So sind aus einem Programm 17 geworden.
+ *
+ * Farben und Aufteilung sind bewusst uebernommen - die Bedienung war gut, nur
+ * die Ablage war es nicht.
+ */
+
+:root {
+  --bg: #111;
+  --panel: #1e1e1e;
+  --panel-2: #222;
+  --surface: #333;
+  --border: #444;
+  --text: #ddd;
+  --text-dim: #888;
+  --accent: #00bcd4;
+  --warn: #ffeb3b;
+  --danger: #b71c1c;
+  --ok: #4caf50;
+  --tv: #ff9800;
+
+  /* Vom Handy freigehaltene Bereiche (Notch, Gestenleiste) beruecksichtigen. */
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  overflow: hidden;
+  /* Verhindert das Aufblitzen der grauen Markierung beim Antippen. */
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+body { display: flex; flex-direction: column; }
+
+/* --- Kopfzeile mit Verbindungsanzeige ------------------------------------ */
+
+#topbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  background: #0c0c0c;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--text-dim);
+}
+
+#dot {
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  flex: 0 0 auto;
+  transition: background 0.2s;
+}
+#dot.on   { background: var(--ok); }
+#dot.warn { background: var(--warn); }
+#dot.off  { background: var(--danger); }
+
+#stats { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+/* --- Bildbereich ---------------------------------------------------------- */
+
+#screen-area {
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-bottom: 2px solid var(--surface);
+  position: relative;
+}
+
+#screen {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+  touch-action: none;
+}
+
+#screen-hint {
+  position: absolute;
+  color: #555;
+  font-size: 0.9rem;
+  text-align: center;
+  pointer-events: none;
+  padding: 0 20px;
+}
+
+/* Blind-Modus: Bild aus, Bedienfeld bekommt die ganze Flaeche. */
+body.no-video #screen-area { display: none; }
+
+/* --- Bedienfeld ----------------------------------------------------------- */
+
+#controls {
+  flex: 0 0 58%;
+  min-height: 0;
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--safe-bottom);
+}
+body.no-video #controls { flex: 1 1 auto; }
+
+.tabs {
+  display: flex;
+  flex: 0 0 46px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font-weight: 700;
+  font-size: 1rem;
+  font-family: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+.tab.active {
+  color: var(--accent);
+  background: var(--surface);
+  box-shadow: inset 0 -4px 0 var(--accent);
+}
+
+.view {
+  display: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+}
+.view.active { display: flex; }
+
+/* --- Schaltflaechen ------------------------------------------------------- */
+
+.row { display: flex; flex: 1; gap: 6px; min-height: 44px; }
+.row.fixed { flex: 0 0 auto; }
+
+.btn {
+  flex: 1;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  touch-action: manipulation;
+  padding: 4px;
+}
+.btn:active, .btn.pressed { background: var(--accent); color: #000; }
+.btn:disabled { opacity: 0.4; }
+
+.btn-ok     { background: var(--accent); color: #000; font-size: 1.15rem; }
+.btn-cc     { color: var(--warn); border-color: var(--warn); }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-small  { font-size: 0.8rem; font-weight: 600; }
+
+/* --- Touchpad ------------------------------------------------------------- */
+
+#touchpad {
+  flex: 1 1 auto;
+  min-height: 120px;
+  background: #1a1a1a;
+  border: 2px solid var(--surface);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #3a3a3a;
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: 2px;
+  touch-action: none;
+  position: relative;
+}
+#touchpad.active { border-color: var(--accent); color: #4a4a4a; }
+
+.hint {
+  flex: 0 0 auto;
+  text-align: center;
+  color: #555;
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+/* --- Eingabefelder -------------------------------------------------------- */
+
+input[type="text"], textarea {
+  width: 100%;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #ddd;
+  color: #000;
+  font-size: 1rem;
+  font-family: inherit;
+  user-select: text;
+}
+textarea { resize: none; min-height: 70px; }
+
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+select {
+  width: 100%;
+  padding: 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.95rem;
+  font-family: inherit;
+}
+
+label.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  flex: 0 0 auto;
+}
+label.field .value { color: var(--accent); font-weight: 700; }
+
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.88rem;
+  padding: 9px 2px;
+  flex: 0 0 auto;
+}
+.switch input { width: 46px; height: 26px; accent-color: var(--accent); }
+
+/* --- Senderliste ---------------------------------------------------------- */
+
+#channel-list { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+.group-title {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-dim);
+  padding: 10px 4px 5px;
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+}
+
+.channel {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 12px 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-family: inherit;
+  text-align: left;
+  margin-bottom: 5px;
+  cursor: pointer;
+}
+.channel:active { background: var(--surface); }
+.channel.playing { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.channel .fav {
+  margin-left: auto;
+  font-size: 1.1rem;
+  color: #555;
+  padding: 0 5px;
+}
+.channel .fav.on { color: var(--warn); }
+
+/* --- Meldungen ------------------------------------------------------------ */
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + var(--safe-bottom));
+  transform: translateX(-50%) translateY(20px);
+  background: #000c;
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 9px 16px;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s, transform 0.25s;
+  z-index: 50;
+  max-width: 85vw;
+  text-align: center;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* --- Anmeldeseite --------------------------------------------------------- */
+
+body.login {
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+}
+
+.login-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px 24px;
+  width: min(340px, 90vw);
+  text-align: center;
+}
+.login-card h1 { margin: 0 0 4px; font-size: 1.3rem; color: var(--accent); }
+.login-card p.sub { margin: 0 0 22px; font-size: 0.82rem; color: var(--text-dim); }
+
+.login-card input {
+  text-align: center;
+  font-size: 1.7rem;
+  letter-spacing: 8px;
+  padding: 12px;
+  margin-bottom: 14px;
+}
+
+.login-card button {
+  width: 100%;
+  padding: 13px;
+  font-size: 1rem;
+  background: var(--accent);
+  color: #000;
+  border: 0;
+  border-radius: 7px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.error {
+  background: #b71c1c22;
+  border: 1px solid var(--danger);
+  color: #ff8a80;
+  padding: 9px;
+  border-radius: 6px;
+  font-size: 0.83rem;
+  margin-bottom: 14px;
+}
+
+.footnote { margin-top: 18px; font-size: 0.72rem; color: #555; line-height: 1.5; }

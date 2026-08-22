@@ -1,0 +1,22 @@
+# Virtuelle Umgebung
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# PyInstaller
+build/
+dist/
+
+# Laufzeitdaten - enthaelt die PIN, gehoert nicht ins Repository
+config.json
+zuse_remote.log
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

@@ -1,0 +1,271 @@
+# ZuseRemote
+
+Fernsteuerung für den PC über den Handy-Browser: Bildschirm ansehen, Maus und
+Tastatur bedienen, Fernsehsender umschalten. Nachfolger von
+*Projekt Surface Fernbedienung* (Versionen 1 bis 9).
+
+Läuft auf **Windows, macOS und Linux**. Am Handy genügt der Browser, es muss
+nichts installiert werden.
+
+---
+
+## Schnellstart
+
+**Windows**
+
+```bash
+start.bat
+```
+
+**macOS und Linux**
+
+```bash
+./start.sh
+```
+
+Beim ersten Aufruf wird die virtuelle Umgebung eingerichtet. Danach zeigt die
+Konsole Adresse, PIN und einen QR-Code — den mit der Handy-Kamera abfotografieren,
+PIN eingeben, fertig.
+
+Ohne Startskript:
+
+```bash
+python -m zuse_remote
+```
+
+### Aufrufoptionen
+
+| Option | Bedeutung |
+|---|---|
+| `--port 5000` | Anderer Port |
+| `--host 127.0.0.1` | Nur lokal erreichbar statt im ganzen LAN |
+| `--new-pin` | Neue zufällige PIN erzeugen und speichern |
+| `--pin 1234` | PIN nur für diesen Start |
+| `--backend mss` | Aufnahmeverfahren erzwingen (`auto`, `dxgi`, `mss`) |
+| `--no-qr` | Keinen QR-Code anzeigen |
+| `-v` | Ausführliche Meldungen |
+
+---
+
+## Bedienung
+
+Fünf Reiter am unteren Bildrand:
+
+| Reiter | Inhalt |
+|---|---|
+| 📺 | Fernsehtasten: Lautstärke, Untertitel, Play/Pause, Steuerkreuz, Vollbild, Kiosk |
+| 👆 | Touchpad, Maustasten, häufige Tastenkombinationen |
+| ⌨ | Texteingabe **mit Umlauten**, Sondertasten, Zwischenablage |
+| 📡 | Senderliste mit Suche und Favoriten |
+| ⚙ | Bildrate, Qualität, Breite, Monitorauswahl, Abmelden |
+
+**Touchpad:** ein Finger bewegt, zwei Finger scrollen, Tippen klickt, langes
+Drücken ist ein Rechtsklick, Doppeltippen-und-halten zieht.
+
+**Ins Bild tippen:** Der Mauszeiger springt genau dorthin und klickt. Im
+Vorgängerprojekt löste ein Tippen aufs Bild pauschal die Taste `f` aus.
+
+**Video aus** (Reiter ⚙) schaltet die Bildübertragung ab. Die Tasten
+funktionieren weiter — spart Akku und Funk, wenn man ohnehin auf den Fernseher
+schaut.
+
+---
+
+## Fernsehportal
+
+Auf dem PC im Browser `http://<adresse>/tv` öffnen. Die Seite meldet sich beim
+Server an; danach schaltet das Handy im Reiter 📡 direkt um.
+
+Die 40 Sender stammen aus den Dateien `LiveTV.html` bis `LiveTV6.html` des
+Vorgängerprojekts und liegen jetzt zusammengeführt in
+`zuse_remote/data/channels.json`. Eigene Sender lassen sich dort ergänzen:
+
+```json
+{ "name": "Mein Sender", "url": "https://…/master.m3u8", "group": "Weitere" }
+```
+
+---
+
+## Sicherheit
+
+Das Vorgängerprojekt hatte keinen Zugriffsschutz. Wer im selben WLAN war,
+konnte den Bildschirm mitlesen und den Rechner übernehmen. Besonders unangenehm:
+Alle Befehle liefen über GET, eine beliebige Webseite im Handy-Browser konnte
+also per `<img src="http://192.168.1.50:5000/cmd?k=win">` Tasten auslösen.
+
+Dagegen stehen jetzt vier Schichten:
+
+1. **PIN**, beim ersten Start zufällig erzeugt
+2. **Sitzungscookie** mit `HttpOnly` und `SameSite=Strict` — der Browser
+   schickt es bei Anfragen von fremden Seiten gar nicht erst mit
+3. **Alle Befehle über POST oder WebSocket** — ein `img`-Tag kann kein POST
+4. **Herkunftsprüfung** für WebSocket und Formulare
+
+Dazu eine Sperre nach fünf Fehlversuchen.
+
+**Was das nicht leistet:** Die Verbindung ist unverschlüsseltes HTTP. Im
+heimischen WLAN ist das vertretbar, in einem fremden Netz nicht. Wer den Dienst
+über das Internet erreichbar machen will, stellt einen Reverse Proxy mit HTTPS
+davor und setzt `trust_proxy` in der `config.json`.
+
+---
+
+## Einstellungen
+
+`config.json` legt sich beim ersten Start neben dem Programm an.
+
+```json
+{
+  "server":   { "host": "0.0.0.0", "port": 5000 },
+  "security": { "pin": "482913", "session_hours": 12,
+                "max_failed_attempts": 5, "lockout_seconds": 300,
+                "trust_proxy": false },
+  "capture":  { "fps": 15, "quality": 65, "max_width": 1280,
+                "monitor": 1, "show_cursor": true, "idle_fps": 2,
+                "backend": "auto" }
+}
+```
+
+`monitor`: `0` sind alle Monitore nebeneinander, ab `1` die einzelnen.
+
+Ein Hinweis zu `max_width`: Verkleinern um einen **ganzzahligen** Faktor ist in
+Pillow um ein Vielfaches billiger. Bei einem 1920 Pixel breiten Schirm kostet
+`1920 → 960` nur 1,7 ms, `1920 → 1280` dagegen 8,4 ms. ZuseRemote wählt
+deshalb automatisch den Ganzzahlfaktor, wenn das Ergebnis nicht mehr als 30 %
+unter der eingestellten Breite liegt.
+
+---
+
+## Was gegenüber dem Vorgänger anders ist
+
+### Struktur
+
+Aus 17 nebeneinanderliegenden Dateikopien — `surface_remote.py` bis
+`surface_remote7.py`, `SurfaceFernbedienungMAX.py`, `Test/Test2.py` und so
+weiter — ist ein Projekt geworden. Die Oberfläche steckt nicht mehr als
+200-Zeilen-Zeichenkette mitten im Python-Code; genau das hatte jede Änderung
+zu einer neuen Dateikopie gemacht.
+
+```
+zuse_remote/
+├── __main__.py     Start, Konsolenausgabe, QR-Code
+├── config.py       Einstellungen laden und speichern
+├── security.py     PIN, Sitzungen, Herkunftsprüfung
+├── server.py       Flask-Routen und WebSocket
+├── capture.py      Aufnahmeschleife für alle Zuschauer
+├── grabbers.py     Aufnahme-Backends (mss / DXGI)
+├── timing.py       Zeitraster unter Windows
+├── tv.py           Senderliste und Portalverbindung
+├── inputs/         Maus und Tastatur je Plattform
+│   ├── base.py     gemeinsame Logik
+│   ├── win32.py    Windows über SendInput
+│   └── portable.py macOS und Linux über pynput
+├── data/           channels.json
+└── web/            templates/ und static/
+```
+
+### Übertragung
+
+Vorher ein HTTP-Aufruf pro Mausbewegung und ein MJPEG-Strom fürs Bild. Beides
+hatte je einen eigenen Fehler:
+
+- Pro Bewegung ein vollständiger Anfrage-Antwort-Wechsel. Deshalb musste die
+  Oberfläche auf 40 ms drosseln, sonst staute sich alles.
+- MJPEG schiebt Bilder los, ohne zu wissen, ob das Handy hinterherkommt. Ist
+  die Leitung langsamer als die Aufnahme, wächst der Rückstand immer weiter —
+  das Gefühl von „die Maus reagiert Sekunden zu spät".
+
+Jetzt eine WebSocket-Verbindung für beides, und der Server schickt das nächste
+Bild erst, wenn der Client das vorherige bestätigt hat. Bei schlechter
+Verbindung kommen weniger Bilder an, aber immer die aktuellsten.
+
+### Aufnahme
+
+| | vorher | jetzt |
+|---|---|---|
+| Schleife | ohne Bremse, ein Kern am Anschlag | Zielbildrate wird eingehalten |
+| Mehrere Geräte | je Client eine eigene Aufnahme | ein Thread für alle |
+| Niemand sieht zu | läuft trotzdem weiter | Thread schläft vollständig |
+| Verkleinern | erst ab 1920 px, also fast nie | immer, per Ganzzahlfaktor |
+| Stehendes Bild | wird trotzdem kodiert | Kodierung entfällt |
+| Fehler | `except: pass` → heiße Endlosschleife | protokolliert, mit Pause |
+
+Gemessen auf dem Zielgerät (Intel Iris Xe, 1920×1080):
+
+| Vorgang | mss | DXGI (dxcam) |
+|---|---|---|
+| Bild aufnehmen, verändert | 26,6 ms | 6,2 ms |
+| Bildschirm still, Zeiger bewegt | 26,6 ms | 5,9 ms |
+| Bildschirm still, Zeiger still | 26,6 ms | 0,1 ms |
+
+Erreichte Bildraten über die gesamte Kette, gemessen am WebSocket-Client:
+Ziel 10/s → 10,9 · Ziel 20/s → 20,8 · Ziel 30/s → 29,9.
+
+### Eingabe
+
+`pyautogui` ist entfallen. Es legte nach jedem Aufruf eine Zwangspause von
+0,1 Sekunden ein, konnte keine Umlaute tippen und zog eine ganze Reihe
+weiterer Pakete nach. Unter Windows wird jetzt direkt `SendInput` angesprochen,
+auf den anderen Plattformen `pynput`.
+
+Nebeneffekt: **Umlaute und Sonderzeichen funktionieren.** Der Weg über
+`KEYEVENTF_UNICODE` übergibt das Zeichen selbst statt einer Taste — unabhängig
+vom eingestellten Tastaturlayout, bis hin zu Emoji.
+
+### Neu hinzugekommen
+
+- Zugriffsschutz mit PIN
+- Ins Bild tippen setzt den Mauszeiger genau dorthin
+- Monitorauswahl bei mehreren Bildschirmen
+- Zwischenablage in beide Richtungen
+- Senderliste mit Suche und Favoriten statt Pfeiltasten-Blindflug
+- Bildrate, Qualität und Breite zur Laufzeit verstellbar
+- Verbindungsanzeige mit Bildrate, Datenrate und Latenz
+- Automatisches Wiederverbinden nach dem Standby
+- Ziehen per Doppeltippen-und-halten
+- QR-Code in der Konsole
+- Protokolldatei `zuse_remote.log` neben dem Programm
+
+---
+
+## Als .exe bauen (Windows)
+
+```bash
+.venv\Scripts\pip install pyinstaller
+.venv\Scripts\pyinstaller zuse_remote.spec
+```
+
+Ergebnis: `dist/ZuseRemote.exe`. Die `config.json` legt sich beim ersten Start
+neben der `.exe` an, nicht im Entpackordner.
+
+---
+
+## Voraussetzungen je Plattform
+
+**Windows** — nichts weiter. `dxcam` beschleunigt die Aufnahme deutlich, ist
+aber optional.
+
+**macOS** — Systemeinstellungen → Datenschutz & Sicherheit:
+*Bedienungshilfen* für Maus und Tastatur, *Bildschirmaufnahme* für das Bild.
+Ohne diese Freigaben passiert nichts, ohne dass es eine Fehlermeldung gäbe.
+
+**Linux** — setzt eine **X11**-Sitzung voraus. Unter Wayland ist das Einspeisen
+von Eingaben aus Sicherheitsgründen gesperrt. Für die Zwischenablage wird
+`xclip` oder `xsel` benötigt.
+
+---
+
+## Stand der Prüfung
+
+Entwickelt und gemessen unter Windows 11 mit Python 3.11. Dort sind
+Bildschirmaufnahme, Eingaben, Zugriffsschutz und WebSocket-Übertragung
+durchgemessen.
+
+Die Backends für **macOS und Linux sind geschrieben, aber auf diesen
+Plattformen noch nicht ausgeführt worden** — auf dem Entwicklungsrechner stand
+nur Windows zur Verfügung. Zu prüfen wäre dort:
+
+- Werden die Medientasten (Lautstärke, Play/Pause) von `pynput` umgesetzt?
+  Unter Linux hängt das vom Desktop ab, unter macOS von der Systemversion.
+- Liefert `mss` die richtige Auflösung auf Bildschirmen mit hoher Punktdichte?
+- Greift die Fensterfreigabe unter macOS wie erwartet?
