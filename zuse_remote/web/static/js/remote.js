@@ -132,12 +132,18 @@
         case "hello":
           UI.applyStatus(msg.capture);
           UI.applyTv(msg.tv);
+          UI.applyDisplay(msg.display);
           $("#info-line").textContent =
             `Eingabe: ${msg.input} · Aufnahme: ${msg.capture.backend}`;
           break;
         case "status":
           if (msg.capture) UI.applyStatus(msg.capture);
           if (msg.tv) UI.applyTv(msg.tv);
+          if (msg.display) UI.applyDisplay(msg.display);
+          break;
+        case "display":
+          if (msg.display) UI.applyDisplay(msg.display);
+          if (msg.msg) toast(msg.msg);
           break;
         case "pong":
           this.latency = Math.round(performance.now() - msg.ts);
@@ -454,6 +460,14 @@
         toast("Als Standard gespeichert");
       });
 
+      // Anzeige umschalten - dasselbe, was der schwebende Knopf am Gerät tut.
+      // Beide Seiten arbeiten auf demselben Zustand im Server, die Anzeige
+      // stimmt also immer überein.
+      $("#display-toggle").addEventListener("click", () => {
+        Link.send({ t: "display" });
+        buzz(20);
+      });
+
       $("#channel-filter").addEventListener("input", () => this.renderChannels());
 
       this.loadFavourites();
@@ -478,6 +492,31 @@
         });
       }
       select.value = status.monitor;
+    },
+
+    applyDisplay(display) {
+      if (!display) return;
+      const btn = $("#display-toggle");
+      const label = $("#display-label");
+      const icon = $("#display-icon");
+
+      if (!display.supported) {
+        btn.disabled = true;
+        label.textContent = "Umschalten nicht möglich";
+        return;
+      }
+      btn.disabled = false;
+      // Beschriftet wird, was der Tipp bewirkt - nicht, was gerade gilt.
+      // Im Vorgänger stand immer nur "TV" auf dem Knopf, unabhängig vom Modus.
+      if (display.tv_mode) {
+        icon.innerHTML = "&#128187;";
+        label.textContent = "Zurück auf Notebook + TV";
+        btn.classList.add("pressed");
+      } else {
+        icon.innerHTML = "&#128250;";
+        label.textContent = "Nur Fernseher (Display aus)";
+        btn.classList.remove("pressed");
+      }
     },
 
     applyTv(tv) {

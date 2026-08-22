@@ -33,6 +33,7 @@ hiddenimports = [
     "zuse_remote.inputs.win32",
     "zuse_remote.inputs.portable",
     "mss",
+    "tkinter",          # schwebender Umschaltknopf
     "PIL._tkinter_finder",
 ]
 try:
@@ -41,10 +42,13 @@ try:
 except ImportError:
     pass
 
-# Was sicher nicht gebraucht wird. Spart in der Summe erheblich Platz -
-# besonders die Test- und GUI-Pakete, die sonst mitwandern.
+# Was sicher nicht gebraucht wird. Spart in der Summe erheblich Platz.
+#
+# tkinter steht hier bewusst NICHT: der schwebende Umschaltknopf
+# (floating.py) baut darauf auf. Ohne tkinter startet die .exe zwar, aber der
+# Knopf oben in der Ecke fehlt ersatzlos.
 excludes = [
-    "tkinter", "unittest", "pydoc", "doctest", "test",
+    "unittest", "pydoc", "doctest", "test",
     "matplotlib", "scipy", "pandas", "IPython",
     "PIL.ImageQt", "PyQt5", "PySide2",
     # OpenCV wird nur von dxcams Farbumwandlung angefasst; wir nehmen BGRA

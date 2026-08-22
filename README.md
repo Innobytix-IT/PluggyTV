@@ -43,7 +43,123 @@ python -m zuse_remote
 | `--pin 1234` | PIN nur für diesen Start |
 | `--backend mss` | Aufnahmeverfahren erzwingen (`auto`, `dxgi`, `mss`) |
 | `--no-qr` | Keinen QR-Code anzeigen |
+| `--no-button` | Ohne schwebenden Umschaltknopf starten |
 | `-v` | Ausführliche Meldungen |
+
+---
+
+## Automatisch beim Hochfahren starten
+
+Auf dem Surface an der Wand soll die Fernbedienung nach jedem Start von selbst
+bereitstehen. Dafür gibt es einen eigenen Befehl:
+
+```bash
+python -m zuse_remote autostart install
+```
+
+Prüfen und wieder entfernen:
+
+```bash
+python -m zuse_remote autostart status
+```
+
+```bash
+python -m zuse_remote autostart uninstall
+```
+
+**Windows** legt einen Eintrag in der Aufgabenplanung an, ausgelöst 20 Sekunden
+nach der Anmeldung. Die Verzögerung ist nötig, weil das Netzwerk sonst noch
+nicht steht und der Dienst keine brauchbare LAN-Adresse findet.
+
+Zwei Dinge, die dabei auffielen und im Code berücksichtigt sind:
+
+- `schtasks /Create` scheitert auf einem normalen Konto mit „Zugriff
+  verweigert" — auch mit `/RU` auf den eigenen Benutzer. PowerShells
+  `Register-ScheduledTask` mit einem interaktiven Prinzipal kommt dagegen ohne
+  Administratorrechte aus. Falls auch das fehlschlägt, weicht der Installer
+  auf den Registry-Run-Schlüssel aus.
+- Gestartet wird mit `pythonw.exe`, damit kein Konsolenfenster neben dem
+  Fernseher steht. Dann ist unter Windows aber `sys.stdout` gleich `None`, und
+  jedes `print()` würde das Programm sofort beenden. Alle Ausgaben prüfen das
+  und weichen ins Protokoll aus.
+
+**Linux** bekommt einen systemd-Nutzerdienst, **macOS** einen LaunchAgent.
+Beide bewusst im Benutzerkontext, nicht als Systemdienst: das Programm braucht
+die grafische Sitzung des angemeldeten Benutzers.
+
+### Wenn schon eine ältere Fassung startet
+
+`autostart install` und `autostart status` suchen zusätzlich nach
+Autostart-Einträgen früherer Fassungen und melden, was sie finden. Das ist
+kein Beiwerk: Läuft die alte Fassung weiter, belegt sie Port 5000, und die
+neue bleibt mit einer Fehlermeldung stehen. In dem Fall den alten Eintrag in
+der Aufgabenplanung deaktivieren.
+
+Bleibt der Start trotzdem aus, steht der Grund in `zuse_remote.log` neben dem
+Programm — beim Start ohne Konsole ist das die einzige Spur.
+
+---
+
+## Der Umschaltknopf am Bildschirm
+
+Oben rechts liegt ein kleiner Knopf im Vordergrund, wie im Vorgängerprojekt
+(`Zusatzscripte\Scripts\Floating_Button.ps1`). Ein Tipp schaltet zwischen
+Fernsehmodus (Surface-Display aus, nur der Fernseher) und Normalbetrieb um.
+
+**Warum die Ecke keine Geschmacksfrage ist.** Im Fernsehmodus wird das
+Surface-Display abgeschaltet, damit das helle Rechteck neben dem Fernsehbild
+nicht stört. Der Touchscreen bleibt dabei aktiv, und Windows bildet seine
+Berührungen auf den verbleibenden Desktop ab — also auf den Fernseher. Man
+kann deshalb auf das dunkle, scheinbar tote Glas tippen und trifft trotzdem
+den Knopf. Man sieht ihn nicht, man weiß nur, wo er ist.
+
+Daraus folgt eine harte Anforderung: Der Knopf muss nach dem Umschalten in
+**derselben Ecke** liegen. Schaltet das Surface-Display ab, schrumpft der
+Desktop — aus 3840 Pixeln Breite werden 1920. Ein Fenster auf einer fest
+ausgerechneten Koordinate klebt dann mitten im Bild, und der blinde Tipp geht
+ins Leere. ZuseRemote merkt sich die Position deshalb als *Anteil* der
+Bildschirmfläche und setzt sie nach jeder Änderung neu.
+
+Im Fernsehmodus wird der Knopf außerdem blass (Deckkraft 0,30 statt 0,85) —
+dort liegt er ja auf dem Fernsehbild, und getippt wird ohnehin blind.
+
+Verschieben geht ebenfalls: mit dem Finger an eine andere Stelle ziehen, die
+neue Position wird genauso als Anteil gemerkt.
+
+Was gegenüber der PowerShell-Fassung anders ist:
+
+| | vorher | jetzt |
+|---|---|---|
+| Prozesse | jeder Tipp startete eine neue PowerShell | ein Prozess |
+| Zustand | Datei unter `%TEMP%` | im Programm |
+| Beschriftung | immer „TV" | zeigt, was der Tipp bewirkt |
+| Vom Handy | nicht möglich | derselbe Knopf im Reiter 📺 |
+
+**Der Fehler, der jetzt behoben ist.** Die automatische Rückschaltung, wenn der
+Fernseher ausgeht, funktionierte im Vorgänger nie. Im mitgeschriebenen
+Protokoll steht warum:
+
+```
+00:53:32  Display auf EXTERNAL geschaltet
+00:53:33  POLLING: Gefundene Monitore = 1
+00:53:33  ERKENNUNG: Nur noch ein Monitor erkannt. Schalte zurück.
+00:53:34  Display auf CLONE geschaltet
+```
+
+Die Umschaltung sprang also jede Sekunde von selbst zurück. Nach `/external`
+meldet Windows genau einen Monitor — das ist der *erwartete* Zustand, nicht
+„Fernseher weg". Verglichen wurde aber gegen die feste Zahl 1.
+
+Jetzt werden **Namen von Anschlüssen** verglichen, nicht deren Anzahl, und der
+Vergleichswert wird erst nach dem Umschalten aufgenommen. Zurückgeschaltet
+wird nur, wenn genau der Ausgang fehlt, der vorher da war.
+
+Zusätzlich merkt sich das Programm, **wie** die Bildschirme vorher eingerichtet
+waren, und stellt genau das wieder her. Ein fest eingestelltes „dupliziert"
+würde sonst jede erweiterte Anordnung beim Zurückschalten zerstören.
+
+Abschalten lässt sich der Knopf mit `--no-button` oder in der `config.json`
+unter `ui.floating_button`.
 
 ---
 
@@ -122,9 +238,17 @@ davor und setzt `trust_proxy` in der `config.json`.
                 "trust_proxy": false },
   "capture":  { "fps": 15, "quality": 65, "max_width": 1280,
                 "monitor": 1, "show_cursor": true, "idle_fps": 2,
-                "backend": "auto" }
+                "backend": "auto" },
+  "display":  { "tv_mode": "external", "normal_mode": "clone",
+                "auto_return": true },
+  "ui":       { "floating_button": true, "button_position": "top-right",
+                "button_x": -1, "button_y": -1 }
 }
 ```
+
+`display.normal_mode` ist nur der Ausgangswert. Sobald einmal umgeschaltet
+wurde, merkt sich das Programm die tatsächlich vorgefundene Anordnung und
+kehrt zu dieser zurück.
 
 `monitor`: `0` sind alle Monitore nebeneinander, ab `1` die einzelnen.
 
@@ -148,7 +272,7 @@ zu einer neuen Dateikopie gemacht.
 
 ```
 zuse_remote/
-├── __main__.py     Start, Konsolenausgabe, QR-Code
+├── __main__.py     Start, Konsolenausgabe, QR-Code, Unterbefehle
 ├── config.py       Einstellungen laden und speichern
 ├── security.py     PIN, Sitzungen, Herkunftsprüfung
 ├── server.py       Flask-Routen und WebSocket
@@ -156,6 +280,10 @@ zuse_remote/
 ├── grabbers.py     Aufnahme-Backends (mss / DXGI)
 ├── timing.py       Zeitraster unter Windows
 ├── tv.py           Senderliste und Portalverbindung
+├── display.py      Umschaltung Notebook-Bildschirm / Fernseher
+├── watcher.py      merkt, wenn der Fernseher ausgeht
+├── floating.py     schwebender Umschaltknopf
+├── autostart.py    Start beim Hochfahren einrichten
 ├── inputs/         Maus und Tastatur je Plattform
 │   ├── base.py     gemeinsame Logik
 │   ├── win32.py    Windows über SendInput

@@ -55,6 +55,25 @@ class SecurityConfig:
 
 
 @dataclass
+class DisplayConfig:
+    """Umschaltung zwischen Notebook-Bildschirm und Fernseher."""
+
+    tv_mode: str = "external"     # was der Knopf einschaltet: nur Fernseher
+    normal_mode: str = "clone"    # wohin er zurueckschaltet: beide Schirme
+    auto_return: bool = True      # von selbst zurueck, wenn der Fernseher ausgeht
+
+
+@dataclass
+class UiConfig:
+    """Schwebender Umschaltknopf auf dem Bildschirm des Rechners."""
+
+    floating_button: bool = True
+    button_position: str = "top-right"   # top-right, top-left, bottom-right, bottom-left
+    button_x: int = -1                   # -1 = aus der Position berechnen
+    button_y: int = -1
+
+
+@dataclass
 class ServerConfig:
     """Netzwerkeinstellungen."""
 
@@ -69,6 +88,8 @@ class Config:
     server: ServerConfig = field(default_factory=ServerConfig)
     security: SecurityConfig = field(default_factory=SecurityConfig)
     capture: CaptureConfig = field(default_factory=CaptureConfig)
+    display: DisplayConfig = field(default_factory=DisplayConfig)
+    ui: UiConfig = field(default_factory=UiConfig)
 
     # --- Laden und Speichern -------------------------------------------------
 
@@ -88,6 +109,8 @@ class Config:
             server=ServerConfig(**_known(ServerConfig, raw.get("server", {}))),
             security=SecurityConfig(**_known(SecurityConfig, raw.get("security", {}))),
             capture=CaptureConfig(**_known(CaptureConfig, raw.get("capture", {}))),
+            display=DisplayConfig(**_known(DisplayConfig, raw.get("display", {}))),
+            ui=UiConfig(**_known(UiConfig, raw.get("ui", {}))),
         )
 
         # Erster Start: PIN erzeugen und Datei schreiben.
@@ -120,6 +143,16 @@ class Config:
         if c.backend not in ("auto", "dxgi", "mss"):
             log.warning("Unbekanntes Aufnahme-Backend %r - benutze \"auto\"", c.backend)
             c.backend = "auto"
+
+        gueltige_modi = ("clone", "external", "extend", "internal")
+        if self.display.tv_mode not in gueltige_modi:
+            log.warning("Unbekannter Fernsehmodus %r - benutze \"external\"",
+                        self.display.tv_mode)
+            self.display.tv_mode = "external"
+        if self.display.normal_mode not in gueltige_modi:
+            log.warning("Unbekannter Normalmodus %r - benutze \"clone\"",
+                        self.display.normal_mode)
+            self.display.normal_mode = "clone"
 
 
 def generate_pin(digits: int = 6) -> str:

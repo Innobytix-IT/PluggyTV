@@ -1,7 +1,12 @@
 """Startpunkt: python -m zuse_remote
 
 Kuemmert sich um Protokollierung, Konfiguration, den Startbildschirm in der
-Konsole und das saubere Beenden.
+Konsole, den schwebenden Umschaltknopf und das saubere Beenden.
+
+Zur Reihenfolge: der Webserver laeuft in einem Nebenthread, die Fensterschleife
+des Knopfes auf dem Hauptthread. Andersherum ginge es nicht - tkinter besteht
+unter macOS auf dem Hauptthread, und auch unter Windows ist das der saubere
+Weg. Ohne Knopf blockiert einfach der Webserver.
 """
 
 from __future__ import annotations
@@ -11,9 +16,11 @@ import logging
 import signal
 import socket
 import sys
+import threading
+import time
 from pathlib import Path
 
-from . import __version__
+from . import __version__, autostart
 from .config import Config, app_dir, generate_pin
 
 log = logging.getLogger("zuse_remote")
@@ -46,8 +53,24 @@ def local_addresses(port: int) -> list[str]:
     return [f"http://{a}:{port}" for a in addresses] or [f"http://localhost:{port}"]
 
 
+def has_console() -> bool:
+    """Gibt es ueberhaupt eine Konsole zum Hineinschreiben?
+
+    Beim Start ueber die Aufgabenplanung laeuft das Programm unter
+    pythonw.exe - dann ist sys.stdout unter Windows schlicht None, und jedes
+    print() wuerde mit einem AttributeError abbrechen. Der Autostart waere
+    damit sofort tot, ohne jede Spur ausser einem stillen Verschwinden.
+    """
+    return sys.stdout is not None and getattr(sys.stdout, "write", None) is not None
+
+
 def print_banner(config: Config, urls: list[str], show_qr: bool) -> None:
     """Startbildschirm mit Adresse, PIN und QR-Code."""
+    if not has_console():
+        # Ohne Konsole steht alles Wichtige im Protokoll und in config.json.
+        log.info("Erreichbar unter: %s", ", ".join(urls))
+        return
+
     line = "=" * 62
     print(f"\n{line}")
     print(f"  ZuseRemote {__version__}")
@@ -73,21 +96,29 @@ def print_banner(config: Config, urls: list[str], show_qr: bool) -> None:
         except Exception as exc:  # pragma: no cover
             log.debug("QR-Code nicht darstellbar: %s", exc)
 
-    print(f"\n  Beenden mit Strg+C")
+    print("\n  Beenden mit Strg+C")
     print(f"{line}\n")
 
 
 def setup_logging(verbose: bool) -> None:
     level = logging.DEBUG if verbose else logging.INFO
-    handlers: list[logging.Handler] = [logging.StreamHandler(sys.stdout)]
 
-    # Zusaetzlich in eine Datei neben dem Programm - beim Betrieb als .exe
-    # gibt es sonst keinerlei Spur, wenn etwas schiefgeht.
+    # Nur dann in die Konsole schreiben, wenn es eine gibt - siehe has_console().
+    handlers: list[logging.Handler] = []
+    if sys.stdout is not None and getattr(sys.stdout, "write", None) is not None:
+        handlers.append(logging.StreamHandler(sys.stdout))
+
+    # Zusaetzlich in eine Datei neben dem Programm. Beim Start ueber die
+    # Aufgabenplanung gibt es kein Konsolenfenster - ohne diese Datei bliebe
+    # voellig unsichtbar, warum etwas nicht laeuft.
     try:
         handlers.append(logging.FileHandler(app_dir() / "zuse_remote.log",
                                             encoding="utf-8"))
     except OSError:
         pass
+
+    if not handlers:
+        handlers.append(logging.NullHandler())
 
     logging.basicConfig(
         level=level,
@@ -99,7 +130,7 @@ def setup_logging(verbose: bool) -> None:
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
 
 
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="zuse_remote",
         description="Fernsteuerung fuer Windows, macOS und Linux ueber den Handy-Browser.",
@@ -112,14 +143,62 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--backend", choices=["auto", "dxgi", "mss"],
                         help="Aufnahmeverfahren erzwingen")
     parser.add_argument("--no-qr", action="store_true", help="Keinen QR-Code anzeigen")
+    parser.add_argument("--no-button", action="store_true",
+                        help="Ohne schwebenden Umschaltknopf starten")
     parser.add_argument("--verbose", "-v", action="store_true", help="Ausfuehrliche Meldungen")
     parser.add_argument("--config", type=Path, help="Andere Konfigurationsdatei")
-    return parser.parse_args(argv)
 
+    unter = parser.add_subparsers(dest="command")
+    auto = unter.add_parser("autostart", help="Start beim Hochfahren einrichten")
+    auto.add_argument("action", choices=["install", "uninstall", "status"])
+
+    return parser
+
+
+# --- Unterbefehl autostart ---------------------------------------------------
+
+def run_autostart(action: str, argv: list[str]) -> int:
+    """Autostart einrichten, entfernen oder pruefen."""
+    if action == "install":
+        # Die Startoptionen mit uebernehmen, damit der automatische Start
+        # genauso laeuft wie der von Hand.
+        durchreichen = [a for a in argv
+                        if a not in ("autostart", "install", "uninstall", "status")]
+        ergebnis = autostart.install(durchreichen)
+    elif action == "uninstall":
+        ergebnis = autostart.uninstall()
+    else:
+        ergebnis = autostart.status()
+
+    if not has_console():
+        log.info("autostart %s: %s", action, ergebnis.message)
+        return 0 if ergebnis.ok else 1
+
+    print(f"\n  {'OK  ' if ergebnis.ok else 'HINWEIS  '}{ergebnis.message}")
+    if ergebnis.detail:
+        print(f"    {ergebnis.detail}")
+
+    if action in ("install", "status"):
+        alt = autostart.find_legacy()
+        if alt:
+            print("\n  Gefundene Autostart-Eintraege aus frueheren Fassungen:")
+            for eintrag in alt:
+                print(f"    - {eintrag}")
+            print("\n  Achtung: Laeuft die alte Fassung weiter, belegt sie den Port,")
+            print("  und ZuseRemote kann nicht starten. Am besten dort deaktivieren.")
+    print()
+    return 0 if ergebnis.ok else 1
+
+
+# --- Normaler Start ----------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
-    args = parse_args(argv)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    args = build_parser().parse_args(argv)
     setup_logging(args.verbose)
+
+    if args.command == "autostart":
+        return run_autostart(args.action, argv)
 
     config = Config.load(args.config)
 
@@ -135,20 +214,57 @@ def main(argv: list[str] | None = None) -> int:
         config.server.host = args.host
     if args.backend:
         config.capture.backend = args.backend
+    if args.no_button:
+        config.ui.floating_button = False
     config.validate()
 
-    # Erst jetzt importieren: der Import zieht Flask und die Aufnahme nach,
-    # und bei einem Fehler soll die Protokollierung schon stehen.
+    # Erst jetzt importieren: das zieht Flask und die Aufnahme nach, und bei
+    # einem Fehler soll die Protokollierung schon stehen.
+    from .display import DisplayController, Mode
     from .server import create_app
+    from .watcher import DisplayWatcher
 
-    app, capture, tv = create_app(config)
+    display = DisplayController(Mode(config.display.tv_mode),
+                                Mode(config.display.normal_mode))
+    watcher = DisplayWatcher(display)
+
+    app, capture, tv = create_app(config, display)
     capture.start()
+    if config.display.auto_return:
+        watcher.start()
 
     urls = local_addresses(config.server.port)
     print_banner(config, urls, show_qr=not args.no_qr)
 
+    fehler: list[BaseException] = []
+
+    def serve():
+        try:
+            # threaded=True ist Pflicht: flask-sock braucht pro WebSocket einen
+            # eigenen Thread, und der Bildstrom darf die Bedienung nicht
+            # blockieren.
+            app.run(host=config.server.host, port=config.server.port,
+                    threaded=True, debug=False, use_reloader=False)
+        except BaseException as exc:   # noqa: BLE001 - wird unten ausgewertet
+            fehler.append(exc)
+
+    server_thread = threading.Thread(target=serve, name="webserver", daemon=True)
+    server_thread.start()
+
+    # Kurz warten: startet der Server gar nicht - etwa weil der Port belegt
+    # ist, was auf dem Surface neben der alten Fassung passieren kann -, soll
+    # das sofort und verstaendlich gemeldet werden.
+    time.sleep(0.8)
+    if fehler:
+        return report_start_failure(fehler[0], config, capture, watcher)
+
+    button = start_button(config, display, watcher)
+
     def shutdown(signum, frame):
         log.info("Beende…")
+        if button is not None:
+            button.close()
+        watcher.stop()
         capture.stop()
         sys.exit(0)
 
@@ -156,23 +272,68 @@ def main(argv: list[str] | None = None) -> int:
     try:
         signal.signal(signal.SIGTERM, shutdown)
     except (AttributeError, ValueError):
-        pass  # unter Windows nicht in jedem Kontext verfuegbar
+        pass  # unter Windows nicht in jedem Zusammenhang verfuegbar
 
     try:
-        # threaded=True ist Pflicht: flask-sock braucht pro WebSocket einen
-        # eigenen Thread, und der Bildstrom darf die Bedienung nicht blockieren.
-        app.run(host=config.server.host, port=config.server.port,
-                threaded=True, debug=False, use_reloader=False)
-    except OSError as exc:
-        log.error("Server konnte nicht starten: %s", exc)
-        if getattr(exc, "errno", None) in (48, 98, 10048):
-            log.error("Port %d ist belegt. Mit --port einen anderen waehlen.",
-                      config.server.port)
-        return 1
+        if button is not None:
+            button.run()          # blockiert auf dem Hauptthread
+        else:
+            while server_thread.is_alive():
+                server_thread.join(timeout=1.0)
+    except KeyboardInterrupt:
+        log.info("Beende…")
     finally:
+        if button is not None:
+            button.close()
+        watcher.stop()
         capture.stop()
 
+    if fehler:
+        return report_start_failure(fehler[0], config, capture, watcher)
     return 0
+
+
+def start_button(config, display, watcher):
+    """Schwebenden Knopf aufbauen, sofern gewuenscht und moeglich."""
+    if not config.ui.floating_button:
+        return None
+
+    from .floating import FloatingButton, is_available
+
+    if not is_available():
+        log.info("Keine grafische Oberflaeche - schwebender Knopf entfaellt")
+        return None
+    if not display.supported:
+        log.info("Anzeigeumschaltung auf dieser Plattform nicht moeglich - "
+                 "schwebender Knopf entfaellt")
+        return None
+
+    offset = None
+    if config.ui.button_x >= 0 and config.ui.button_y >= 0:
+        offset = (config.ui.button_x, config.ui.button_y)
+
+    button = FloatingButton(display, watcher,
+                            position=config.ui.button_position, offset=offset)
+    if not button.build():
+        return None
+
+    log.info("Schwebender Umschaltknopf aktiv (%s)", config.ui.button_position)
+    return button
+
+
+def report_start_failure(exc: BaseException, config, capture, watcher) -> int:
+    """Startfehler verstaendlich melden."""
+    watcher.stop()
+    capture.stop()
+
+    log.error("Server konnte nicht starten: %s", exc)
+    if isinstance(exc, OSError) and getattr(exc, "errno", None) in (48, 98, 10048):
+        log.error("Port %d ist belegt.", config.server.port)
+        log.error("Haeufigste Ursache: eine aeltere Fassung der Fernbedienung "
+                  "laeuft noch (Aufgabenplanung oder Autostart-Ordner).")
+        log.error("Pruefen mit:  python -m zuse_remote autostart status")
+        log.error("Oder mit --port einen anderen Port waehlen.")
+    return 1
 
 
 if __name__ == "__main__":

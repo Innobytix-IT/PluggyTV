@@ -33,6 +33,7 @@ from flask_sock import Sock
 from . import inputs
 from .capture import ScreenCapture
 from .config import Config
+from .display import DisplayController, Mode
 from .security import (COOKIE_NAME, SecurityManager, client_address,
                        require_origin, require_session, same_origin)
 from .tv import TvService
@@ -56,8 +57,16 @@ HOTKEYS = {
 }
 
 
-def create_app(config: Config) -> tuple[flask.Flask, ScreenCapture, TvService]:
-    """Flask-Anwendung samt Aufnahme und Fernsehdienst aufbauen."""
+def create_app(config: Config,
+               display: DisplayController | None = None,
+               ) -> tuple[flask.Flask, ScreenCapture, TvService]:
+    """Flask-Anwendung samt Aufnahme und Fernsehdienst aufbauen.
+
+    display: der gemeinsame Umschalter fuer Notebook-Bildschirm und Fernseher.
+    Er wird hereingereicht, weil sich Handy und schwebender Knopf denselben
+    Zustand teilen muessen - im Vorgaengerprojekt lag der in einer Datei unter
+    %TEMP% und geriet regelmaessig durcheinander.
+    """
     app = flask.Flask(
         __name__,
         template_folder=str(WEB_DIR / "templates"),
@@ -67,6 +76,9 @@ def create_app(config: Config) -> tuple[flask.Flask, ScreenCapture, TvService]:
 
     backend = inputs.get_backend()
     capture = ScreenCapture(config.capture, cursor_provider=backend.cursor_pos)
+    if display is None:
+        display = DisplayController(Mode(config.display.tv_mode),
+                                    Mode(config.display.normal_mode))
     security = SecurityManager(config.security)
     tv = TvService()
 
@@ -150,6 +162,7 @@ def create_app(config: Config) -> tuple[flask.Flask, ScreenCapture, TvService]:
         return flask.jsonify({
             "capture": capture.status(),
             "tv": tv.status(),
+            "display": display.status(),
             "input": backend.name,
             "sessions": len(security.active_sessions()),
         })
@@ -198,7 +211,7 @@ def create_app(config: Config) -> tuple[flask.Flask, ScreenCapture, TvService]:
                         flask.request.headers.get("Origin"))
             return
 
-        connection = _Connection(ws, capture, backend, tv, config)
+        connection = _Connection(ws, capture, backend, tv, config, display)
         connection.run()
 
     # --- WebSocket der Portalseite ------------------------------------------
@@ -270,12 +283,13 @@ class _Connection:
     ACK_TIMEOUT = 2.0
 
     def __init__(self, ws, capture: ScreenCapture, backend, tv: TvService,
-                 config: Config) -> None:
+                 config: Config, display: DisplayController) -> None:
         self._ws = ws
         self._capture = capture
         self._backend = backend
         self._tv = tv
         self._config = config
+        self._display = display
 
         self._send_lock = threading.Lock()
         self._stop = threading.Event()
@@ -294,6 +308,7 @@ class _Connection:
             "input": self._backend.name,
             "capture": self._capture.status(),
             "tv": self._tv.status(),
+            "display": self._display.status(),
         })
         try:
             while not self._stop.is_set():
@@ -499,6 +514,43 @@ class _Connection:
             "t": "status",
             "capture": self._capture.status(),
             "tv": self._tv.status(),
+            "display": self._display.status(),
+        })
+
+    def _on_display(self, data: dict) -> None:
+        """Zwischen Fernseher und Notebook-Bildschirm umschalten.
+
+        Dasselbe, was der schwebende Knopf auf dem Geraet tut - nur eben vom
+        Sofa aus. Beide arbeiten auf demselben DisplayController, die Anzeige
+        stimmt also auf beiden Seiten.
+        """
+        if not self._display.supported:
+            self._send_json({"t": "display", "ok": False,
+                             "msg": "Umschalten auf diesem System nicht moeglich"})
+            return
+
+        wunsch = data.get("mode")
+        if wunsch is None:
+            ok = self._display.toggle()
+        elif wunsch == "tv":
+            ok = self._display.to_tv()
+        elif wunsch == "normal":
+            ok = self._display.to_normal("vom Handy")
+        else:
+            # Ausdruecklich abweisen statt stillschweigend umzuschalten. Ein
+            # Tippfehler im Befehl darf nicht dazu fuehren, dass sich der
+            # Bildschirm veraendert - das ist unangenehm genug, wenn man es
+            # will, und unzumutbar, wenn man es nicht wollte.
+            log.warning("Unbekannter Anzeigemodus angefordert: %r", wunsch)
+            self._send_json({"t": "display", "ok": False,
+                             "msg": f"Unbekannter Modus {wunsch!r}",
+                             "display": self._display.status()})
+            return
+
+        status = self._display.status()
+        self._send_json({
+            "t": "display", "ok": ok, "display": status,
+            "msg": status["mode_label"] if ok else "Umschalten fehlgeschlagen",
         })
 
     def _on_tv(self, data: dict) -> None:
@@ -530,4 +582,5 @@ class _Connection:
         "set": _on_settings,
         "status": _on_status,
         "tv": _on_tv,
+        "display": _on_display,
     }
