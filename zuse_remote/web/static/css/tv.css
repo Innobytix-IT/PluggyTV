@@ -118,6 +118,12 @@ body.portal {
 }
 #handle:active { background: var(--accent); color: #000; }
 
+/* Dritte Stufe von Vollbild: auch der Griff verschwindet, das Bild ist ganz
+   frei. Zurueck kommt man ueber die Fernbedienung - oder, ohne sie, durch
+   Antippen des Bildes. Ein Zustand ohne jeden Ausweg waere am Geraet an der
+   Wand nicht zu verantworten. */
+body.nohandle #handle { display: none; }
+
 /* --- Senderleiste --------------------------------------------------------- */
 
 #sidebar {

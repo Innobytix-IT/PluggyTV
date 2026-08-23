@@ -370,6 +370,15 @@
   function setSidebar(sichtbar) {
     document.body.classList.toggle("collapsed", !sichtbar);
     store("zuse.collapsed", !sichtbar);
+    // Ist die Liste da, gehoert der Griff dazu - sonst gaebe es keinen Weg,
+    // sie wieder zuzuklappen.
+    if (sichtbar) setHandle(true);
+  }
+
+  /** Dritte Stufe: auch den Griff ausblenden. */
+  function setHandle(sichtbar) {
+    document.body.classList.toggle("nohandle", !sichtbar);
+    store("zuse.nohandle", !sichtbar);
   }
 
   function markPlaying(name) {
@@ -400,14 +409,28 @@
     // als beim alten Weg bleiben so die Einblendungen sichtbar, die im
     // Vollbild des Videoelements verschwinden wuerden.
     fullscreen() {
-      // Entschieden wird anhand der Senderliste, nicht anhand des
+      // Drei Stufen, nicht zwei:
+      //   1. Liste sichtbar
+      //   2. Liste weg, Griff bleibt      - Vollbild
+      //   3. Griff auch weg               - das Bild ganz frei
+      // und von dort zurueck auf 1.
+      //
+      // Entschieden wird anhand der Klassen, nicht anhand des
       // Vollbildzustands. Verweigert der Browser das Vollbild - was ohne
       // vorherige Beruehrung vorkommt -, wuerde die Taste sonst immer nur
       // einklappen und nie wieder auf.
-      const einklappen = !document.body.classList.contains("collapsed");
-      setSidebar(!einklappen);
-      if (einklappen) document.documentElement.requestFullscreen().catch(() => {});
-      else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      const listeDa = !document.body.classList.contains("collapsed");
+      const griffWeg = document.body.classList.contains("nohandle");
+
+      if (listeDa) {
+        setSidebar(false);
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else if (!griffWeg) {
+        setHandle(false);
+      } else {
+        setSidebar(true);            // holt den Griff mit zurueck
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      }
     },
 
     // Nur die Liste, ohne Vollbild - fuer den Griff am Rand.
@@ -415,6 +438,19 @@
     subtitles() { Subtitles.toggle(); },
     next() { step(+1); enter(); },
     prev() { step(-1); enter(); },
+
+    // Zweistufig blaettern, so wie die Pfeiltasten am Geraet selbst: erst den
+    // Auswahlbalken bewegen, dann mit OK umschalten. Bisher konnte die
+    // Fernbedienung das gar nicht anfragen - sie schickte nur Tastendruecke
+    // ans Betriebssystem, und die landeten im Fenster mit dem Fokus. Stand
+    // das Portal nicht vorn, passierte nichts.
+    //
+    // Die Senderliste wird dabei eingeblendet, falls sie weg ist. Sonst
+    // wandert der Balken unsichtbar weiter und OK schaltet auf einen Sender,
+    // den man nie gesehen hat.
+    up()   { setSidebar(true); step(-1); },
+    down() { setSidebar(true); step(+1); },
+    ok()   { enter(); },
     stop() {
       if (hls) { hls.destroy(); hls = null; }
       video.removeAttribute("src"); video.load();
@@ -864,6 +900,15 @@
   // aufgehoben.
   $("#stage").addEventListener("click", (e) => {
     if (e.target.closest("#handle")) return;
+
+    // Ohne Griff gibt es sonst keinen Weg zurueck. Am Geraet an der Wand
+    // liegt oft gar keine Fernbedienung in Reichweite; ein Zustand, aus dem
+    // nur das Handy herausfuehrt, waere dort eine Falle.
+    if (document.body.classList.contains("nohandle")) {
+      setHandle(true);
+      return;
+    }
+
     if (!$("#tapstart").classList.contains("show")) return;
 
     automatischStumm = false;
@@ -878,6 +923,7 @@
 
   $("#handle").addEventListener("click", () => actions.sidebar());
   if (load("zuse.collapsed", false)) document.body.classList.add("collapsed");
+  if (load("zuse.nohandle", false)) document.body.classList.add("nohandle");
 
   // Wer das Vollbild mit Esc verlaesst, soll die Liste zurueckbekommen -
   // sonst bliebe sie eingeklappt und man sucht den Griff.

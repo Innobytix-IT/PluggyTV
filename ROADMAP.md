@@ -204,14 +204,28 @@ Eingaben ans Betriebssystem - Steuerkreuz, OK, ESC, Maus, Alt+Tab, Tastatur
 samt Texteingabe. Steht Joyn erst auf dem Bildschirm, laesst es sich damit
 bedienen, ohne dass dafuer eine Zeile Code dazukommt.
 
-**Was fehlt.** Zwei Dinge:
+**Der Rueckweg steht** (`apps.py`). `bring_to_front()` holt das Fenster mit
+"ZuseRemote" im Titel nach vorn - unter Windows ueber EnumWindows und
+SetForegroundWindow, mit dem ueblichen Umweg ueber den angehaengten
+Eingabestrang, weil Windows einem Hintergrundprozess das Vordraengen sonst
+verweigert. Unter macOS ueber AppleScript, unter Linux ueber wmctrl oder
+xdotool; fehlt beides, wird das gemeldet statt still nichts zu tun.
+
+Zweiter Nutzen sofort: der Knopf *Kiosk* schickt F11, und das landete im
+Fenster mit dem Tastaturfokus. Jetzt wird erst das Portal nach vorn geholt,
+dann die Taste geschickt. Ueber die Verbindung geht Vollbild naemlich
+nicht - `requestFullscreen()` verlangt eine echte Benutzergeste.
+
+**Was fehlt.** Ein Ding:
 
 1. **Starten.** Einen Browser im Kioskmodus auf die Seite schicken. Je nach
    System verschieden - `msedge --kiosk` beziehungsweise `chromium --kiosk`,
    unter macOS ueber `open -a ... --args`. Gehoert damit zu den Stellen, die
    pro Betriebssystem auseinandergehen, wie inputs/ und display.py auch.
-2. **Zurueckkommen.** Kioskfenster schliessen und das Portal wieder nach
-   vorn holen. Ohne das sitzt man auf dem Surface an der Wand fest.
+
+Beim Starten bleibt dann noch das Beenden des Kioskfensters zu ergaenzen -
+die Prozessnummer merken und ihn auf Wunsch schliessen. Das Nachvornholen
+des Portals gibt es ja bereits.
 
 **Die Bedingung des Anwenders** war ausdruecklich: das Bedienfeld der
 Fernbedienung darf davon nicht ueberladen werden. Also **kein Knopf je
@@ -226,9 +240,9 @@ das Bild schwarz. Das muss auf dem Zielgeraet geprueft werden, bevor der
 Knopf gebaut wird; ein Knopf, der ins Schwarze fuehrt, ist schlimmer als
 keiner.
 
-**Nicht zu verwechseln** mit dem vorhandenen Knopf *Kiosk* auf der
-Fernbedienung. Der schickt nur F11, schaltet also Vollbild um, und hat mit
-Fremd-Apps nichts zu tun.
+**Nicht zu verwechseln** mit dem Knopf *Kiosk* auf der Fernbedienung. Der
+schaltet das Vollbild des Browsers um und hat mit Fremd-Apps nichts zu tun -
+er benutzt nur dieselbe Fenstermechanik.
 
 ---
 

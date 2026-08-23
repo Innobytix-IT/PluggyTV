@@ -244,6 +244,9 @@
             toast("Zwischenablage nicht verfügbar");
           }
           break;
+        case "app":
+          if (!msg.ok) toast(msg.msg || "Fenster nicht gefunden");
+          break;
         case "tv":
           // Kein Portal offen? Dann doch die Taste ans Betriebssystem.
           //
@@ -515,8 +518,9 @@
 
       // Tasten, Klicks und Tastenkombinationen ueber Datenattribute
       document.addEventListener("click", (e) => {
-        const el = e.target.closest("[data-key],[data-click],[data-hotkey],[data-tv]");
+        const el = e.target.closest("[data-key],[data-click],[data-hotkey],[data-tv],[data-app]");
         if (!el) return;
+        if (el.dataset.app) { Link.send({ t: "app", action: el.dataset.app }); return; }
         // data-tv zuerst: Knoepfe, die beides tragen, gehoeren dem Portal.
         if (el.dataset.tv) {
           ersatzTaste = el.dataset.fallbackKey || "";

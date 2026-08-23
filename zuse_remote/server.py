@@ -31,6 +31,7 @@ import flask
 from flask_sock import Sock
 
 from . import inputs
+from . import apps
 from . import channels
 from .capture import ScreenCapture
 from .config import Config
@@ -729,6 +730,27 @@ class _Connection:
             "msg": status["mode_label"] if ok else "Umschalten fehlgeschlagen",
         })
 
+    def _on_app(self, data: dict) -> None:
+        """Fensterwechsel - der Rueckweg aus allem, was das Portal verdeckt.
+
+        "front" holt das Portalfenster nach vorn. "kiosk" tut dasselbe und
+        schickt danach F11. Warum der Umweg: Vollbild im Browser laesst sich
+        nicht ueber die Verbindung ausloesen, requestFullscreen() verlangt
+        eine echte Benutzergeste. Bleibt der Tastendruck - und der landet im
+        Fenster mit dem Fokus. Also erst den Fokus richten.
+        """
+        aktion = str(data.get("action", "front"))
+        ok, meldung = apps.bring_to_front()
+
+        if ok and aktion == "kiosk":
+            # Kurz warten: der Fensterwechsel braucht einen Moment, sonst
+            # geht die Taste noch ans alte Fenster.
+            time.sleep(0.25)
+            self._backend.press("f11")
+
+        self._send_json({"t": "app", "ok": ok, "action": aktion,
+                         "msg": meldung})
+
     def _on_tv(self, data: dict) -> None:
         action = data.get("action", "switch")
         if action == "switch":
@@ -758,5 +780,6 @@ class _Connection:
         "set": _on_settings,
         "status": _on_status,
         "tv": _on_tv,
+        "app": _on_app,
         "display": _on_display,
     }
