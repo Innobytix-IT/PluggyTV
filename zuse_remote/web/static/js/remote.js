@@ -624,10 +624,8 @@
         });
       });
 
-      // Tasten, Klicks und Tastenkombinationen ueber Datenattribute
-      document.addEventListener("click", (e) => {
-        const el = e.target.closest("[data-key],[data-click],[data-hotkey],[data-tv],[data-app]");
-        if (!el) return;
+      /** Einen Knopf ausloesen - einmal. */
+      function ausloesen(el) {
         if (el.dataset.app) { Link.send({ t: "app", action: el.dataset.app }); return; }
         // data-tv zuerst: Knoepfe, die beides tragen, gehoeren dem Portal.
         if (el.dataset.tv) {
@@ -637,6 +635,62 @@
         else if (el.dataset.key) Link.send({ t: "key", k: el.dataset.key });
         else if (el.dataset.click) Link.send({ t: "click", b: el.dataset.click });
         else if (el.dataset.hotkey) Link.send({ t: "hotkey", name: el.dataset.hotkey });
+      }
+
+      const AUSWAHL = "[data-key],[data-click],[data-hotkey],[data-tv],[data-app]";
+
+      /* --- Halten wiederholt ------------------------------------------------
+       *
+       * Ein Tastendruck bewegt eine Webseite um rund 40 Pixel. Bei Joyn hiess
+       * das: einmal tippen je Zeile, und bis unten kommt man nie. Genau das
+       * kann jede Fernbedienung seit jeher, meine bisher nicht.
+       *
+       * Die Wiederholung wird schneller, je laenger man haelt - langsam
+       * genug, um eine einzelne Zeile zu treffen, schnell genug, um eine
+       * lange Seite zu durchqueren.
+       *
+       * Nur fuer Knoepfe mit data-repeat. Bei "PC sperren" oder Alt+Tab waere
+       * das eine schlechte Idee.
+       */
+      const HALT_BIS_WIEDERHOLUNG = 350;   // ms bis zur ersten Wiederholung
+      const TAKT_START = 140;              // ms zwischen den ersten
+      const TAKT_SCHNELL = 60;             // ms, wohin es sich steigert
+
+      let wiederholTimer = null;
+      let wiederholKnopf = null;
+
+      function wiederholStop() {
+        clearTimeout(wiederholTimer);
+        wiederholTimer = null;
+        wiederholKnopf = null;
+      }
+
+      function wiederholStart(el) {
+        wiederholKnopf = el;
+        let takt = TAKT_START;
+        const naechster = () => {
+          if (wiederholKnopf !== el) return;
+          ausloesen(el);
+          takt = Math.max(TAKT_SCHNELL, takt - 12);
+          wiederholTimer = setTimeout(naechster, takt);
+        };
+        wiederholTimer = setTimeout(naechster, HALT_BIS_WIEDERHOLUNG);
+      }
+
+      document.addEventListener("pointerdown", (e) => {
+        const el = e.target.closest(AUSWAHL);
+        if (!el || el.dataset.repeat === undefined) return;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        wiederholStart(el);
+      });
+
+      ["pointerup", "pointercancel", "pointerleave"].forEach((art) =>
+        document.addEventListener(art, wiederholStop));
+
+      document.addEventListener("click", (e) => {
+        const el = e.target.closest(AUSWAHL);
+        if (!el) return;
+        ausloesen(el);
       });
 
       // Text

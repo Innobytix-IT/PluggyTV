@@ -34,9 +34,9 @@
     <!-- Fernsehbedienung, uebernommen aus Version 9 des Vorgaengerprojekts -->
     <div id="view-tv" class="view active">
       <div class="row">
-        <button class="btn" data-key="volumedown">Vol &minus;</button>
+        <button class="btn" data-key="volumedown" data-repeat>Vol &minus;</button>
         <button class="btn btn-cc" data-tv="subtitles" style="flex:.5">CC</button>
-        <button class="btn" data-key="volumeup">Vol +</button>
+        <button class="btn" data-key="volumeup" data-repeat>Vol +</button>
       </div>
       <div class="row">
         <button class="btn" data-key="volumemute" style="flex:.45">&#128263;</button>
@@ -44,17 +44,17 @@
       </div>
       <div class="row">
         <button class="btn" data-app="kiosk" style="color:#2196f3">Kiosk</button>
-        <button class="btn" data-tv="up" data-fallback-key="up">&#9650;</button>
+        <button class="btn" data-tv="up" data-fallback-key="up" data-repeat>&#9650;</button>
         <button class="btn" data-tv="fullscreen" data-fallback-key="f11">Vollbild</button>
       </div>
       <div class="row">
-        <button class="btn" data-key="left">&#9664;</button>
+        <button class="btn" data-key="left" data-repeat>&#9664;</button>
         <button class="btn btn-ok" data-tv="ok" data-fallback-key="enter">OK</button>
-        <button class="btn" data-key="right">&#9654;</button>
+        <button class="btn" data-key="right" data-repeat>&#9654;</button>
       </div>
       <div class="row">
         <button class="btn btn-danger" data-app="esc">ESC</button>
-        <button class="btn" data-tv="down" data-fallback-key="down">&#9660;</button>
+        <button class="btn" data-tv="down" data-fallback-key="down" data-repeat>&#9660;</button>
         <button class="btn" data-key="win">Win</button>
       </div>
       <div class="row fixed" style="min-height:44px">
@@ -97,7 +97,7 @@
       <div class="row fixed" style="min-height:46px">
         <button class="btn btn-ok" id="send-text">Senden</button>
         <button class="btn" data-key="enter" style="flex:.4">&#9166;</button>
-        <button class="btn" data-key="backspace" style="flex:.4">&#9003;</button>
+        <button class="btn" data-key="backspace" style="flex:.4" data-repeat>&#9003;</button>
       </div>
       <div class="row fixed" style="min-height:40px">
         <button class="btn btn-small" data-key="tab">Tab</button>

@@ -127,6 +127,23 @@ def create_app(config: Config,
     )
     app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024
 
+    # Vorlagen bei jeder Aenderung neu einlesen.
+    #
+    # Jinja uebersetzt eine Vorlage einmal und behaelt sie im Speicher. Eine
+    # Aenderung an remote.html wirkt dann erst nach einem Neustart des
+    # Servers - und das faellt boesartig spaet auf: die Datei enthaelt das
+    # Neue, der Server liefert das Alte, und man sucht den Fehler im
+    # Browser. Genau so ist es passiert, bei data-repeat.
+    #
+    # Schlimmer noch am Geraet an der Wand: dort startet niemand den Server
+    # neu. Die Seiten frischen sich inzwischen selbst auf - das nuetzt aber
+    # nichts, wenn der Server ihnen weiter die alte Fassung gibt.
+    #
+    # Der Preis ist ein Zeitstempelvergleich je Anfrage. Bei einer Handvoll
+    # Seiten ist das nichts.
+    app.config["TEMPLATES_AUTO_RELOAD"] = True
+    app.jinja_env.auto_reload = True
+
     backend = inputs.get_backend()
     capture = ScreenCapture(config.capture, cursor_provider=backend.cursor_pos)
     if display is None:

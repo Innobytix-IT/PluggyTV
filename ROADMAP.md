@@ -306,6 +306,32 @@ Nebenbei loest das ein Problem der Inbetriebnahme: Aenderungen wirken auf
 dem Geraet an der Wand, ohne dass jemand hingehen muss.
 
 
+### Halten wiederholt - und warum das erst nicht ankam
+
+Ein Tastendruck bewegt eine Webseite um rund 40 Pixel. Bei Joyn hiess das:
+einmal tippen je Zeile, und bis unten kommt man nie. Der Anwender: "das nach
+unten scrollen geht sehr langsam mit den Pfeiltasten."
+
+Knoepfe mit `data-repeat` wiederholen jetzt beim Halten - Pfeile, Lautstaerke
+und Ruecktaste. Der Takt beschleunigt: erster Nachschlag nach 350 ms, dann
+von 140 ms auf 60 ms herunter. Gemessen: kurzes Tippen genau ein Befehl,
+zwei Sekunden halten 24 Befehle. Das sind rund 640 Pixel je Sekunde. Bei
+"PC sperren" oder Alt+Tab waere Wiederholung eine schlechte Idee, deshalb
+tragen die das Attribut nicht.
+
+**Der eigentliche Fund dabei:** die Aenderung kam gar nicht an. Jinja
+uebersetzt eine Vorlage einmal und behaelt sie im Speicher - `remote.html`
+enthielt `data-repeat` siebenmal, der Server lieferte es null Mal. Das
+faellt boesartig spaet auf, weil man den Fehler dann im Browser sucht.
+
+Frueher fiel es nie auf, weil nach jeder Vorlagenaenderung ohnehin neu
+gestartet wurde. Am Geraet an der Wand startet aber niemand den Server neu.
+Die Seiten frischen sich seit heute selbst auf - das nuetzt nichts, wenn der
+Server ihnen weiter die alte Fassung gibt. Deshalb `TEMPLATES_AUTO_RELOAD`.
+Geprueft im laufenden Betrieb: Marke in die Vorlage geschrieben, ohne
+Neustart sichtbar; zurueckgenommen, wieder weg.
+
+
 ---
 
 ## Automatisierte Tests
