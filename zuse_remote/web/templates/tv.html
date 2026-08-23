@@ -3,6 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="zuse-assets" content="{{ assets }}">
+  <!-- Keine Herkunftsangabe an fremde Server.
+       Gemessen an einem Anbieter der Sky-Sender: mit dem Verweis
+       "http://localhost:5000/" antwortet er mit 403, ohne Verweis mit 200.
+       Gesperrt sind gezielt localhost und 127.0.0.1; eine Adresse wie
+       192.168.x.x laesst er durch. Das Portal laeuft auf dem Fernsehgeraet
+       aber meist unter localhost - und der Prueflauf sah trotzdem alles
+       gruen, weil Python diesen Kopf gar nicht erst schickt.
+       Unabhaengig davon gehoert die Adresse des eigenen Wohnzimmers
+       ohnehin niemandem sonst. -->
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ZuseRemote &ndash; TV-Portal</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">

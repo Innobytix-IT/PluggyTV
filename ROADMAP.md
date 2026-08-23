@@ -380,6 +380,35 @@ die Fernbedienung schickte "up" an eine aeltere Portalfassung, und es
 passierte nichts - ohne Fehler, ohne Meldung.
 
 
+### Der Prueflauf sieht nicht, was der Browser mitschickt
+
+Die drei Sky-Sender liefen ploetzlich nicht mehr - "Netzwerkfehler" im
+Abspieler, waehrend der Prueflauf sie gruen meldete. Gemessen:
+
+| gesendeter Kopf | Antwort |
+|---|---|
+| kein Referer | 200 |
+| nur Origin | 200 |
+| Referer `http://localhost:5000/` | **403** |
+| Referer `https://example.com/` | 200 |
+| Referer `http://192.168.x.x:5000/` | 200 |
+
+Der Anbieter sperrt gezielt Verweise, die **localhost** oder **127.0.0.1**
+enthalten. Ein Browser schickt diesen Kopf bei jeder Anfrage mit, Python
+nicht - deshalb sah der Prueflauf alles in Ordnung, waehrend im Wohnzimmer
+nichts lief. Dieselbe Falle wie bei CORS, nur andersherum.
+
+Behoben mit `<meta name="referrer" content="no-referrer">` in der
+Portalseite. Damit schickt der Browser gar keine Herkunft mehr - was die
+Sperre umgeht und ohnehin richtig ist: die Adresse des eigenen Wohnzimmers
+geht fremde Server nichts an. Danach liefen alle drei wieder, und eine
+Stichprobe von neun weiteren Sendern zeigte keine Nebenwirkung.
+
+Merke fuer den Prueflauf: er prueft mit anderen Kopfzeilen als der Browser
+und kann deshalb nie mehr als eine Vorauswahl sein. Was zaehlt, ist die
+Rueckmeldung aus der Wiedergabe.
+
+
 ---
 
 ## Automatisierte Tests
