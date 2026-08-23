@@ -182,6 +182,12 @@
     if (eintrag) play(eintrag.name, eintrag.url);
   }
 
+  /** Senderliste ein- oder ausblenden. Eine Stelle fuer Griff und Vollbild. */
+  function setSidebar(sichtbar) {
+    document.body.classList.toggle("collapsed", !sichtbar);
+    store("zuse.collapsed", !sichtbar);
+  }
+
   function markPlaying(name) {
     $$(".chan").forEach((el) => el.classList.toggle("playing", el.dataset.name === name));
   }
@@ -197,10 +203,28 @@
       video.muted = !video.muted;
       overlay(current || "TV", video.muted ? "Ton aus" : "Ton an");
     },
+    // Vollbild heisst hier auch: Senderliste weg.
+    //
+    // Im alten Portal rief die Taste video.requestFullscreen() auf - das
+    // Videoelement fuellte den Schirm und die Liste war dadurch verdeckt.
+    // Mein erster Neubau nahm stattdessen die ganze Seite, wodurch die Liste
+    // stehenblieb und das Bild nie die volle Breite bekam. Hier wird beides
+    // zusammen geschaltet: Seite auf Vollbild UND Liste einklappen. Anders
+    // als beim alten Weg bleiben so die Einblendungen sichtbar, die im
+    // Vollbild des Videoelements verschwinden wuerden.
     fullscreen() {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else document.documentElement.requestFullscreen().catch(() => {});
+      // Entschieden wird anhand der Senderliste, nicht anhand des
+      // Vollbildzustands. Verweigert der Browser das Vollbild - was ohne
+      // vorherige Beruehrung vorkommt -, wuerde die Taste sonst immer nur
+      // einklappen und nie wieder auf.
+      const einklappen = !document.body.classList.contains("collapsed");
+      setSidebar(!einklappen);
+      if (einklappen) document.documentElement.requestFullscreen().catch(() => {});
+      else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     },
+
+    // Nur die Liste, ohne Vollbild - fuer den Griff am Rand.
+    sidebar() { setSidebar(document.body.classList.contains("collapsed")); },
     subtitles() { Subtitles.toggle(); },
     next() { step(+1); enter(); },
     prev() { step(-1); enter(); },
@@ -500,11 +524,14 @@
     }).catch(() => {});
   });
 
-  $("#handle").addEventListener("click", () => {
-    document.body.classList.toggle("collapsed");
-    store("zuse.collapsed", document.body.classList.contains("collapsed"));
-  });
+  $("#handle").addEventListener("click", () => actions.sidebar());
   if (load("zuse.collapsed", false)) document.body.classList.add("collapsed");
+
+  // Wer das Vollbild mit Esc verlaesst, soll die Liste zurueckbekommen -
+  // sonst bliebe sie eingeklappt und man sucht den Griff.
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) setSidebar(true);
+  });
 
   $("#filter").addEventListener("input", renderChannels);
   $("#btn-scan").addEventListener("click", startScan);
@@ -541,12 +568,18 @@
   (async () => {
     await loadChannels();
 
-    // Zuletzt gesehenen Sender wieder aufnehmen. Das alte Portal startete
-    // immer stur mit dem ersten Eintrag der Liste.
+    // Es laeuft IMMER sofort ein Sender - das Portal soll nach dem Hochfahren
+    // Fernsehen zeigen, keine Startseite. Bevorzugt der zuletzt gesehene;
+    // beim allerersten Mal der erste der Liste, so wie im alten Portal.
     const zuletzt = load("zuse.lastChannel", "");
-    if (zuletzt && channels.some((c) => c.name === zuletzt)) {
-      cursor = channels.findIndex((c) => c.name === zuletzt);
-      playByName(zuletzt);
+    let start = channels.find((c) => c.name === zuletzt);
+    if (!start) {
+      // Tote Sender ueberspringen - sonst startet das Portal ins Schwarze.
+      start = channels.find((c) => c.status !== "dead") || channels[0];
+    }
+    if (start) {
+      cursor = channels.findIndex((c) => c.name === start.name);
+      play(start.name, start.url);
     }
     Link.connect();
   })();

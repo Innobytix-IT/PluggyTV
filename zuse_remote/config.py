@@ -53,6 +53,15 @@ class SecurityConfig:
     lockout_seconds: int = 300          # Dauer der Sperre
     trust_proxy: bool = False           # X-Forwarded-For auswerten (nur hinter Reverse Proxy)
 
+    #: Zugriffe vom Geraet selbst ohne PIN durchlassen.
+    #:
+    #: Der Zugriffsschutz richtet sich gegen andere Geraete im WLAN. Wer
+    #: direkt vor dem Rechner sitzt, hat ohnehin Tastatur und Maus - eine PIN
+    #: haelt dort niemanden auf, sie steht nur im Weg. Und zwar buchstaeblich:
+    #: das Surface an der Wand oeffnet das Portal beim Hochfahren von selbst,
+    #: und dann stuende auf dem Fernseher eine Anmeldemaske statt Fernsehen.
+    trust_local: bool = True
+
 
 @dataclass
 class DisplayConfig:

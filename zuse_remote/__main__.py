@@ -78,6 +78,29 @@ def enable_utf8_console() -> None:
         pass
 
 
+def port_is_free(host: str, port: int) -> tuple[bool, str]:
+    """Vor dem Start nachsehen, ob der Port ueberhaupt zu haben ist.
+
+    Bisher wurde der Server gestartet und 0,8 Sekunden spaeter nachgesehen, ob
+    er noch lebt. Das ist ein Wettlauf, den man verliert: kommt die Meldung
+    spaeter, laeuft der Prozess weiter, zeigt womoeglich noch den Umschaltknopf
+    - und eine andere, aeltere Instanz beantwortet in Wahrheit alle Anfragen.
+    Genau so standen mehrfach zwei Fassungen gleichzeitig im Betrieb, und die
+    Aenderungen der einen waren nicht zu sehen.
+
+    Hier wird schlicht vorher versucht, den Port zu belegen.
+    """
+    pruefer = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        # Ohne SO_REUSEADDR: es soll genau dann klappen, wenn wirklich frei ist.
+        pruefer.bind(("" if host == "0.0.0.0" else host, port))
+        return True, ""
+    except OSError as exc:
+        return False, str(exc)
+    finally:
+        pruefer.close()
+
+
 def has_console() -> bool:
     """Gibt es ueberhaupt eine Konsole zum Hineinschreiben?
 
@@ -280,6 +303,23 @@ def main(argv: list[str] | None = None) -> int:
     urls = local_addresses(config.server.port)
     print_banner(config, urls, show_qr=not args.no_qr)
 
+    # Erst nachsehen, ob der Port frei ist. Alles andere - Aufnahme, Knopf,
+    # Waechter - laeuft sonst hoch, obwohl der Dienst gar nicht bedienbar ist.
+    frei, grund = port_is_free(config.server.host, config.server.port)
+    if not frei:
+        capture.stop()
+        watcher.stop()
+        log.error("Port %d ist belegt (%s)", config.server.port, grund)
+        log.error("Vermutlich laeuft ZuseRemote bereits. Beenden mit stop.bat, "
+                  "oder mit --port einen anderen Port waehlen.")
+        if has_console():
+            print()
+            print(f"  Port {config.server.port} ist bereits belegt.")
+            print("  Es laeuft wohl schon eine Instanz - stop.bat beendet sie.")
+            print(f"  Oder einen anderen Port waehlen: --port {config.server.port + 1}")
+            print()
+        return 1
+
     fehler: list[BaseException] = []
 
     def serve():
@@ -317,6 +357,23 @@ def main(argv: list[str] | None = None) -> int:
         signal.signal(signal.SIGTERM, shutdown)
     except (AttributeError, ValueError):
         pass  # unter Windows nicht in jedem Zusammenhang verfuegbar
+
+    # Wachhund: stirbt der Webserver nachtraeglich, muss auch der Knopf weg.
+    #
+    # Ohne das entsteht der verwirrendste Zustand ueberhaupt: Der Server
+    # scheitert - etwa weil der Port schon von einer anderen Instanz belegt
+    # ist -, aber die Fensterschleife des Knopfes haelt den Prozess am Leben.
+    # Auf dem Bildschirm steht dann ein "TV"-Knopf, es sieht also aus, als
+    # liefe alles, und trotzdem antwortet niemand. Die 0,8 Sekunden Wartezeit
+    # oben reichen nicht immer, um das rechtzeitig zu bemerken.
+    if button is not None:
+        def wachhund():
+            server_thread.join()
+            log.error("Webserver ist beendet - schliesse den Umschaltknopf")
+            button.close()
+
+        threading.Thread(target=wachhund, name="server-wachhund",
+                         daemon=True).start()
 
     try:
         if button is not None:

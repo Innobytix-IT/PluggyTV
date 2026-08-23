@@ -108,6 +108,11 @@ def create_app(config: Config,
     @app.get("/login")
     def login():
         address = client_address(config.security)
+        if security.allow_without_pin(flask.request.remote_addr or ""):
+            ziel = flask.request.args.get("next") or "/"
+            if not ziel.startswith("/") or ziel.startswith("//"):
+                ziel = "/"
+            return flask.redirect(ziel)
         if security.is_locked(address):
             return flask.render_template(
                 "login.html",
@@ -289,10 +294,15 @@ def create_app(config: Config,
 
     # --- WebSocket der Fernbedienung ----------------------------------------
 
+    def _darf_verbinden() -> bool:
+        """Angemeldet oder vom Geraet selbst?"""
+        if security.get_session(flask.request.cookies.get(COOKIE_NAME)) is not None:
+            return True
+        return security.allow_without_pin(flask.request.remote_addr or "")
+
     @sock.route("/ws")
     def websocket(ws):
-        token = flask.request.cookies.get(COOKIE_NAME)
-        if security.get_session(token) is None:
+        if not _darf_verbinden():
             ws.send(json.dumps({"t": "error", "msg": "nicht angemeldet"}))
             return
         # Der Browser sendet bei WebSockets immer einen Origin-Kopf. Fehlt er
@@ -317,7 +327,7 @@ def create_app(config: Config,
     @sock.route("/ws/tv")
     def websocket_tv(ws):
         """Verbindung zur Fernsehseite auf dem PC."""
-        if security.get_session(flask.request.cookies.get(COOKIE_NAME)) is None:
+        if not _darf_verbinden():
             return
         if not same_origin():
             return

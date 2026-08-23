@@ -218,6 +218,10 @@ Drücken ist ein Rechtsklick, Doppeltippen-und-halten zieht.
 **Ins Bild tippen:** Der Mauszeiger springt genau dorthin und klickt. Im
 Vorgängerprojekt löste ein Tippen aufs Bild pauschal die Taste `f` aus.
 
+**Vollbild** (Reiter 📺 und 📡) blendet im Portal die Senderliste aus, das Bild
+bekommt die volle Breite — bei 1440 Pixeln Fensterbreite sind das 400 Pixel
+mehr. Nochmal drücken holt sie zurück.
+
 **Video aus** (Reiter ⚙) schaltet die Bildübertragung ab. Die Tasten
 funktionieren weiter — spart Akku und Funk, wenn man ohnehin auf den Fernseher
 schaut.
@@ -279,6 +283,13 @@ Programmupdate eigene Sender, Favoriten und Reihenfolge nicht überschreibt.
 Die 40 mitgelieferten Sender stammen aus `LiveTV.html` bis `LiveTV6.html` des
 Vorgängerprojekts, zusammengeführt (drei kamen nur in älteren Fassungen vor).
 
+### Es läuft immer sofort ein Sender
+
+Nach dem Öffnen startet das Portal von selbst — bevorzugt den zuletzt
+gesehenen Sender, beim allerersten Mal den ersten der Liste. Tote Sender
+werden dabei übersprungen. Eine Startseite sieht man nur, wenn die Liste leer
+ist.
+
 ### Wenn das Bild schwarz bleibt
 
 Browser lassen Ton erst zu, wenn jemand die Seite einmal berührt hat. Beim
@@ -299,7 +310,18 @@ konnte den Bildschirm mitlesen und den Rechner übernehmen. Besonders unangenehm
 Alle Befehle liefen über GET, eine beliebige Webseite im Handy-Browser konnte
 also per `<img src="http://192.168.1.50:5000/cmd?k=win">` Tasten auslösen.
 
-Dagegen stehen jetzt vier Schichten:
+**Am Geraet selbst ist keine PIN noetig.** Zugriffe von 127.0.0.1 laufen ohne
+Anmeldung durch. Der Schutz richtet sich gegen andere Geraete im WLAN; wer
+direkt vor dem Rechner sitzt, hat ohnehin Tastatur und Maus. Und praktisch
+gesehen: das Surface oeffnet das Portal beim Hochfahren von selbst - ohne
+diese Ausnahme stuende auf dem Fernseher eine PIN-Maske statt Fernsehen.
+Abschalten laesst sich das mit `security.trust_local: false`.
+
+Die Ausnahme greift bewusst **nicht**, wenn `trust_proxy` eingeschaltet ist:
+hinter einem Reverse Proxy ist die Absenderadresse immer die des Proxys, also
+127.0.0.1 - die Ausnahme wuerde damit fuer jeden aus dem Internet gelten.
+
+Fuer alles aus dem Netz stehen vier Schichten:
 
 1. **PIN**, beim ersten Start zufällig erzeugt
 2. **Sitzungscookie** mit `HttpOnly` und `SameSite=Strict` — der Browser

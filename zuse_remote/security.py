@@ -190,6 +190,27 @@ class SecurityManager:
     def set_pin(self, pin: str) -> None:
         self._cfg.pin = str(pin)
 
+    # --- Zugriff vom Geraet selbst -------------------------------------------
+
+    #: Adressen, die als "dieser Rechner" gelten.
+    LOCAL_ADDRESSES = frozenset({"127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1"})
+
+    def is_local(self, address: str) -> bool:
+        """Kommt die Anfrage vom Rechner selbst?"""
+        return address in self.LOCAL_ADDRESSES or address.startswith("127.")
+
+    def allow_without_pin(self, address: str) -> bool:
+        """Darf diese Anfrage ohne Anmeldung durch?
+
+        Nur vom Geraet selbst, und nur wenn kein Reverse Proxy im Spiel ist.
+        Diese zweite Bedingung ist wichtig: hinter einem Proxy ist die
+        Absenderadresse immer die des Proxys - also 127.0.0.1 -, und die
+        Ausnahme wuerde damit fuer jeden aus dem Internet gelten.
+        """
+        if not self._cfg.trust_local or self._cfg.trust_proxy:
+            return False
+        return self.is_local(address)
+
 
 # --- Hilfen fuer Flask ------------------------------------------------------
 
@@ -251,6 +272,17 @@ def require_session(view):
         manager: SecurityManager = flask.current_app.extensions["security"]
         token = flask.request.cookies.get(COOKIE_NAME)
         session = manager.get_session(token)
+
+        # Vom Geraet selbst ohne Anmeldung durchlassen. Sonst begruesst das
+        # Surface an der Wand seinen Anwender nach dem Hochfahren mit einer
+        # PIN-Maske auf dem Fernseher.
+        if session is None:
+            address = flask.request.remote_addr or ""
+            if manager.allow_without_pin(address):
+                flask.g.session = Session(token="lokal", created=time.time(),
+                                          expires=time.time() + 3600,
+                                          address=address, label="lokal")
+                return view(*args, **kwargs)
 
         if session is None:
             # Bei Datenabrufen einen sauberen Fehlercode liefern, sonst bekaeme
