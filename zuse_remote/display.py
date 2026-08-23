@@ -45,6 +45,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from dataclasses import dataclass
 from enum import Enum
 
@@ -359,13 +360,37 @@ class DisplayController:
         return None
 
     def to_tv(self) -> bool:
-        """In den Fernsehmodus schalten (Notebook-Display aus)."""
+        """In den Fernsehmodus schalten (eigenes Display aus).
+
+        Verweigert den Dienst, wenn es gar keinen zweiten Bildschirm gibt.
+        Ohne diese Sperre schaltet ein versehentlicher Tipp den einzigen
+        vorhandenen Bildschirm ab - und danach sieht man den Knopf nicht mehr,
+        mit dem man es rueckgaengig machen koennte. Auf dem Surface an der
+        Wand haengt der Fernseher dran und alles ist gut; auf einem Geraet
+        ohne zweiten Ausgang waere es eine Falle.
+        """
+        geraete = self.devices()
+        if self.tv_mode is Mode.EXTERNAL and len(geraete) < 2:
+            log.warning("Nur ein Bildschirm aktiv - Fernsehmodus waere ein "
+                        "schwarzer Schirm ohne Rueckweg. Nicht umgeschaltet.")
+            return False
+
         # Vorher merken, wie es eingerichtet war. Sonst landet man nach dem
         # Zurueckschalten pauschal bei "dupliziert", auch wenn die beiden
         # Bildschirme vorher erweitert nebeneinander lagen.
         vorher = self.detect_mode()
 
         if not self._switch(self.tv_mode):
+            return False
+
+        # Nachsehen, ob wirklich noch etwas an ist. Bleibt nichts uebrig,
+        # sofort zurueck - lieber eine wirkungslose Umschaltung als ein
+        # Rechner, den man nur noch blind bedienen kann.
+        time.sleep(1.5)
+        if not self.devices():
+            log.error("Nach dem Umschalten ist kein Bildschirm mehr aktiv - "
+                      "schalte sofort zurueck")
+            self._switch(vorher or self.normal_mode)
             return False
 
         with self._lock:

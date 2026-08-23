@@ -53,6 +53,31 @@ def local_addresses(port: int) -> list[str]:
     return [f"http://{a}:{port}" for a in addresses] or [f"http://localhost:{port}"]
 
 
+def enable_utf8_console() -> None:
+    """Der Konsole Unicode beibringen.
+
+    Eine deutsche Windows-Konsole laeuft standardmaessig auf Codepage 1252.
+    Der QR-Code besteht aus Blockzeichen (U+2588 und Verwandte), die es dort
+    nicht gibt - das Anzeigen scheitert dann mit einem Kodierungsfehler, und
+    im Startbildschirm klafft einfach eine Luecke. Genau das ist passiert.
+
+    Zwei Handgriffe sind noetig: die Ausgabecodepage des Konsolenfensters auf
+    UTF-8 stellen und Pythons Ausgabestrom ebenfalls darauf umschalten.
+    """
+    if sys.platform != "win32" or sys.stdout is None:
+        return
+    try:
+        import ctypes
+
+        ctypes.WinDLL("kernel32").SetConsoleOutputCP(65001)
+    except (OSError, AttributeError):
+        pass
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError, OSError):
+        pass
+
+
 def has_console() -> bool:
     """Gibt es ueberhaupt eine Konsole zum Hineinschreiben?
 
@@ -92,9 +117,14 @@ def print_banner(config: Config, urls: list[str], show_qr: bool) -> None:
             print()
             qr.print_ascii(invert=True)
         except ImportError:
-            pass
-        except Exception as exc:  # pragma: no cover
-            log.debug("QR-Code nicht darstellbar: %s", exc)
+            print("\n  (Ohne das Paket qrcode gibt es hier keinen QR-Code.)")
+        except Exception as exc:
+            # Nicht verschlucken: fehlt der QR-Code kommentarlos, sucht man
+            # den Fehler an der falschen Stelle. Genau so blieb der Code auf
+            # einer Konsole mit Codepage 1252 monatelang unsichtbar.
+            print(f"\n  (QR-Code nicht darstellbar: {exc})")
+            print(f"  Adresse von Hand eingeben: {urls[0]}")
+            log.debug("QR-Code nicht darstellbar", exc_info=True)
 
     print("\n  Beenden mit Strg+C")
     print(f"{line}\n")
@@ -195,6 +225,7 @@ def run_autostart(action: str, argv: list[str]) -> int:
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     args = build_parser().parse_args(argv)
+    enable_utf8_console()
     setup_logging(args.verbose)
 
     if args.command == "autostart":
