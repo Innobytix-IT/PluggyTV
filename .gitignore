@@ -13,7 +13,7 @@ dist/
 
 # Laufzeitdaten - enthaelt die PIN, gehoert nicht ins Repository
 config.json
-zuse_remote.log
+opentv.log
 
 # Editor / OS
 .vscode/
