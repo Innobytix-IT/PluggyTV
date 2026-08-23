@@ -42,6 +42,37 @@ from .tv import TvService
 
 log = logging.getLogger(__name__)
 
+#: Zwischengespeicherte Kennung samt Zeitpunkt der letzten Ermittlung.
+_asset_stand: tuple[str, float] = ("", 0.0)
+
+
+def asset_version() -> str:
+    """Kennung des aktuellen Standes der Oberflaechendateien.
+
+    Anlass: Nach einer Aenderung an tv.js lief die Portalseite des Anwenders
+    weiter mit dem Stand von Stunden zuvor. Ein bereits geladenes Skript
+    tauscht sich nicht von selbst aus, auch bei "no-cache" nicht - gefragt
+    wird nur beim Laden. Am Geraet an der Wand faellt das nicht auf; es sieht
+    aus, als sei die Aenderung wirkungslos, und man sucht den Fehler an der
+    falschen Stelle. Genau das ist passiert.
+
+    Genommen wird der juengste Zeitstempel aller Dateien, die die Oberflaeche
+    ausmachen. Fuenf Sekunden zwischengespeichert, damit die regelmaessige
+    Nachfrage nicht jedes Mal den Ordner durchlaeuft.
+    """
+    global _asset_stand
+    jetzt = time.monotonic()
+    if _asset_stand[0] and jetzt - _asset_stand[1] < 5.0:
+        return _asset_stand[0]
+
+    wurzel = Path(__file__).parent / "web"
+    juengste = 0.0
+    for pfad in wurzel.rglob("*"):
+        if pfad.suffix in (".js", ".css", ".html") and pfad.is_file():
+            juengste = max(juengste, pfad.stat().st_mtime)
+    _asset_stand = (str(int(juengste)), jetzt)
+    return _asset_stand[0]
+
 WEB_DIR = Path(__file__).parent / "web"
 
 #: Abstand der WebSocket-Lebenszeichen in Sekunden.
@@ -52,6 +83,15 @@ WEB_DIR = Path(__file__).parent / "web"
 WS_PING_INTERVAL = 20
 
 #: Tastenkombinationen, die die Oberflaeche unter einem Kurznamen anfordert.
+#: Tasten, die erst den Fokus brauchen. Siehe _on_app.
+#:
+#: Beide wirken auf den Browser selbst, nicht auf die Seite: F11 schaltet
+#: sein Vollbild um, Escape verlaesst es wieder.
+APP_TASTEN = {
+    "kiosk": "f11",
+    "esc": "esc",
+}
+
 HOTKEYS = {
     "taskmanager": ("ctrl", "shift", "esc"),
     "copy": ("ctrl", "c"),
@@ -196,6 +236,15 @@ def create_app(config: Config,
         return flask.render_template("tv.html")
 
     # --- Datenschnittstellen -------------------------------------------------
+
+    @app.context_processor
+    def _asset_kennung():
+        return {"assets": asset_version()}
+
+    @app.get("/api/version")
+    def api_version():
+        """Damit eine offene Seite merkt, dass sie veraltet ist."""
+        return flask.jsonify(assets=asset_version())
 
     @app.get("/api/channels")
     @require_session
@@ -733,20 +782,33 @@ class _Connection:
     def _on_app(self, data: dict) -> None:
         """Fensterwechsel - der Rueckweg aus allem, was das Portal verdeckt.
 
-        "front" holt das Portalfenster nach vorn. "kiosk" tut dasselbe und
-        schickt danach F11. Warum der Umweg: Vollbild im Browser laesst sich
-        nicht ueber die Verbindung ausloesen, requestFullscreen() verlangt
-        eine echte Benutzergeste. Bleibt der Tastendruck - und der landet im
-        Fenster mit dem Fokus. Also erst den Fokus richten.
+        "front" holt nur das Portalfenster nach vorn. Die uebrigen Aktionen
+        tun dasselbe und schicken danach eine Taste.
+
+        Warum der Umweg: Diese Tasten wirken auf den Browser selbst, nicht
+        auf die Seite. Vollbild laesst sich ueber die Verbindung gar nicht
+        ausloesen - requestFullscreen() verlangt eine echte Benutzergeste -,
+        und Escape verlaesst das Vollbild ebenfalls nur als Tastendruck.
+        Tasten landen aber im Fenster mit dem Tastaturfokus. Liegt der
+        woanders, passiert nichts; genau das ist im Betrieb aufgefallen.
+        Also erst den Fokus richten, dann tippen.
+
+        Die Zuordnung steht hier und nicht beim Anrufer: so kann die Gegenseite
+        nicht irgendeine Taste durchreichen.
         """
         aktion = str(data.get("action", "front"))
-        ok, meldung = apps.bring_to_front()
+        taste = APP_TASTEN.get(aktion)
+        if aktion != "front" and taste is None:
+            self._send_json({"t": "app", "ok": False, "action": aktion,
+                             "msg": f"Unbekannte Aktion: {aktion}"})
+            return
 
-        if ok and aktion == "kiosk":
+        ok, meldung = apps.bring_to_front()
+        if ok and taste:
             # Kurz warten: der Fensterwechsel braucht einen Moment, sonst
             # geht die Taste noch ans alte Fenster.
             time.sleep(0.25)
-            self._backend.press("f11")
+            self._backend.press(taste)
 
         self._send_json({"t": "app", "ok": ok, "action": aktion,
                          "msg": meldung})

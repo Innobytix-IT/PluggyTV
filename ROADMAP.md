@@ -244,6 +244,30 @@ keiner.
 schaltet das Vollbild des Browsers um und hat mit Fremd-Apps nichts zu tun -
 er benutzt nur dieselbe Fenstermechanik.
 
+### Offene Seiten holen sich Aenderungen selbst
+
+Nach einer Aenderung an tv.js lief die Portalseite des Anwenders weiter mit
+dem Stand von Stunden zuvor. Hoch, Runter und OK "funktionierten nicht" -
+dabei war der neue Weg bei ihm schlicht nie angekommen. Ein geladenes
+Skript tauscht sich nicht aus, auch bei `Cache-Control: no-cache` nicht:
+gefragt wird nur beim Laden.
+
+Am Surface an der Wand ist das keine Kleinigkeit. Die Seite laeuft dort
+tagelang, niemand drueckt Strg+Shift+R, und jede Aenderung sieht wirkungslos
+aus - man sucht den Fehler dann an der falschen Stelle. Genau das ist
+passiert.
+
+`asset_version()` bildet deshalb den juengsten Zeitstempel aller Dateien der
+Oberflaeche. Er steht als `<meta name="zuse-assets">` in beiden Seiten und
+ist ueber `/api/version` abfragbar. Beide Seiten fragen beim Start und dann
+jede Minute nach; weicht die Kennung ab, laden sie sich neu - das Portal mit
+kurzer Ansage, weil dabei ein laufendes Bild abbricht. Der zuletzt gesehene
+Sender startet danach von selbst wieder.
+
+Nebenbei loest das ein Problem der Inbetriebnahme: Aenderungen wirken auf
+dem Geraet an der Wand, ohne dass jemand hingehen muss.
+
+
 ---
 
 ## Automatisierte Tests

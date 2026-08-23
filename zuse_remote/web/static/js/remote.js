@@ -32,6 +32,40 @@
   /** Taste, die ans Betriebssystem geht, falls kein Portal geoeffnet ist. */
   let ersatzTaste = "";
 
+
+  /* --- Selbstauffrischung --------------------------------------------------
+   *
+   * Eine offene Seite merkt nicht, dass der Server inzwischen neuere Dateien
+   * hat. Ein geladenes Skript tauscht sich nicht aus, auch bei "no-cache"
+   * nicht - gefragt wird nur beim Laden. Das Handy liegt tagelang mit
+   * offener Seite herum; dort faellt das nie auf. Es sieht dann so aus, als
+   * sei eine Aenderung wirkungslos, und man sucht den Fehler an der falschen
+   * Stelle. Genau das ist passiert, bei Hoch/Runter/OK.
+   */
+  function versionsWache(vorAufFrischen) {
+    const meta = document.querySelector('meta[name="zuse-assets"]');
+    const meins = meta ? meta.content : "";
+    if (!meins) return;                    // Vorlage ohne Kennung: nichts tun
+
+    let laeuftSchon = false;
+    async function pruefen() {
+      if (laeuftSchon) return;
+      let stand;
+      try {
+        const antwort = await fetch("/api/version", { credentials: "same-origin" });
+        stand = (await antwort.json()).assets;
+      } catch (err) { return; }            // Server weg - beim naechsten Mal
+      if (!stand || stand === meins) return;
+
+      laeuftSchon = true;
+      if (typeof vorAufFrischen === "function") vorAufFrischen();
+      setTimeout(() => location.reload(), 1200);
+    }
+
+    setInterval(pruefen, 60000);
+    pruefen();
+  }
+
   function toast(message) {
     const el = $("#toast");
     el.textContent = message;
@@ -827,4 +861,5 @@
   Touchpad.init();
   UI.init();
   Link.connect();
+  versionsWache(() => toast("Neue Fassung – wird geladen"));
 })();
