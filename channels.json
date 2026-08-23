@@ -1526,11 +1526,11 @@
       "hidden": false,
       "order": 115,
       "resolve_first": true,
-      "status": "dead",
+      "status": "ok",
       "resolution": "",
       "latency_ms": 12599,
-      "checked": "2026-08-23T19:08:39",
-      "error": "Sitzungsplaetze belegt"
+      "checked": "2026-08-23T19:20:02",
+      "error": ""
     },
     {
       "name": "PUNKTum Fernsehen",
