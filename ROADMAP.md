@@ -404,6 +404,24 @@ Sperre umgeht und ohnehin richtig ist: die Adresse des eigenen Wohnzimmers
 geht fremde Server nichts an. Danach liefen alle drei wieder, und eine
 Stichprobe von neun weiteren Sendern zeigte keine Nebenwirkung.
 
+**Und die Gegenprobe ueber alle 144 Sender**, jeder einmal mit und einmal
+ohne Herkunftsangabe:
+
+| | |
+|---|---|
+| unveraendert erreichbar | 136 |
+| gehen nur **ohne** Herkunft - gerettet | 5 |
+| gehen nur **mit** Herkunft - gefaehrdet | **0** |
+| so oder so nicht erreichbar | 3 |
+
+Keine einzige Verschlechterung. Gerettet wurden neben den drei Sky-Sendern
+auch ORF 1 und labor14 - letzterer mit Vorbehalt, denn er hat mit den
+knappen Sitzungsplaetzen eine zweite bekannte Ursache fuer 403, und eine
+einzelne Stichprobe trennt die beiden nicht.
+
+Dauerhaft nicht erreichbar bleiben iSTUFF (Verbindung scheitert),
+Steiermark TV (403) und Tirol TV (404).
+
 Merke fuer den Prueflauf: er prueft mit anderen Kopfzeilen als der Browser
 und kann deshalb nie mehr als eine Vorauswahl sein. Was zaehlt, ist die
 Rueckmeldung aus der Wiedergabe.
