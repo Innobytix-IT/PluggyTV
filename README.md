@@ -259,9 +259,18 @@ SCHLAGER DELUXE (404).
 Der Prüflauf läuft **im Server**, nicht im Browser: fremde CDN-Adressen darf
 eine Webseite wegen der Herkunftsregeln nicht abfragen, Python schon.
 
-**Import.** Eine M3U-Playlist von einer Adresse oder als eingefügter Text.
-Sender, die es dem Namen nach schon gibt, werden übersprungen — die eigenen
-Einstellungen bleiben unangetastet.
+**Import.** Nimmt beides an: die Adresse einer **Senderliste** (M3U) oder die
+Adresse eines **einzelnen Streams**. Was davon vorliegt, wird am Inhalt
+erkannt — eine Senderliste führt Einträge mit `#EXTINF` und vollständigen
+Adressen, ein Stream enthält stattdessen Spurangaben. Sender, die es dem Namen
+nach schon gibt, werden übersprungen.
+
+Der einzelne Stream war anfangs nicht vorgesehen, und das war ein Fehler: Wer
+einen Sender hinzufügen will, hat genau dessen Adresse zur Hand, keine
+Playlist. Vorher meldete der Import in dem Fall kommentarlos „0 gefunden".
+
+Ein `404` beim Laden liegt fast immer am Dateinamen am Ende der Adresse — sehr
+oft heißt er `index.m3u8` oder `master.m3u8`. Die Meldung sagt das jetzt.
 
 ### Ordnung in der Senderliste
 

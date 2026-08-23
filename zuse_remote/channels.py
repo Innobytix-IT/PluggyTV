@@ -329,13 +329,29 @@ class ChannelStore:
 
     # --- Import --------------------------------------------------------------
 
-    def import_m3u(self, text: str, default_group: str = "Importiert") -> dict:
+    def import_m3u(self, text: str, default_group: str = "Importiert",
+                   source_url: str = "", single_name: str = "") -> dict:
         """M3U-Playlist einlesen und mit der eigenen Liste zusammenfuehren.
 
         Sender, die es dem Namen nach schon gibt, werden uebersprungen - die
         eigene Einstellung soll nicht ueberschrieben werden.
+
+        Ist der Inhalt gar keine Senderliste, sondern die Adresse eines
+        einzelnen Streams, wird er als einzelner Sender aufgenommen.
         """
         neu = parse_m3u(text, default_group)
+
+        if not neu and source_url and looks_like_stream(text):
+            name = (single_name or "").strip() or name_from_url(source_url)
+            if self.find(name) is not None:
+                return {"added": 0, "skipped": 1, "found": 1, "single": True,
+                        "name": name,
+                        "message": f"{name} steht bereits in der Liste"}
+            self.add(name, source_url, default_group)
+            return {"added": 1, "skipped": 0, "found": 1, "single": True,
+                    "name": name,
+                    "message": f"{name} als einzelner Sender aufgenommen"}
+
         hinzu, uebersprungen = 0, 0
 
         for name, url, gruppe, kennung in neu:
@@ -353,19 +369,27 @@ class ChannelStore:
         log.info("M3U-Import: %d neu, %d bereits vorhanden", hinzu, uebersprungen)
         return {"added": hinzu, "skipped": uebersprungen, "found": len(neu)}
 
-    def import_from_url(self, url: str, default_group: str = "Importiert") -> dict:
-        """Playlist von einer Adresse laden und einlesen."""
+    def import_from_url(self, url: str, default_group: str = "Importiert",
+                        single_name: str = "") -> dict:
+        """Playlist oder einzelnen Stream von einer Adresse laden."""
         try:
             req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(req, timeout=30) as antwort:
                 # Grenze ziehen: manche oeffentlichen Listen sind viele Megabyte
                 # gross und wuerden den Speicher unnoetig fuellen.
                 text = antwort.read(8 * 1024 * 1024).decode("utf-8", "replace")
+        except urllib.error.HTTPError as exc:
+            log.warning("Playlist nicht ladbar: %s", exc)
+            hinweis = (" Bei 404 stimmt meist die Adresse nicht - Tippfehler, "
+                       "oder der Dateiname am Ende weicht ab (oft index.m3u8 "
+                       "oder master.m3u8)." if exc.code == 404 else "")
+            return {"error": f"Server antwortet mit HTTP {exc.code}.{hinweis}"}
         except (urllib.error.URLError, OSError, ValueError) as exc:
             log.warning("Playlist nicht ladbar: %s", exc)
-            return {"error": f"Nicht ladbar: {exc}"}
+            return {"error": f"Nicht erreichbar: {exc}"}
 
-        return self.import_m3u(text, default_group)
+        return self.import_m3u(text, default_group, source_url=url,
+                               single_name=single_name)
 
 
 # --- Hilfsfunktionen --------------------------------------------------------
@@ -405,6 +429,30 @@ def best_resolution(playlist: str) -> str:
         return "eine Spur" if "#EXTINF" in playlist else ""
     breite, hoehe = max(((int(b), int(h)) for b, h in aufloesungen), key=lambda p: p[1])
     return f"{breite}x{hoehe}"
+
+
+def looks_like_stream(text: str) -> bool:
+    """Ist das ein einzelner HLS-Stream statt einer Senderliste?
+
+    Beides beginnt mit #EXTM3U, sieht also auf den ersten Blick gleich aus.
+    Eine Senderliste fuehrt Eintraege mit #EXTINF und vollstaendigen Adressen;
+    ein Stream enthaelt stattdessen Spurangaben oder Segmentlaengen.
+
+    Ohne diese Unterscheidung meldet der Import kommentarlos "0 gefunden",
+    wenn jemand die Adresse eines Senders einfuegt - und das ist genau das,
+    was jemand als Erstes versucht, weil es keinen anderen Weg dafuer gibt.
+    """
+    return ("#EXT-X-STREAM-INF" in text or "#EXT-X-TARGETDURATION" in text
+            or "#EXT-X-MEDIA:" in text)
+
+
+def name_from_url(url: str) -> str:
+    """Notduerftigen Namen aus einer Adresse ableiten."""
+    from urllib.parse import urlparse
+
+    host = urlparse(url).netloc.split(":")[0]
+    teile = [t for t in host.split(".") if t not in ("www", "com", "net", "de", "tv")]
+    return (teile[0].upper() if teile else "Neuer Sender")
 
 
 def parse_m3u(text: str, default_group: str = "Importiert") -> list[tuple[str, str, str]]:

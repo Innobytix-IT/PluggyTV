@@ -67,12 +67,18 @@
   <!-- Import-Dialog -->
   <div id="import-sheet" class="sheet">
     <div class="sheet-inner">
-      <h2>Playlist einlesen</h2>
-      <p>Adresse einer M3U-Datei, oder den Inhalt unten einf&uuml;gen. Sender,
-         die es schon gibt, werden &uuml;bersprungen.</p>
-      <input type="text" id="import-url" placeholder="https://&hellip;/playlist.m3u">
-      <textarea id="import-text" placeholder="#EXTM3U&#10;#EXTINF:-1,Sendername&#10;https://&hellip;"></textarea>
+      <h2>Sender hinzuf&uuml;gen</h2>
+      <p>Hier geht beides: die Adresse einer <b>Senderliste</b> (M3U) &ndash; oder
+         die Adresse eines <b>einzelnen Streams</b>. Was davon es ist, erkennt
+         ZuseRemote selbst. Sender, die es schon gibt, werden
+         &uuml;bersprungen.</p>
+      <input type="text" id="import-url"
+             placeholder="https://&hellip;/playlist.m3u  oder  https://&hellip;/index.m3u8">
+      <input type="text" id="import-name"
+             placeholder="Name (nur bei einem einzelnen Sender n&ouml;tig)">
       <input type="text" id="import-group" placeholder="Gruppe (Standard: Importiert)">
+      <p style="margin:14px 0 8px">Oder den Inhalt einer Playlist einf&uuml;gen:</p>
+      <textarea id="import-text" placeholder="#EXTM3U&#10;#EXTINF:-1,Sendername&#10;https://&hellip;"></textarea>
       <div class="sheet-buttons">
         <button class="btn" id="import-cancel">Abbrechen</button>
         <button class="btn btn-ok" id="import-go">Einlesen</button>

@@ -228,9 +228,10 @@ def create_app(config: Config,
         """Playlist einlesen - entweder von einer Adresse oder als Text."""
         daten = flask.request.get_json(silent=True) or {}
         gruppe = str(daten.get("group") or "Importiert")
+        name = str(daten.get("name") or "")
 
         if daten.get("url"):
-            ergebnis = tv.store.import_from_url(str(daten["url"]), gruppe)
+            ergebnis = tv.store.import_from_url(str(daten["url"]), gruppe, name)
         elif daten.get("text"):
             ergebnis = tv.store.import_m3u(str(daten["text"]), gruppe)
         else:

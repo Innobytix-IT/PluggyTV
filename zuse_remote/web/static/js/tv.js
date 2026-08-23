@@ -530,22 +530,44 @@
     const gruppe = $("#import-group").value.trim();
     const ergebnis = $("#import-result");
 
-    if (!url && !text) { ergebnis.className = "bad"; ergebnis.textContent = "Adresse oder Text angeben."; return; }
+    const name = $("#import-name").value.trim();
 
-    ergebnis.className = ""; ergebnis.textContent = "Wird eingelesen…";
+    if (!url && !text) {
+      ergebnis.className = "bad";
+      ergebnis.textContent = "Adresse oder Playlist-Inhalt angeben.";
+      return;
+    }
+
+    ergebnis.className = ""; ergebnis.textContent = "Wird gelesen…";
     try {
       const antwort = await fetch("/api/channels/import", {
         method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: url || undefined, text: text || undefined, group: gruppe }),
+        body: JSON.stringify({
+          url: url || undefined, text: text || undefined,
+          group: gruppe, name: name || undefined,
+        }),
       });
       const daten = await antwort.json();
       if (daten.error) {
         ergebnis.className = "bad"; ergebnis.textContent = daten.error; return;
       }
-      ergebnis.className = "ok";
-      ergebnis.textContent = `${daten.added} neu übernommen, ${daten.skipped} waren schon da ` +
-                             `(${daten.found} in der Playlist gefunden).`;
+
+      if (daten.single) {
+        // Es war die Adresse eines einzelnen Senders, keine Senderliste.
+        ergebnis.className = daten.added ? "ok" : "";
+        ergebnis.textContent = daten.message || "Als einzelner Sender aufgenommen.";
+      } else if (!daten.found) {
+        // Frueher stand hier stumm "0 neu, 0 gefunden", ohne zu sagen woran es lag.
+        ergebnis.className = "bad";
+        ergebnis.textContent = "Darin stand kein Sender. Ist das wirklich eine "
+          + "Senderliste? Die Adresse eines einzelnen Streams wird ebenfalls "
+          + "angenommen.";
+      } else {
+        ergebnis.className = "ok";
+        ergebnis.textContent = `${daten.added} neu übernommen, ${daten.skipped} waren `
+          + `schon da (${daten.found} in der Liste gefunden).`;
+      }
       if (daten.channels) applyChannels(filterHidden(daten.channels));
     } catch (err) {
       ergebnis.className = "bad"; ergebnis.textContent = "Einlesen fehlgeschlagen.";
