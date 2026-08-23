@@ -51,15 +51,19 @@ SCAN_TIMEOUT = 8.0
 
 #: Anbieter, die Programme ohne Erlaubnis weiterverteilen.
 #:
-#: Solche Streams sind aus drei Gruenden unbrauchbar, und alle drei sind im
-#: Betrieb aufgetreten: schlecht transkodiert (bei kabel eins klang der Ton
-#: dumpf und zu langsam), ohne CORS-Freigabe, sodass der Browser sie gar nicht
-#: erst laedt, und sporadisch mit 403 abgewiesen. Dazu kommt, dass es sich um
-#: Weiterverteilungen ohne Zustimmung der Sender handelt.
+#: Ihre Streams sind haeufig schlecht transkodiert - bei kabel eins klang der
+#: Ton dumpf und zu langsam -, liefern teils keine CORS-Freigabe und fallen
+#: sporadisch mit 403 aus.
 #:
-#: Wird beim Import uebersprungen. Wer einen solchen Sender bewusst will, kann
-#: ihn weiterhin von Hand eintragen.
-GESPERRTE_HOSTS = (
+#: Aber eben nur HAEUFIG, nicht immer. Eine erste Fassung hat Sender von
+#: diesen Anbietern kommentarlos ausgesperrt; dabei flogen sechs heraus, die
+#: nachweislich einwandfrei liefen - SAT.1 Gold zum Beispiel. Sippenhaft
+#: statt Befund.
+#:
+#: Deshalb wird hier nur noch gemeldet, nicht mehr ausgeschlossen. Der Import
+#: nimmt solche Sender auf und weist ihre Zahl gesondert aus; ob sie bleiben,
+#: entscheidet der Anwender nach dem Prueflauf.
+FRAGWUERDIGE_HOSTS = (
     "antik.sk",
     "streamhostingcdn",
     "github.io",
@@ -376,11 +380,12 @@ class ChannelStore:
             if self.find(name) is not None:
                 uebersprungen += 1
                 continue
-            grund = host_gesperrt(url)
+            grund = host_fragwuerdig(url)
             if grund:
-                log.info("Uebersprungen: %s (%s)", name, grund)
+                # Aufnehmen, aber vermerken. Nicht heimlich wegwerfen.
+                log.info("Fragwuerdige Quelle bei %s (%s) - trotzdem uebernommen",
+                         name, grund)
                 gesperrt += 1
-                continue
             with self._lock:
                 order = max((k.order for k in self._channels), default=0) + 1
                 self._channels.append(Channel(name=name, url=url, group=gruppe,
@@ -389,10 +394,10 @@ class ChannelStore:
 
         if hinzu:
             self.save()
-        log.info("M3U-Import: %d neu, %d bereits vorhanden, %d gesperrte Quelle",
-                 hinzu, uebersprungen, gesperrt)
+        log.info("M3U-Import: %d neu, %d bereits vorhanden, davon %d aus "
+                 "fragwuerdiger Quelle", hinzu, uebersprungen, gesperrt)
         return {"added": hinzu, "skipped": uebersprungen, "found": len(neu),
-                "blocked": gesperrt}
+                "questionable": gesperrt}
 
     def import_from_url(self, url: str, default_group: str = "Importiert",
                         single_name: str = "") -> dict:
@@ -495,13 +500,16 @@ def best_resolution(playlist: str) -> str:
     return f"{breite}x{hoehe}"
 
 
-def host_gesperrt(url: str) -> str:
-    """Gibt den gesperrten Anbieter zurueck, falls die Adresse zu einem gehoert."""
+def host_fragwuerdig(url: str) -> str:
+    """Gibt den Anbieter zurueck, falls die Adresse als fragwuerdig gilt.
+
+    Nur ein Hinweis - kein Ausschlussgrund. Siehe FRAGWUERDIGE_HOSTS.
+    """
     from urllib.parse import urlparse
     import re
 
     host = (urlparse(url).hostname or "").lower()
-    for eintrag in GESPERRTE_HOSTS:
+    for eintrag in FRAGWUERDIGE_HOSTS:
         if eintrag in host:
             return eintrag
     if re.match(r"^\d+\.\d+\.\d+\.\d+$", host):
