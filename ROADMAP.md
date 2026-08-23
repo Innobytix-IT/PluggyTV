@@ -87,6 +87,26 @@ Ausserdem beim Betrieb auf dem Surface zu pruefen:
   keine an. Dass "keine Untertitel vorhanden" sauber gemeldet wird, ist
   geprueft; dass das Ein- und Ausschalten bei vorhandener Spur greift, nicht.
 
+### Zwei Sender warten auf eine bessere Quelle
+
+**kabel eins** und **SRF zwei** stehen bewusst nicht in der Liste. Beide sind
+erreichbar und liefern Bild, aber der Ton taugt nicht: bei kabel eins klingt
+er dumpf und zu langsam, SRF zwei bleibt stumm. Beide haben in der
+iptv-org-Datenbank genau **eine** Quelle - dieselbe, die den Ton verdirbt.
+ProSiebenSat.1 und die SRG veroeffentlichen keine offenen HLS-Streams; ihr
+freies Live-Programm laeuft ueber Joyn beziehungsweise Play SRF.
+
+Kein dauerhafter Ausschluss, sondern ein Warten. Taucht eine zweite Quelle
+auf, gehoeren sie zurueck. Ihre Eintraege liegen in
+`channels.backup-2026-08-23_13-33.json`.
+
+Und die Lehre aus dem Anlass: entfernt wird nur, was **gemessen** nicht
+funktioniert. Eine erste Fassung hat 13 Sender aussortiert, aber nur 4 waren
+tatsaechlich defekt; sechs flogen allein wegen ihres Anbieters heraus,
+obwohl sie einwandfrei liefen. Deshalb sperrt `FRAGWUERDIGE_HOSTS` in
+`channels.py` nichts mehr, sondern meldet nur.
+
+
 ---
 
 ## Automatisierte Tests
