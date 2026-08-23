@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "note": "Eigene Senderliste. Wird von ZuseRemote geschrieben.",
+  "note": "Eigene Senderliste. Wird von OpenTV geschrieben.",
   "channels": [
     {
       "name": "BR Nord",

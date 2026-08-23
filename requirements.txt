@@ -1,8 +1,8 @@
-# ZuseRemote - Laufzeitabhaengigkeiten
+# OpenTV - Laufzeitabhaengigkeiten
 #
 # Bewusst klein gehalten. pyautogui, worauf das Vorgaengerprojekt setzte, ist
 # ersatzlos entfallen: unter Windows werden die Eingaben direkt ueber die
-# Windows-API erzeugt (zuse_remote/inputs/win32.py), auf den anderen
+# Windows-API erzeugt (opentv/inputs/win32.py), auf den anderen
 # Plattformen ueber pynput. Das spart die Zwangspause von 0,1 Sekunden nach
 # jedem pyautogui-Aufruf, macht Umlaute beim Tippen ueberhaupt erst moeglich
 # und verkleinert die fertige .exe deutlich.
@@ -12,6 +12,7 @@ flask-sock==0.7.0          # WebSocket-Unterstuetzung fuer Flask
 Pillow==12.3.0             # JPEG-Kodierung der Bildschirmaufnahme
 mss==10.2.0                # Bildschirmaufnahme auf allen drei Plattformen
 qrcode==8.2                # QR-Code in der Konsole zum Verbinden
+zeroconf==0.150.0          # fester Name im Netz: opentv.local
 pyperclip==1.11.0          # Zwischenablage, plattformuebergreifend
 
 # Eingaben auf macOS und Linux. Unter Windows nicht zwingend, schadet aber
@@ -25,5 +26,5 @@ pynput==1.8.2
 #     mss     26,6 ms je Bild - unabhaengig davon, ob sich etwas geaendert hat
 #     dxcam    6,2 ms bei Aenderung, 0,1 ms bei stehendem Bildschirm
 # Zieht numpy nach (rund 40 MB in der fertigen .exe). Wer das nicht moechte,
-# laesst die Zeile weg - ZuseRemote nimmt dann automatisch mss.
+# laesst die Zeile weg - OpenTV nimmt dann automatisch mss.
 dxcam==0.3.0 ; sys_platform == "win32"

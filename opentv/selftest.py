@@ -1,6 +1,6 @@
-"""Selbsttest: python -m zuse_remote check
+"""Selbsttest: python -m opentv check
 
-Geht der Reihe nach durch, was ZuseRemote zum Laufen braucht, und sagt bei
+Geht der Reihe nach durch, was OpenTV zum Laufen braucht, und sagt bei
 jedem Punkt, ob er in Ordnung ist. Gedacht vor allem fuer die Inbetriebnahme
 auf einem neuen Geraet - dem Surface an der Wand etwa, wo kein Konsolenfenster
 offen ist und man sonst nur raten kann, warum nichts passiert.
@@ -55,7 +55,7 @@ def check_environment() -> Section:
         s.add(OK, "Python", f"{version} auf {platform.system()} {platform.release()}")
     else:
         s.add(FAIL, "Python", f"{version} ist zu alt",
-              "ZuseRemote braucht 3.10 oder neuer (benutzt neuere Typangaben).")
+              "OpenTV braucht 3.10 oder neuer (benutzt neuere Typangaben).")
 
     in_venv = sys.prefix != getattr(sys, "base_prefix", sys.prefix)
     if getattr(sys, "frozen", False):
@@ -318,7 +318,7 @@ def check_network(config) -> Section:
     port = config.server.port
     belegt = _port_in_use(port)
     if belegt:
-        s.add(INFO, f"Port {port}", "belegt - vermutlich laeuft ZuseRemote bereits")
+        s.add(INFO, f"Port {port}", "belegt - vermutlich laeuft OpenTV bereits")
     else:
         s.add(OK, f"Port {port}", "frei")
     return s
@@ -337,12 +337,12 @@ def check_autostart() -> Section:
     zustand = autostart.status()
     s.add(OK if zustand.ok else WARN, "Eingerichtet" if zustand.ok else "Nicht eingerichtet",
           zustand.detail.replace("\n    ", " | ") if zustand.detail else zustand.message,
-          "" if zustand.ok else "Einrichten mit: python -m zuse_remote autostart install")
+          "" if zustand.ok else "Einrichten mit: python -m opentv autostart install")
 
     alt = autostart.find_legacy()
     for eintrag in alt:
         s.add(WARN, "Alter Eintrag gefunden", eintrag,
-              "Laeuft die alte Fassung mit, belegt sie den Port und ZuseRemote "
+              "Laeuft die alte Fassung mit, belegt sie den Port und OpenTV "
               "startet nicht.")
     if not alt:
         s.add(OK, "Keine Altlasten", "keine Autostart-Eintraege frueherer Fassungen")
@@ -370,7 +370,7 @@ def print_report(sections: list[Section]) -> int:
     """Bericht ausgeben. Rueckgabe ist der Beendigungscode."""
     breite = 74
     print("\n" + "=" * breite)
-    print("  ZuseRemote - Selbsttest")
+    print("  OpenTV - Selbsttest")
     print("=" * breite)
 
     fehler = warnungen = 0

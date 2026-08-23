@@ -130,6 +130,14 @@ class ServerConfig:
     host: str = "0.0.0.0"       # 0.0.0.0 = im ganzen LAN erreichbar
     port: int = 5000
 
+    #: Festen Namen im Netz ankuendigen (opentv.local).
+    #:
+    #: Loest das Problem, dass die Adresse sich staendig aendert - zu Hause
+    #: eine andere als am Handy-Hotspot. Siehe discovery.py; dort steht auch,
+    #: welche Geraete den Namen verstehen und welche nicht.
+    mdns: bool = True
+    mdns_name: str = "opentv"
+
 
 @dataclass
 class Config:

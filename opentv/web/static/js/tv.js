@@ -1,4 +1,4 @@
-/* ZuseRemote - TV-Portal auf dem Surface
+/* OpenTV - TV-Portal auf dem Surface
  *
  * Im Vorgaengerprojekt war das Portal eine lose HTML-Datei ohne Verbindung zum
  * Server. Die Fernbedienung konnte es nur blind ueber Pfeiltasten steuern.
@@ -31,15 +31,37 @@
   let current = "";           // laufender Sender
   let cursor = 0;             // Auswahlbalken der Pfeiltasten
   let showHidden = false;
-  let closedGroups = new Set(load("zuse.closedGroups", []));
+  let closedGroups = new Set(load("opentv.closedGroups", []));
 
   //: Will der Anwender Ton hoeren? Ueberdauert Senderwechsel und Neuladen.
   //: Getrennt vom tatsaechlichen muted-Zustand des Videoelements, weil der
   //: auch automatisch gesetzt wird, wenn der Browser die Wiedergabe sperrt.
-  let tonGewuenscht = load("zuse.tonGewuenscht", true);
+  let tonGewuenscht = load("opentv.tonGewuenscht", true);
 
   //: True, solange die Stummschaltung von uns kommt und nicht vom Anwender.
   let automatischStumm = false;
+
+  /* Einstellungen aus der Zeit vor der Umbenennung uebernehmen.
+   *
+   * Die Schluessel hiessen frueher "zuse.*". Ohne diesen Schritt faenge das
+   * Portal nach der Umbenennung ohne Sender an, weil es den zuletzt
+   * gesehenen nicht mehr findet - und die eingeklappte Senderliste waere
+   * auch wieder da. Laeuft genau einmal; danach steht alles unter dem neuen
+   * Namen und der alte wird geloescht.
+   */
+  (function alteEinstellungenUebernehmen() {
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const schluessel = localStorage.key(i);
+        if (!schluessel || !schluessel.startsWith("zuse.")) continue;
+        const neuer = "opentv." + schluessel.slice(5);
+        if (localStorage.getItem(neuer) === null) {
+          localStorage.setItem(neuer, localStorage.getItem(schluessel));
+        }
+        localStorage.removeItem(schluessel);
+      }
+    } catch (err) { /* kein Speicher verfuegbar - dann eben Standardwerte */ }
+  })();
 
   function load(key, fallback) {
     try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
@@ -88,7 +110,7 @@
     if (automatischStumm) return;
     if (tonGewuenscht !== !video.muted) {
       tonGewuenscht = !video.muted;
-      store("zuse.tonGewuenscht", tonGewuenscht);
+      store("opentv.tonGewuenscht", tonGewuenscht);
     }
   });
 
@@ -223,7 +245,7 @@
     generation += 1;
     current = name;
     markPlaying(name);
-    store("zuse.lastChannel", name);
+    store("opentv.lastChannel", name);
 
     const eintrag = channels.find((c) => c.name === name);
     overlay(name, eintrag && eintrag.resolution ? eintrag.resolution : "wird geladen…");
@@ -373,7 +395,7 @@
   /** Senderliste ein- oder ausblenden. Eine Stelle fuer Griff und Vollbild. */
   function setSidebar(sichtbar) {
     document.body.classList.toggle("collapsed", !sichtbar);
-    store("zuse.collapsed", !sichtbar);
+    store("opentv.collapsed", !sichtbar);
     // Ist die Liste da, gehoert der Griff dazu - sonst gaebe es keinen Weg,
     // sie wieder zuzuklappen.
     if (sichtbar) setHandle(true);
@@ -382,7 +404,7 @@
   /** Dritte Stufe: auch den Griff ausblenden. */
   function setHandle(sichtbar) {
     document.body.classList.toggle("nohandle", !sichtbar);
-    store("zuse.nohandle", !sichtbar);
+    store("opentv.nohandle", !sichtbar);
   }
 
   function markPlaying(name) {
@@ -399,7 +421,7 @@
     mute() {
       automatischStumm = false;
       tonGewuenscht = video.muted;          // umgekehrt: war stumm -> ab jetzt Ton
-      store("zuse.tonGewuenscht", tonGewuenscht);
+      store("opentv.tonGewuenscht", tonGewuenscht);
       video.muted = !tonGewuenscht;
       overlay(current || "TV", video.muted ? "Ton aus" : "Ton an");
     },
@@ -568,7 +590,7 @@
       kopf.addEventListener("click", () => {
         if (closedGroups.has(gruppe.name)) closedGroups.delete(gruppe.name);
         else closedGroups.add(gruppe.name);
-        store("zuse.closedGroups", [...closedGroups]);
+        store("opentv.closedGroups", [...closedGroups]);
         renderChannels();
       });
       liste.appendChild(kopf);
@@ -947,7 +969,7 @@
 
     automatischStumm = false;
     tonGewuenscht = true;
-    store("zuse.tonGewuenscht", true);
+    store("opentv.tonGewuenscht", true);
     video.muted = false;
     video.play().then(() => {
       $("#tapstart").classList.remove("show");
@@ -967,7 +989,7 @@
    * Stelle. Genau das ist passiert, bei Hoch/Runter/OK.
    */
   function versionsWache(vorAufFrischen) {
-    const meta = document.querySelector('meta[name="zuse-assets"]');
+    const meta = document.querySelector('meta[name="opentv-assets"]');
     const meins = meta ? meta.content : "";
     if (!meins) return;                    // Vorlage ohne Kennung: nichts tun
 
@@ -994,8 +1016,8 @@
   // zuletzt gesehene Sender startet danach von selbst wieder.
   versionsWache(() => overlay(current || "TV", "Neue Fassung – wird geladen"));
 
-  if (load("zuse.collapsed", false)) document.body.classList.add("collapsed");
-  if (load("zuse.nohandle", false)) document.body.classList.add("nohandle");
+  if (load("opentv.collapsed", false)) document.body.classList.add("collapsed");
+  if (load("opentv.nohandle", false)) document.body.classList.add("nohandle");
 
   // Wer das Vollbild mit Esc verlaesst, soll die Liste zurueckbekommen -
   // sonst bliebe sie eingeklappt und man sucht den Griff.
@@ -1118,7 +1140,7 @@
     // Es laeuft IMMER sofort ein Sender - das Portal soll nach dem Hochfahren
     // Fernsehen zeigen, keine Startseite. Bevorzugt der zuletzt gesehene;
     // beim allerersten Mal der erste der Liste, so wie im alten Portal.
-    const zuletzt = load("zuse.lastChannel", "");
+    const zuletzt = load("opentv.lastChannel", "");
     let start = channels.find((c) => c.name === zuletzt);
     if (!start) {
       // Tote Sender ueberspringen - sonst startet das Portal ins Schwarze.

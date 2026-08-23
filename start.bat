@@ -1,5 +1,5 @@
 @echo off
-rem ZuseRemote starten (Windows)
+rem OpenTV starten (Windows)
 rem
 rem Legt beim ersten Aufruf die virtuelle Umgebung an und installiert die
 rem Abhaengigkeiten. Danach startet nur noch der Server.
@@ -20,7 +20,7 @@ if not exist ".venv\Scripts\python.exe" (
     ".venv\Scripts\python.exe" -m pip install -r requirements.txt
 )
 
-".venv\Scripts\python.exe" -m zuse_remote %*
+".venv\Scripts\python.exe" -m opentv %*
 
 rem Fenster offen lassen, damit eine Fehlermeldung lesbar bleibt.
 if errorlevel 1 pause

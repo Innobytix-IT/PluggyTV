@@ -39,7 +39,7 @@ from .config import app_dir
 log = logging.getLogger(__name__)
 
 #: Manche CDNs weisen Anfragen ohne erkennbaren Browser ab.
-USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ZuseRemote/10"
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OpenTV/10"
 
 #: So viele Sender werden gleichzeitig geprueft. Hoeher bringt kaum noch etwas
 #: und belastet die Leitung unnoetig.
@@ -191,7 +191,7 @@ class ChannelStore:
         with self._lock:
             daten = {
                 "version": 2,
-                "note": "Eigene Senderliste. Wird von ZuseRemote geschrieben.",
+                "note": "Eigene Senderliste. Wird von OpenTV geschrieben.",
                 "channels": [k.as_dict() for k in self._channels],
             }
         try:

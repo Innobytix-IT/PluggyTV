@@ -35,11 +35,11 @@ vor etwa 2009 war das noch nicht selbstverständlich.
    Das wäre die beste Lösung, besser noch als CEC: kein Sichtkontakt nötig,
    deterministisch, und vor allem **abfragbar** — man kann den Fernseher fragen,
    ob er an ist, statt es zu raten. Ein USB-Seriell-Kabel kostet unter 10 Euro.
-   In ZuseRemote wären das etwa 80 Zeilen neben `display.py`.
+   In OpenTV wären das etwa 80 Zeilen neben `display.py`.
 
 3. **Infrarot**, falls keine serielle Buchse da ist. Ein netzwerkfähiger
    IR-Sender (Broadlink RM4 Mini o. ä., 20–25 Euro) lernt die Codes der
-   vorhandenen Fernbedienung. Handy → ZuseRemote → IR-Sender → Fernseher.
+   vorhandenen Fernbedienung. Handy → OpenTV → IR-Sender → Fernseher.
 
    Nachteil: Sichtkontakt nötig, und „Ein/Aus" ist auf vielen Fernbedienungen
    ein Umschaltbefehl — hinterher weiß man nicht sicher, in welchem Zustand das
@@ -205,7 +205,7 @@ samt Texteingabe. Steht Joyn erst auf dem Bildschirm, laesst es sich damit
 bedienen, ohne dass dafuer eine Zeile Code dazukommt.
 
 **Der Rueckweg steht** (`apps.py`). `bring_to_front()` holt das Fenster mit
-"ZuseRemote" im Titel nach vorn - unter Windows ueber EnumWindows und
+"OpenTV" im Titel nach vorn - unter Windows ueber EnumWindows und
 SetForegroundWindow, mit dem ueblichen Umweg ueber den angehaengten
 Eingabestrang, weil Windows einem Hintergrundprozess das Vordraengen sonst
 verweigert. Unter macOS ueber AppleScript, unter Linux ueber wmctrl oder
@@ -273,7 +273,7 @@ mit, manche Chromium-Pakete unter Linux nicht; dort bliebe der Schirm
 schwarz. Das entscheidet sich auf dem Surface, nicht hier.
 
 Ebenfalls offen: die **Anmeldung bei Joyn**. Der Kiosk laeuft in einem
-eigenen Profilordner (`~/.zuseremote-kiosk`), getrennt vom gewoehnlichen
+eigenen Profilordner (`~/.opentv-kiosk`), getrennt vom gewoehnlichen
 Browser. Dort muss man sich einmal von Hand anmelden; danach haelt die
 Sitzung. Das ist Absicht - so faellt der Kiosk nicht ueber die Anmeldungen
 des Anwenders her, und der Rueckweg kann sein Fenster gefahrlos schliessen.
@@ -296,7 +296,7 @@ aus - man sucht den Fehler dann an der falschen Stelle. Genau das ist
 passiert.
 
 `asset_version()` bildet deshalb den juengsten Zeitstempel aller Dateien der
-Oberflaeche. Er steht als `<meta name="zuse-assets">` in beiden Seiten und
+Oberflaeche. Er steht als `<meta name="opentv-assets">` in beiden Seiten und
 ist ueber `/api/version` abfragbar. Beide Seiten fragen beim Start und dann
 jede Minute nach; weicht die Kennung ab, laden sie sich neu - das Portal mit
 kurzer Ansage, weil dabei ein laufendes Bild abbricht. Der zuletzt gesehene
@@ -425,6 +425,34 @@ Steiermark TV (403) und Tirol TV (404).
 Merke fuer den Prueflauf: er prueft mit anderen Kopfzeilen als der Browser
 und kann deshalb nie mehr als eine Vorauswahl sein. Was zaehlt, ist die
 Rueckmeldung aus der Wiedergabe.
+
+
+### OpenTV.local - ein Name statt wechselnder Adressen
+
+Die Adresse aendert sich staendig: zu Hause 192.168.x.x, am Handy-Hotspot
+192.168.43.x oder 172.20.10.x, im Hotel wieder anders. Der QR-Code beim
+Start zeigt nur die, die beim Starten galt.
+
+`discovery.py` kuendigt deshalb ueber mDNS den festen Namen **opentv.local**
+an und prueft alle zehn Sekunden, ob sich die Adresse geaendert hat -
+wechselt das Geraet ins Hotspot-Netz, kuendigt es sich neu an. Ein Name, der
+ins Leere fuehrt, waere schlimmer als gar keiner.
+
+Geprueft: `Resolve-DnsName opentv.local` liefert die richtige Adresse, und
+das Portal laeuft ueber `http://opentv.local:5000/tv` vollstaendig - samt
+Anmeldung, WebSocket und laufendem Bild.
+
+**Wer den Namen versteht** gehoert dazugesagt, sonst sucht man den Fehler
+beim falschen Geraet:
+
+* Windows loest .local selbst auf - auf dem Entwicklungsrechner gemessen,
+  bevor hier eine Zeile stand.
+* iPhone, iPad und macOS koennen es seit jeher (Bonjour).
+* **Android nicht.** Das System hat mDNS zwar fuer Apps, der allgemeine
+  Namensdienst nutzt es nicht; Chrome scheitert an .local meist.
+
+Deshalb ersetzt der Name den QR-Code nicht, er tritt daneben. Auf Android
+bleibt der QR-Code der Weg.
 
 
 ---

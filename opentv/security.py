@@ -42,7 +42,7 @@ from .config import SecurityConfig
 log = logging.getLogger(__name__)
 
 #: Name des Sitzungscookies.
-COOKIE_NAME = "zuse_session"
+COOKIE_NAME = "opentv_session"
 
 
 @dataclass

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZuseRemote starten (macOS und Linux)
+# OpenTV starten (macOS und Linux)
 #
 # Legt beim ersten Aufruf die virtuelle Umgebung an und installiert die
 # Abhaengigkeiten.
@@ -21,4 +21,4 @@ if [ ! -x ".venv/bin/python" ]; then
     ./.venv/bin/python -m pip install -r requirements.txt
 fi
 
-exec ./.venv/bin/python -m zuse_remote "$@"
+exec ./.venv/bin/python -m opentv "$@"

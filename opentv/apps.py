@@ -31,7 +31,7 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 #: Woran das Portalfenster zu erkennen ist - der Titel der Seite.
-PORTAL_TITEL = "ZuseRemote"
+PORTAL_TITEL = "OpenTV"
 
 
 def bring_to_front(titel_teil: str = PORTAL_TITEL) -> tuple[bool, str]:
@@ -189,7 +189,7 @@ GEMEINSAM = [
 
 
 #: Eigener Profilordner - zugleich das Erkennungsmerkmal unserer Fenster.
-PROFIL = Path(os.path.expanduser("~")) / ".zuseremote-kiosk"
+PROFIL = Path(os.path.expanduser("~")) / ".opentv-kiosk"
 
 
 class AppLauncher:

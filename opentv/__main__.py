@@ -1,4 +1,4 @@
-"""Startpunkt: python -m zuse_remote
+"""Startpunkt: python -m opentv
 
 Kuemmert sich um Protokollierung, Konfiguration, den Startbildschirm in der
 Konsole, den schwebenden Umschaltknopf und das saubere Beenden.
@@ -23,7 +23,7 @@ from pathlib import Path
 from . import __version__, autostart
 from .config import Config, app_dir, generate_pin
 
-log = logging.getLogger("zuse_remote")
+log = logging.getLogger("opentv")
 
 
 def local_addresses(port: int) -> list[str]:
@@ -112,7 +112,8 @@ def has_console() -> bool:
     return sys.stdout is not None and getattr(sys.stdout, "write", None) is not None
 
 
-def print_banner(config: Config, urls: list[str], show_qr: bool) -> None:
+def print_banner(config: Config, urls: list[str], show_qr: bool,
+                 name: str = "") -> None:
     """Startbildschirm mit Adresse, PIN und QR-Code."""
     if not has_console():
         # Ohne Konsole steht alles Wichtige im Protokoll und in config.json.
@@ -121,9 +122,12 @@ def print_banner(config: Config, urls: list[str], show_qr: bool) -> None:
 
     line = "=" * 62
     print(f"\n{line}")
-    print(f"  ZuseRemote {__version__}")
+    print(f"  OpenTV {__version__}")
     print(line)
     print("\n  Adresse im Handy-Browser:")
+    if name:
+        # Zuerst der feste Name: der bleibt gleich, egal in welchem Netz.
+        print(f"      http://{name}:{config.server.port}   (fester Name)")
     for url in urls:
         print(f"      {url}")
     print(f"\n  PIN:  {config.security.pin}")
@@ -165,7 +169,7 @@ def setup_logging(verbose: bool) -> None:
     # Aufgabenplanung gibt es kein Konsolenfenster - ohne diese Datei bliebe
     # voellig unsichtbar, warum etwas nicht laeuft.
     try:
-        handlers.append(logging.FileHandler(app_dir() / "zuse_remote.log",
+        handlers.append(logging.FileHandler(app_dir() / "opentv.log",
                                             encoding="utf-8"))
     except OSError:
         pass
@@ -185,7 +189,7 @@ def setup_logging(verbose: bool) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="zuse_remote",
+        prog="opentv",
         description="Fernsteuerung fuer Windows, macOS und Linux ueber den Handy-Browser.",
     )
     parser.add_argument("--port", type=int, help="Port (Standard 5000)")
@@ -239,7 +243,7 @@ def run_autostart(action: str, argv: list[str]) -> int:
             for eintrag in alt:
                 print(f"    - {eintrag}")
             print("\n  Achtung: Laeuft die alte Fassung weiter, belegt sie den Port,")
-            print("  und ZuseRemote kann nicht starten. Am besten dort deaktivieren.")
+            print("  und OpenTV kann nicht starten. Am besten dort deaktivieren.")
     print()
     return 0 if ergebnis.ok else 1
 
@@ -300,8 +304,23 @@ def main(argv: list[str] | None = None) -> int:
     if config.display.auto_return:
         watcher.start()
 
+    # Festen Namen ankuendigen, bevor der Bildschirm geschrieben wird - dann
+    # steht er dort mit drin oder eben nicht, je nachdem ob es geklappt hat.
+    ansage = None
+    fester_name = ""
+    if config.server.mdns:
+        from .discovery import NameImNetz
+
+        ansage = NameImNetz(config.server.port, config.server.mdns_name)
+        ok, meldung = ansage.start()
+        if ok:
+            fester_name = ansage.hostname()
+        else:
+            ansage = None
+            log.info("Fester Name nicht moeglich: %s", meldung)
+
     urls = local_addresses(config.server.port)
-    print_banner(config, urls, show_qr=not args.no_qr)
+    print_banner(config, urls, show_qr=not args.no_qr, name=fester_name)
 
     # Erst nachsehen, ob der Port frei ist. Alles andere - Aufnahme, Knopf,
     # Waechter - laeuft sonst hoch, obwohl der Dienst gar nicht bedienbar ist.
@@ -310,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
         capture.stop()
         watcher.stop()
         log.error("Port %d ist belegt (%s)", config.server.port, grund)
-        log.error("Vermutlich laeuft ZuseRemote bereits. Beenden mit stop.bat, "
+        log.error("Vermutlich laeuft OpenTV bereits. Beenden mit stop.bat, "
                   "oder mit --port einen anderen Port waehlen.")
         if has_console():
             print()
@@ -432,7 +451,7 @@ def report_start_failure(exc: BaseException, config, capture, watcher) -> int:
         log.error("Port %d ist belegt.", config.server.port)
         log.error("Haeufigste Ursache: eine aeltere Fassung der Fernbedienung "
                   "laeuft noch (Aufgabenplanung oder Autostart-Ordner).")
-        log.error("Pruefen mit:  python -m zuse_remote autostart status")
+        log.error("Pruefen mit:  python -m opentv autostart status")
         log.error("Oder mit --port einen anderen Port waehlen.")
     return 1
 

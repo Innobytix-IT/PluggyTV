@@ -115,7 +115,7 @@ class FloatingButton:
             log.warning("Kein Fenster moeglich (%s) - Knopf wird uebersprungen", exc)
             return False
 
-        root.title("ZuseRemote")
+        root.title("OpenTV")
         root.overrideredirect(True)          # kein Rahmen, keine Titelleiste
         root.attributes("-topmost", True)    # immer im Vordergrund
         root.resizable(False, False)
