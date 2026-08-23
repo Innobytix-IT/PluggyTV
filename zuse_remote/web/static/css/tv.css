@@ -80,7 +80,20 @@ body.portal {
   border-radius: 16px;
   font-size: .78rem;
   color: var(--text-dim);
+  transition: padding .2s ease;
 }
+
+/* Laeuft alles, bleibt nur der Punkt.
+   Beim Fernsehen ist der Satz "mit Fernbedienung verbunden" eine Aussage,
+   die man einmal liest und danach nur noch wegblendet - sie steht ueber dem
+   Bild und lenkt ab. Der gruene Punkt sagt dasselbe, ohne sich in den Weg
+   zu stellen. Stimmt etwas nicht, kommt der Text zurueck: dann will man ja
+   wissen, was los ist. */
+#linkstate.ok {
+  gap: 0;
+  padding: 7px;
+}
+#linkstate.ok #state { display: none; }
 
 /* Hinweis, wenn der Browser die Wiedergabe verweigert. Absichtlich gross:
    das Portal wird aus mehreren Metern Entfernung gelesen. */

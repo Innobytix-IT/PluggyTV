@@ -23,6 +23,7 @@
   const video = $("#player");
   const dot = $("#dot");
   const stateLabel = $("#state");
+  const linkstate = $("#linkstate");
 
   let hls = null;
   let channels = [];          // flach, in Anzeigereihenfolge
@@ -852,6 +853,7 @@
         this.retryTimer = null;
         dot.className = "on";
         stateLabel.textContent = "mit Fernbedienung verbunden";
+        linkstate.classList.add("ok");        // Text weg, Punkt bleibt
         if (current) this.send({ t: "playing", name: current });
       };
 
@@ -868,6 +870,7 @@
         if (this.ws !== ws) return;      // spaetes onclose einer alten Verbindung
         this.ws = null;
         dot.className = "off";
+        linkstate.classList.remove("ok");   // Stoerung: Text wieder her
         stateLabel.textContent = "getrennt";
         this.scheduleRetry();
       };
