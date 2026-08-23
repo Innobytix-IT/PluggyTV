@@ -41,13 +41,36 @@
   }
 
   let toastTimer = null;
-  function toast(text) {
+  let toastAktion = null;
+
+  /**
+   * Kurze Meldung einblenden, wahlweise mit Ruecknahme.
+   *
+   * Die Ruecknahme gibt es, weil das Auge-Symbol direkt neben dem Stern sitzt
+   * und beide fingergross sind. Ein Fehlgriff blendet den Sender aus, und ohne
+   * Hinweis sucht man ihn anschliessend vergeblich - er steht dann nur noch
+   * hinter dem Knopf "Alle".
+   */
+  function toast(text, aktion = null, dauer = 2600) {
     const el = $("#toast");
-    el.textContent = text;
+    toastAktion = aktion;
+    el.textContent = text + (aktion ? "  ·  RÜCKGÄNGIG" : "");
+    el.classList.toggle("clickable", !!aktion);
     el.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    toastTimer = setTimeout(() => {
+      el.classList.remove("show", "clickable");
+      toastAktion = null;
+    }, aktion ? 7000 : dauer);
   }
+
+  $("#toast").addEventListener("click", () => {
+    if (!toastAktion) return;
+    const aktion = toastAktion;
+    toastAktion = null;
+    $("#toast").classList.remove("show", "clickable");
+    aktion();
+  });
 
   let overlayTimer = null;
   function overlay(name, sub) {
@@ -141,12 +164,24 @@
 
     if (hls) { hls.destroy(); hls = null; }
 
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = url;
-      startPlayback(name);
-      Subtitles.forceOff();
-    } else if (window.Hls && Hls.isSupported()) {
-      hls = new Hls({ lowLatencyMode: true, backBufferLength: 30, maxBufferLength: 12 });
+    // Reihenfolge: erst hls.js, nativ nur als Rueckfall.
+    //
+    // Andersherum geht es schief, und zwar unauffaellig. Chrome antwortet auf
+    // canPlayType("application/vnd.apple.mpegurl") mit "maybe" - ein wahrer
+    // Wert, obwohl es HLS in Wirklichkeit nicht abspielen kann. Wer zuerst
+    // danach fragt, setzt also video.src und bekommt networkState 3, einen
+    // leeren Puffer und ein schwarzes Bild. Genau das war hier der Fall, und
+    // es kostete mehrere Sender.
+    //
+    // Das alte Portal hatte die Reihenfolge richtig; beim Neubau habe ich die
+    // Zweige vertauscht. Nativ ist nur fuer Safari gedacht, das HLS
+    // tatsaechlich kann und wo hls.js nicht unterstuetzt wird.
+    if (window.Hls && Hls.isSupported()) {
+      // Kein lowLatencyMode: keiner der Sender liefert LL-HLS-Teile
+      // (EXT-X-PART), es braechte also nichts. Puffergroesse beim Standard
+      // belassen - Welt etwa arbeitet mit 11 Sekunden langen Segmenten, da
+      // ist ein knapp gesetzter Puffer riskant.
+      hls = new Hls({ backBufferLength: 60 });
       hls.loadSource(url);
       hls.attachMedia(video);
 
@@ -170,6 +205,11 @@
           hls.destroy(); hls = null;
         }
       });
+    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      // Safari kann HLS wirklich - und dort gibt es hls.js nicht.
+      video.src = url;
+      startPlayback(name);
+      Subtitles.forceOff();
     } else {
       overlay(name, "Dieser Browser kann kein HLS abspielen");
     }
@@ -353,6 +393,19 @@
     return zeile;
   }
 
+  /** Kennzeichen am Server setzen und Liste auffrischen. */
+  async function setFlagRemote(name, feld, wert) {
+    try {
+      const antwort = await fetch("/api/channels/flag", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, field: feld, value: wert }),
+      });
+      const daten = await antwort.json();
+      if (daten.channels) applyChannels(filterHidden(daten.channels));
+    } catch (err) { toast("Änderung fehlgeschlagen"); }
+  }
+
   function actionButton(zeichen, aktiv, feld, kanal) {
     const knopf = document.createElement("button");
     knopf.className = "cact" + (aktiv ? " on" : "");
@@ -368,7 +421,15 @@
         });
         const daten = await antwort.json();
         if (daten.channels) {
-          if (!showHidden && feld === "hidden" && !aktiv) toast(`${kanal.name} ausgeblendet`);
+          if (feld === "hidden" && !aktiv) {
+            // Mit Ruecknahme, siehe toast(): der Fehlgriff aufs Auge-Symbol
+            // ist die haeufigste Art, einen Sender versehentlich loszuwerden.
+            toast(`${kanal.name} ausgeblendet`,
+                  () => setFlagRemote(kanal.name, "hidden", false));
+          } else if (feld === "favourite") {
+            toast(aktiv ? `${kanal.name} ist kein Favorit mehr`
+                        : `${kanal.name} als Favorit gemerkt`);
+          }
           applyChannels(filterHidden(daten.channels));
         }
       } catch (err) { toast("Änderung fehlgeschlagen"); }

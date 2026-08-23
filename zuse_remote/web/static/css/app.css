@@ -345,6 +345,13 @@ label.field .value { color: var(--accent); font-weight: 700; }
   text-align: center;
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#toast.clickable {
+  pointer-events: auto;
+  cursor: pointer;
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
 
 /* --- Anmeldeseite --------------------------------------------------------- */
 
