@@ -62,6 +62,16 @@ class Channel:
     url: str
     group: str = "Weitere"
 
+    #: Kennung aus der Playlist (tvg-id), etwa "3sat.de@SD".
+    #:
+    #: Das ist der Schluessel, mit dem sich ein Sender einer Programmzeitschrift
+    #: zuordnen laesst - genau dafuer gibt es das Feld im M3U-Format. In der
+    #: oeffentlichen deutschen Playlist tragen ihn 294 von 294 Eintraegen.
+    #: Ohne ihn bleibt nur das Raten ueber den Anzeigenamen, und das geht schief:
+    #: eine Aehnlichkeitssuche ordnete hier "MDR Sachsen" einem Teleshopping-
+    #: Sender zu.
+    tvg_id: str = ""
+
     favourite: bool = False
     hidden: bool = False
     order: int = 0
@@ -328,14 +338,14 @@ class ChannelStore:
         neu = parse_m3u(text, default_group)
         hinzu, uebersprungen = 0, 0
 
-        for name, url, gruppe in neu:
+        for name, url, gruppe, kennung in neu:
             if self.find(name) is not None:
                 uebersprungen += 1
                 continue
             with self._lock:
                 order = max((k.order for k in self._channels), default=0) + 1
                 self._channels.append(Channel(name=name, url=url, group=gruppe,
-                                              order=order))
+                                              tvg_id=kennung, order=order))
             hinzu += 1
 
         if hinzu:
@@ -402,15 +412,20 @@ def parse_m3u(text: str, default_group: str = "Importiert") -> list[tuple[str, s
 
     Erwartetes Format::
 
-        #EXTINF:-1 tvg-name="ARD" group-title="Oeffentlich",Das Erste
+        #EXTINF:-1 tvg-id="daserste.de" group-title="Oeffentlich",Das Erste
         https://example/master.m3u8
 
-    Der Name hinter dem letzten Komma gewinnt; ``group-title`` wird als Gruppe
-    uebernommen, falls vorhanden.
+    Der Name hinter dem letzten Komma gewinnt, ``group-title`` wird als Gruppe
+    uebernommen. Die ``tvg-id`` wird mitgenommen, auch wenn sie noch niemand
+    auswertet - sie ist der spaetere Schluessel zur Programmzeitschrift, und
+    ohne sie bliebe bei jedem Import nur das Raten ueber den Namen.
+
+    Gibt Vierergruppen zurueck: (Name, Adresse, Gruppe, tvg-id).
     """
-    ergebnis: list[tuple[str, str, str]] = []
+    ergebnis: list[tuple[str, str, str, str]] = []
     name: str | None = None
     gruppe = default_group
+    kennung = ""
 
     for zeile in text.splitlines():
         zeile = zeile.strip()
@@ -421,6 +436,8 @@ def parse_m3u(text: str, default_group: str = "Importiert") -> list[tuple[str, s
             treffer = re.search(r'group-title="([^"]*)"', zeile)
             gruppe = (treffer.group(1).strip() if treffer and treffer.group(1).strip()
                       else default_group)
+            treffer = re.search(r'tvg-id="([^"]*)"', zeile)
+            kennung = treffer.group(1).strip() if treffer else ""
             name = zeile.rsplit(",", 1)[-1].strip() if "," in zeile else None
             continue
 
@@ -429,8 +446,9 @@ def parse_m3u(text: str, default_group: str = "Importiert") -> list[tuple[str, s
 
         # Alles, was keine Anweisung ist, gilt als Adresse.
         if name and zeile.lower().startswith(("http://", "https://")):
-            ergebnis.append((name, zeile, gruppe))
+            ergebnis.append((name, zeile, gruppe, kennung))
         name = None
         gruppe = default_group
+        kennung = ""
 
     return ergebnis
