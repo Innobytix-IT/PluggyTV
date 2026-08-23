@@ -66,6 +66,77 @@
     pruefen();
   }
 
+
+  /* --- Fremd-Apps ----------------------------------------------------------
+   *
+   * Ein Knopf, der eine Auswahl aufklappt - kein Knopf je Dienst. Nach dem
+   * dritten waere das Bedienfeld sonst zu, und die Fernbedienung soll mit
+   * dem Daumen bedienbar bleiben.
+   *
+   * Welche Dienste es gibt, sagt der Server. Geschickt wird nur deren
+   * Kennung, nie eine Adresse: sonst waere das ein Knopf, mit dem sich der
+   * Browser am Fernseher auf jede beliebige Seite schicken laesst.
+   */
+  const Apps = {
+    async open() {
+      const feld = $("#apps-list");
+      feld.innerHTML = '<div style="color:var(--text-dim);padding:8px">Wird geladen\u2026</div>';
+      $("#apps-sheet").classList.add("open");
+
+      let daten;
+      try {
+        const antwort = await fetch("/api/apps", { credentials: "same-origin" });
+        daten = await antwort.json();
+      } catch (err) {
+        feld.innerHTML = '<div style="color:var(--text-dim);padding:8px">Liste nicht abrufbar</div>';
+        return;
+      }
+
+      feld.innerHTML = "";
+      const laeuft = daten.state && daten.state.running;
+
+      // Der Rueckweg steht oben, wenn etwas laeuft - das ist dann das
+      // Wahrscheinlichste, was jemand hier sucht.
+      if (laeuft) {
+        feld.appendChild(this.zeile("\u21a9", "Zur\u00fcck zum Portal",
+          (daten.state.name || "Fremd-App") + " schlie\u00dfen", "back", true));
+      }
+
+      (daten.entries || []).forEach((e) => {
+        feld.appendChild(this.zeile(e.symbol || "\u25b6", e.name,
+          laeuft ? "statt der laufenden App" : "im Vollbild starten", e.id, false));
+      });
+
+      if (!(daten.entries || []).length && !laeuft) {
+        feld.innerHTML = '<div style="color:var(--text-dim);padding:8px">' +
+          'Keine Dienste eingerichtet \u2013 siehe config.json</div>';
+      }
+    },
+
+    zeile(symbol, text, unterzeile, kennung, zurueck) {
+      const knopf = document.createElement("button");
+      knopf.className = "appact" + (zurueck ? " back" : "");
+      knopf.innerHTML = '<span class="sym">' + symbol + "</span>" +
+                        "<span>" + text + '<span class="sub">' + unterzeile + "</span></span>";
+      knopf.addEventListener("click", () => {
+        this.close();
+        if (zurueck) Link.send({ t: "app", action: "back" });
+        else Link.send({ t: "app", action: "start", id: kennung });
+      });
+      return knopf;
+    },
+
+    close() { $("#apps-sheet").classList.remove("open"); },
+
+    init() {
+      $("#apps-open").addEventListener("click", () => this.open());
+      $("#apps-cancel").addEventListener("click", () => this.close());
+      $("#apps-sheet").addEventListener("click", (e) => {
+        if (e.target.id === "apps-sheet") this.close();
+      });
+    },
+  };
+
   function toast(message) {
     const el = $("#toast");
     el.textContent = message;
@@ -280,6 +351,9 @@
           break;
         case "app":
           if (!msg.ok) toast(msg.msg || "Fenster nicht gefunden");
+          else if (msg.action === "start") toast(msg.msg || "Wird gestartet");
+          else if (msg.action === "back" && msg.app && msg.app.closing)
+            toast("Zur\u00fcck zum Portal");
           break;
         case "tv":
           // Kein Portal offen? Dann doch die Taste ans Betriebssystem.
@@ -860,6 +934,7 @@
   Screen.init();
   Touchpad.init();
   UI.init();
+  Apps.init();
   Link.connect();
   versionsWache(() => toast("Neue Fassung – wird geladen"));
 })();

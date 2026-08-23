@@ -58,6 +58,11 @@
         <button class="btn" data-key="win">Win</button>
       </div>
       <div class="row fixed" style="min-height:44px">
+        <!-- Ein Knopf, nicht einer je Dienst: die Auswahl klappt auf.
+             Sonst waere das Bedienfeld nach dem dritten Dienst zu. -->
+        <button class="btn" id="apps-open" style="flex:.42">
+          <span>&#9776;</span><span>Apps</span>
+        </button>
         <button class="btn" id="display-toggle">
           <span id="display-icon">&#128421;</span>
           <span id="display-label">Anzeige umschalten</span>
@@ -172,6 +177,17 @@
         </form>
       </div>
       <div class="hint" id="info-line"></div>
+    </div>
+  </div>
+
+  <!-- Auswahl der Fremd-Apps -->
+  <div id="apps-sheet" class="sheet">
+    <div class="sheet-inner">
+      <h2>Apps</h2>
+      <div id="apps-list"></div>
+      <div class="sheet-buttons">
+        <button class="btn" id="apps-cancel">Schlie&szlig;en</button>
+      </div>
     </div>
   </div>
 

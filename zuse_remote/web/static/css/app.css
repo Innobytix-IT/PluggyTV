@@ -404,3 +404,53 @@ body.login {
 }
 
 .footnote { margin-top: 18px; font-size: 0.72rem; color: #555; line-height: 1.5; }
+
+
+/* --- Auswahlfeld der Fremd-Apps ------------------------------------------- */
+
+.sheet {
+  position: fixed;
+  inset: 0;
+  background: #000000cc;
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 200;
+}
+.sheet.open { display: flex; }
+
+.sheet-inner {
+  background: var(--panel, #1b1b1b);
+  border: 1px solid var(--border);
+  border-radius: 14px 14px 0 0;
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  width: 100%;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+.sheet-inner h2 { margin: 0 0 14px; font-size: 1.15rem; color: var(--accent); }
+.sheet-buttons { display: flex; gap: 10px; margin-top: 14px; }
+.sheet-buttons .btn { height: 52px; }
+
+/* Von unten hereingeschoben und fingerhoch: das hier wird im Dunkeln
+   getroffen, ohne hinzusehen. */
+.appact {
+  display: flex; align-items: center; gap: 14px;
+  width: 100%; min-height: 62px;
+  margin-bottom: 8px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  font: inherit; font-size: 1.02rem; font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.appact:active { background: var(--panel-2, #262626); }
+.appact .sym { font-size: 1.4rem; width: 30px; text-align: center; flex: 0 0 auto; }
+.appact .sub {
+  display: block; font-size: .74rem; font-weight: 400;
+  color: var(--text-dim); margin-top: 2px;
+}
+.appact.back { border-color: var(--accent); }

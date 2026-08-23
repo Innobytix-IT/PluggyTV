@@ -86,6 +86,44 @@ class UiConfig:
 
 
 @dataclass
+class AppEntry:
+    """Ein Dienst, den die Fernbedienung im Kioskmodus starten kann."""
+
+    id: str = ""
+    name: str = ""
+    url: str = ""
+    symbol: str = "\u25b6"          # erscheint im Auswahlfeld
+
+
+def _standard_apps() -> list["AppEntry"]:
+    """Womit angefangen wird.
+
+    Joyn ist der eigentliche Anlass: kabel eins, SAT.1 Gold, sixx und
+    ProSieben veroeffentlichen keine offenen Streams, ihr freies
+    Live-Programm laeuft dort. Die beiden Mediatheken kommen dazu, weil sie
+    ohne Anmeldung auskommen und zu einem nachgeruesteten Fernseher passen.
+
+    Alles hier ist nur ein Anfang - die Liste steht in der config.json und
+    laesst sich beliebig aendern. Genau dafuer ist sie eine Liste: ein
+    weiterer Dienst ist ein Eintrag, kein Umbau am Bedienfeld.
+    """
+    return [
+        AppEntry(id="joyn", name="Joyn", url="https://www.joyn.de/", symbol="\u25b6"),
+        AppEntry(id="ard", name="ARD Mediathek",
+                 url="https://www.ardmediathek.de/", symbol="\U0001f4fa"),
+        AppEntry(id="zdf", name="ZDF Mediathek",
+                 url="https://www.zdf.de/", symbol="\U0001f4fa"),
+    ]
+
+
+@dataclass
+class AppsConfig:
+    """Fremd-Apps, die vom Portal aus erreichbar sein sollen."""
+
+    entries: list[AppEntry] = field(default_factory=_standard_apps)
+
+
+@dataclass
 class ServerConfig:
     """Netzwerkeinstellungen."""
 
@@ -102,6 +140,7 @@ class Config:
     capture: CaptureConfig = field(default_factory=CaptureConfig)
     display: DisplayConfig = field(default_factory=DisplayConfig)
     ui: UiConfig = field(default_factory=UiConfig)
+    apps: AppsConfig = field(default_factory=AppsConfig)
 
     # --- Laden und Speichern -------------------------------------------------
 
@@ -123,6 +162,7 @@ class Config:
             capture=CaptureConfig(**_known(CaptureConfig, raw.get("capture", {}))),
             display=DisplayConfig(**_known(DisplayConfig, raw.get("display", {}))),
             ui=UiConfig(**_known(UiConfig, raw.get("ui", {}))),
+            apps=_apps_aus(raw.get("apps", {})),
         )
 
         # Erster Start: PIN erzeugen und Datei schreiben.
@@ -174,6 +214,27 @@ def generate_pin(digits: int = 6) -> str:
 
 def _clamp(value: int, low: int, high: int) -> int:
     return max(low, min(high, value))
+
+
+def _apps_aus(roh: dict) -> "AppsConfig":
+    """Fremd-App-Liste lesen.
+
+    Fehlt der Abschnitt, kommen die Standardeintraege. Steht dort eine leere
+    Liste, bleibt sie leer - der Anwender hat sie dann bewusst geleert, und
+    ihm ungefragt wieder Dienste hinzustellen waere uebergriffig.
+    """
+    if "entries" not in roh:
+        return AppsConfig()
+
+    eintraege = []
+    for e in roh.get("entries") or []:
+        if not isinstance(e, dict):
+            continue
+        eintrag = AppEntry(**_known(AppEntry, e))
+        if eintrag.url and eintrag.name:
+            eintrag.id = eintrag.id or eintrag.name.lower().replace(" ", "-")
+            eintraege.append(eintrag)
+    return AppsConfig(entries=eintraege)
 
 
 def _known(cls, data: dict) -> dict:

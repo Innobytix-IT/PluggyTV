@@ -245,6 +245,16 @@ def create_app(config: Config,
     def _asset_kennung():
         return {"assets": asset_version()}
 
+    @app.get("/api/apps")
+    @require_session
+    def api_apps():
+        """Welche Fremd-Apps eingerichtet sind - und ob gerade eine laeuft."""
+        return flask.jsonify(
+            entries=[{"id": e.id, "name": e.name, "symbol": e.symbol}
+                     for e in config.apps.entries],
+            state=APPS.status(),
+        )
+
     @app.get("/api/version")
     def api_version():
         """Damit eine offene Seite merkt, dass sie veraltet ist."""
@@ -817,6 +827,26 @@ class _Connection:
             self._send_json({"t": "app", "ok": ok, "action": "back",
                              "msg": meldung,
                              "app": {"running": False, "closing": lief}})
+            return
+
+        if aktion == "start":
+            # Nur was eingerichtet ist. Die Gegenseite schickt eine Kennung,
+            # keine Adresse - sonst waere das ein Knopf, der den Browser des
+            # Anwenders auf jede beliebige Seite schicken kann.
+            kennung = str(data.get("id", ""))
+            eintrag = next((e for e in self._config.apps.entries
+                            if e.id == kennung), None)
+            if eintrag is None:
+                self._send_json({"t": "app", "ok": False, "action": "start",
+                                 "msg": f"Unbekannter Dienst: {kennung}"})
+                return
+
+            ok, meldung = self._apps.start(eintrag.url, eintrag.name)
+            if ok:
+                log.info("Fremd-App gestartet: %s", eintrag.name)
+            self._send_json({"t": "app", "ok": ok, "action": "start",
+                             "msg": meldung or f"{eintrag.name} wird gestartet",
+                             "app": {"running": ok, "name": eintrag.name}})
             return
 
         taste = APP_TASTEN.get(aktion)

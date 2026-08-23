@@ -240,29 +240,31 @@ Kioskfenster aus einem fehlgeschlagenen Versuch stand mit vierzehn Prozessen
 offen, weil die gemerkte Nummer nicht mehr stimmte. Genau der Fall, gegen
 den hier gebaut wird.
 
-**Was fehlt.** Ein Ding:
+**Der Hinweg steht auch.** Ein Knopf *Apps* auf der Fernbedienung klappt
+eine Auswahl auf; ein Tippen startet den Dienst im Kioskmodus. Laeuft schon
+etwas, steht **Zurueck zum Portal** ganz oben in der Liste - das ist dann
+das Wahrscheinlichste, was jemand dort sucht.
 
-1. **Starten.** Einen Browser im Kioskmodus auf die Seite schicken. Je nach
-   System verschieden - `msedge --kiosk` beziehungsweise `chromium --kiosk`,
-   unter macOS ueber `open -a ... --args`. Gehoert damit zu den Stellen, die
-   pro Betriebssystem auseinandergehen, wie inputs/ und display.py auch.
+Die Dienste stehen in der `config.json` unter `apps.entries`. Mitgeliefert
+werden Joyn, ARD Mediathek und ZDF Mediathek; ein weiterer ist ein Eintrag
+aus Kennung, Name, Adresse und Symbol - kein Umbau am Bedienfeld. Wer die
+Liste leert, bekommt sie nicht wieder aufgedraengt.
 
-Beim Starten bleibt dann noch das Beenden des Kioskfensters zu ergaenzen -
-die Prozessnummer merken und ihn auf Wunsch schliessen. Das Nachvornholen
-des Portals gibt es ja bereits.
+Geschickt wird ueber die Verbindung nur die **Kennung**, nie eine Adresse.
+Sonst waere das ein Knopf, mit dem sich der Browser am Fernseher auf jede
+beliebige Seite schicken laesst.
 
-**Die Bedingung des Anwenders** war ausdruecklich: das Bedienfeld der
-Fernbedienung darf davon nicht ueberladen werden. Also **kein Knopf je
-Dienst**, sondern ein einziger, der eine Auswahl aufklappt - dieselbe Geste
-wie beim Zeilenmenue der Senderliste. Die Eintraege gehoeren in die
-Konfiguration, damit ein weiterer Dienst nur ein Eintrag ist und keine
-Aenderung am Bedienfeld.
+**Noch nicht geprueft: ob Joyn wirklich spielt.** Geprueft ist die Mechanik -
+Start, laufende Prozesse, Rueckweg, alles im Browser durchgespielt. Ob
+hinterher ein Bild kommt, haengt an **Widevine**. Chrome und Edge bringen es
+mit, manche Chromium-Pakete unter Linux nicht; dort bliebe der Schirm
+schwarz. Das entscheidet sich auf dem Surface, nicht hier.
 
-**Vorher zu klaeren:** Joyn und Netflix brauchen **Widevine**. Chrome und
-Edge bringen es mit, manche Chromium-Pakete unter Linux nicht - dort bliebe
-das Bild schwarz. Das muss auf dem Zielgeraet geprueft werden, bevor der
-Knopf gebaut wird; ein Knopf, der ins Schwarze fuehrt, ist schlimmer als
-keiner.
+Ebenfalls offen: die **Anmeldung bei Joyn**. Der Kiosk laeuft in einem
+eigenen Profilordner (`~/.zuseremote-kiosk`), getrennt vom gewoehnlichen
+Browser. Dort muss man sich einmal von Hand anmelden; danach haelt die
+Sitzung. Das ist Absicht - so faellt der Kiosk nicht ueber die Anmeldungen
+des Anwenders her, und der Rueckweg kann sein Fenster gefahrlos schliessen.
 
 **Nicht zu verwechseln** mit dem Knopf *Kiosk* auf der Fernbedienung. Der
 schaltet das Vollbild des Browsers um und hat mit Fremd-Apps nichts zu tun -
