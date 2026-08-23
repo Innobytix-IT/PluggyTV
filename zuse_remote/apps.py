@@ -214,17 +214,51 @@ class AppLauncher:
     verloren, und das Fenster bliebe fuer immer stehen.
     """
 
+    #: So lange gilt die gemerkte Antwort auf "laeuft etwas?".
+    #:
+    #: Ohne diesen Zwischenspeicher fragt jeder Tastendruck das
+    #: Betriebssystem - unter Windows heisst das: PowerShell starten, rund
+    #: eine Sekunde. Gemessen: von acht Befehlen im Abstand von 90 ms kamen
+    #: zwei durch, der Rest staute sich. Das Steuerkreuz fuehlte sich an, als
+    #: haenge es, und das Wiederholen beim Halten waere voellig unbrauchbar
+    #: gewesen.
+    #:
+    #: Zwei Sekunden sind unkritisch: Start und Ende kennen wir selbst und
+    #: schreiben sie sofort fest. Die Abfrage dient nur dazu, ein von aussen
+    #: geschlossenes Fenster zu bemerken - und dabei kommt es auf eine
+    #: Sekunde nicht an.
+    ZUSTAND_HALTBAR = 2.0
+
     def __init__(self) -> None:
         self._name = ""
         self._lock = threading.Lock()
+        self._zustand: bool | None = None
+        self._zustand_zeit = 0.0
 
     # --- Zustand ------------------------------------------------------------
 
+    def _merke(self, laeuft: bool) -> None:
+        with self._lock:
+            self._zustand = laeuft
+            self._zustand_zeit = time.monotonic()
+
     def laeuft(self) -> bool:
-        return bool(kiosk_prozesse())
+        with self._lock:
+            zustand, zeit = self._zustand, self._zustand_zeit
+        if zustand is not None and time.monotonic() - zeit < self.ZUSTAND_HALTBAR:
+            return zustand
+        frisch = bool(kiosk_prozesse())
+        self._merke(frisch)
+        return frisch
 
     def status(self) -> dict:
+        """Ausfuehrlicher Zustand - hier darf die Abfrage etwas kosten.
+
+        Wird nur beim Oeffnen der Auswahl gebraucht, nicht bei jedem
+        Tastendruck. Deshalb wird hier wirklich nachgesehen.
+        """
         pids = kiosk_prozesse()
+        self._merke(bool(pids))
         with self._lock:
             name = self._name
         return {"running": bool(pids), "name": name if pids else "",
@@ -262,6 +296,7 @@ class AppLauncher:
                 continue
             with self._lock:
                 self._name = name or url
+            self._merke(True)
             log.info("%s gestartet (%s)", name or url, befehl)
             return True, ""
 
@@ -292,6 +327,7 @@ class AppLauncher:
         if not pids:
             with self._lock:
                 self._name = ""
+            self._merke(False)
             return False, ""
 
         _beenden(pids, hart=False)
@@ -305,6 +341,7 @@ class AppLauncher:
         with self._lock:
             name, self._name = self._name, ""
         rest = kiosk_prozesse()
+        self._merke(bool(rest))
         if rest:
             return True, f"{len(rest)} Fenster liessen sich nicht schliessen"
         log.info("%s beendet", name or "Kiosk")
@@ -326,7 +363,8 @@ class AppLauncher:
         """
         ok, meldung = bring_to_front()
 
-        if kiosk_prozesse():
+        if self.laeuft():
+            self._merke(False)      # ab jetzt gilt das Portal wieder
             threading.Thread(target=self.stop, name="kiosk-stop",
                              daemon=True).start()
         else:

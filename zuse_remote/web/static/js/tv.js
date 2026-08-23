@@ -195,6 +195,9 @@
    */
   let generation = 0;
 
+  /** Lief der Sender, als die Fremd-App startete? Siehe actions.suspend. */
+  let vorAppGelaufen = false;
+
   /** Server bitten, eine abspielbare Adresse zu besorgen.
    *
    * Manche Anbieter weisen die Master-Playlist fast immer ab und vergeben nur
@@ -456,6 +459,31 @@
       if (hls) { hls.destroy(); hls = null; }
       video.removeAttribute("src"); video.load();
       current = ""; markPlaying(""); $("#idle").style.display = "";
+    },
+
+    /* Anhalten, solange eine Fremd-App vorn liegt.
+     *
+     * Ohne das laeuft der Sender hinter Joyn weiter und man hoert zwei
+     * Sendungen gleichzeitig - der Fernseher hat ja nur einen Lautsprecher.
+     *
+     * Angehalten, nicht beendet: der Stream soll nachher genau da
+     * weitergehen, ohne dass die Seite neu laden oder der Sender neu
+     * anlaufen muss. Gemerkt wird nur, ob wir es waren - wer selbst
+     * pausiert hat, soll nicht durch das Zurueckkommen ueberrascht werden.
+     */
+    suspend() {
+      vorAppGelaufen = !video.paused;
+      if (vorAppGelaufen) {
+        video.pause();
+        overlay(current || "TV", "angehalten \u2013 App im Vordergrund");
+      }
+    },
+
+    resume() {
+      if (!vorAppGelaufen) return;
+      vorAppGelaufen = false;
+      startPlayback(current || "TV");
+      overlay(current || "TV", "");
     },
   };
 
@@ -854,6 +882,9 @@
         dot.className = "on";
         stateLabel.textContent = "mit Fernbedienung verbunden";
         linkstate.classList.add("ok");        // Text weg, Punkt bleibt
+        // Melden, was diese Fassung kann. Der Server weiss sonst nicht, ob
+        // ein Befehl hier ueberhaupt ankommt, und schickt ihn ins Leere.
+        this.send({ t: "hello", actions: Object.keys(actions) });
         if (current) this.send({ t: "playing", name: current });
       };
 

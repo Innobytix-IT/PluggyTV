@@ -332,6 +332,40 @@ Geprueft im laufenden Betrieb: Marke in die Vorlage geschrieben, ohne
 Neustart sichtbar; zurueckgenommen, wieder weg.
 
 
+### Was der Betrieb an der Fremd-App zeigte
+
+Drei Meldungen aus dem Betrieb, drei verschiedene Ursachen.
+
+**Der Ton lief doppelt.** Startete man Joyn, spielte der Sender dahinter
+weiter - der Fernseher hat nur einen Lautsprecher. Das Portal haelt jetzt
+an, sobald eine App startet, und macht beim Rueckweg weiter. Angehalten,
+nicht beendet: der Sender laeuft danach ohne Neuladen weiter. Gemerkt wird
+nur, ob wir es waren; wer selbst pausiert hatte, wird nicht ueberrascht.
+
+**Das Steuerkreuz tat bei Joyn nichts.** Weder sprangen die Pfeile von
+Kachel zu Kachel noch nahm OK den Zustimmungsdialog an. Der Grund liegt
+nicht hier: Joyn und die Mediatheken sind fuer Maus und Finger gebaut, nicht
+fuer ein Steuerkreuz. Als Tastendruck ist es dort also nutzlos - als
+**Zeiger** ist es genau das, was so eine Oberflaeche braucht. Solange eine
+Fremd-App vorn liegt, bewegen die Pfeile den Mauszeiger und OK klickt. Der
+Schritt waechst beim Halten von 38 auf bis zu 228 Bildpunkte und faellt nach
+einer Pause zurueck, damit sich eine einzelne Kachel genau treffen laesst.
+
+**Und der Fund darunter:** `laeuft()` startete bei jedem Tastendruck eine
+PowerShell-Abfrage - 580 ms. Gemessen: von acht Befehlen im Abstand von
+90 ms kamen zwei durch, der Rest staute sich; der Zeiger legte 76 statt 780
+Bildpunkte zurueck. Der Zustand wird jetzt zwei Sekunden gemerkt und bei
+Start und Ende sofort festgeschrieben. Danach: 580 ms fuer die erste
+Abfrage, 0,0 ms fuer fuenfzig weitere. Ohne das waere auch das Wiederholen
+beim Halten unbrauchbar geblieben.
+
+Dazu meldet die Portalseite beim Verbinden, **welche Befehle sie kennt**.
+Der Server weiss damit, ob ein Befehl dort ueberhaupt ankommt, und fordert
+sonst die Ersatztaste an. Genau daran scheiterte heute schon einmal etwas:
+die Fernbedienung schickte "up" an eine aeltere Portalfassung, und es
+passierte nichts - ohne Fehler, ohne Meldung.
+
+
 ---
 
 ## Automatisierte Tests

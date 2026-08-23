@@ -87,6 +87,15 @@ WS_PING_INTERVAL = 20
 #:
 #: Beide wirken auf den Browser selbst, nicht auf die Seite: F11 schaltet
 #: sein Vollbild um, Escape verlaesst es wieder.
+#: Befehle, die bei laufender Fremd-App den Zeiger bewegen statt das Portal.
+ZEIGER = ("up", "down", "left", "right", "ok")
+
+#: Grundschritt des Zeigers in Bildpunkten.
+ZEIGER_SCHRITT = 38
+
+#: Bis zu diesem Vielfachen waechst der Schritt beim Halten.
+ZEIGER_MAX = 6
+
 APP_TASTEN = {
     "kiosk": "f11",
     "esc": "esc",
@@ -519,6 +528,11 @@ def _handle_display_message(tv: TvService, display, message: str) -> None:
         name = str(data.get("name", ""))
         display.channel = name
         tv.remember(name)
+    elif data.get("t") == "hello":
+        koennen = data.get("actions")
+        if isinstance(koennen, list):
+            display.actions = frozenset(str(a) for a in koennen)
+            log.debug("Portalseite kann: %s", sorted(display.actions))
 
 
 class _Connection:
@@ -541,6 +555,8 @@ class _Connection:
         self._backend = backend
         self._tv = tv
         self._config = config
+        self._zeiger_zuletzt = 0.0
+        self._zeiger_tempo = 1.0
         self._display = display
 
         self._send_lock = threading.Lock()
@@ -838,6 +854,8 @@ class _Connection:
         if aktion == "back" or (aktion == "esc" and self._apps.laeuft()):
             lief = self._apps.laeuft()
             ok, meldung = self._apps.back()
+            if lief:
+                self._tv.broadcast({"t": "resume"})
             # Nicht den Zustand nachfragen: das Schliessen laeuft noch, die
             # Antwort haette sonst "laeuft, 14 Prozesse" gemeldet, obwohl
             # gerade das Gegenteil angestossen wurde.
@@ -860,6 +878,9 @@ class _Connection:
 
             ok, meldung = self._apps.start(eintrag.url, eintrag.name)
             if ok:
+                # Erst das Portal anhalten, sonst laeuft der Sender hinter der
+                # App weiter und man hoert beides zugleich.
+                self._tv.broadcast({"t": "suspend"})
                 log.info("Fremd-App gestartet: %s", eintrag.name)
             self._send_json({"t": "app", "ok": ok, "action": "start",
                              "msg": meldung or f"{eintrag.name} wird gestartet",
@@ -882,12 +903,49 @@ class _Connection:
         self._send_json({"t": "app", "ok": ok, "action": aktion,
                          "msg": meldung, "app": self._apps.status()})
 
+    def _zeiger(self, action: str) -> None:
+        """Zeiger bewegen oder klicken.
+
+        Der Schritt waechst, solange schnell hintereinander gedrueckt wird -
+        die Fernbedienung wiederholt beim Halten, und mit festem Schritt
+        braeuchte man quer ueber einen Fernseher viel zu lange. Nach einer
+        Pause faengt es wieder klein an, damit sich eine einzelne Kachel
+        genau treffen laesst.
+        """
+        if action == "ok":
+            self._backend.click("left")
+            return
+
+        jetzt = time.monotonic()
+        if jetzt - self._zeiger_zuletzt < 0.25:
+            self._zeiger_tempo = min(ZEIGER_MAX, self._zeiger_tempo + 0.45)
+        else:
+            self._zeiger_tempo = 1.0
+        self._zeiger_zuletzt = jetzt
+
+        weite = int(ZEIGER_SCHRITT * self._zeiger_tempo)
+        dx = {"left": -weite, "right": weite}.get(action, 0)
+        dy = {"up": -weite, "down": weite}.get(action, 0)
+        self._backend.move_relative(dx, dy)
+
     def _on_tv(self, data: dict) -> None:
         action = data.get("action", "switch")
         if action == "switch":
             ok, message = self._tv.switch_to(str(data.get("channel", "")))
             self._send_json({"t": "tv", "ok": ok, "msg": message,
                              "current": self._tv.current_channel()})
+        elif self._apps.laeuft() and action in ZEIGER:
+            # Das Steuerkreuz wird zum Zeiger.
+            #
+            # Joyn und die Mediatheken sind fuer Maus und Finger gebaut, nicht
+            # fuer ein Steuerkreuz: die Pfeiltasten springen dort nicht von
+            # Kachel zu Kachel, und Enter nimmt keinen Zustimmungsdialog an.
+            # Beides hat der Anwender im Betrieb festgestellt. Als Tastendruck
+            # ist das Steuerkreuz dort also nutzlos - als Zeiger ist es genau
+            # das, was so eine Oberflaeche braucht.
+            self._zeiger(action)
+            self._send_json({"t": "tv", "ok": True, "msg": ""})
+
         elif self._apps.laeuft():
             # Eine Fremd-App liegt vor dem Portal. Ein Portalbefehl ginge dann
             # ins Verdeckte: Hoch und Runter wuerden hinter Joyn durch die
@@ -900,6 +958,13 @@ class _Connection:
             # Die Pfeiltasten steuern so Joyn, nicht die Senderliste.
             self._send_json({"t": "tv", "ok": False,
                              "msg": "Fremd-App im Vordergrund"})
+        elif not self._tv.kann(action):
+            # Kein Portal offen - oder eines, das diesen Befehl nicht kennt.
+            # Beides heisst: ablehnen, damit die Ersatztaste greift.
+            self._send_json({"t": "tv", "ok": False,
+                             "msg": "Kein Portal offen"
+                                    if self._tv.display_count() == 0 else ""})
+
         else:
             # Steuerbefehle wie Pause oder Vollbild an die Portalseite geben.
             count = self._tv.broadcast({"t": action})

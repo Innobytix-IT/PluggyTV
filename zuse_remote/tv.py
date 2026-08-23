@@ -31,6 +31,15 @@ class Display:
     outbox: "queue.Queue[str]" = field(default_factory=queue.Queue)
     channel: str = ""
 
+    #: Befehle, die diese Seite versteht - sie meldet sie beim Verbinden.
+    #:
+    #: Ohne diese Auskunft raet der Server. Genau das ging einmal schief: die
+    #: Fernbedienung schickte "up", die Portalseite lief noch mit einer
+    #: aelteren Fassung ohne diesen Befehl, und es passierte schlicht nichts -
+    #: ohne Fehler, ohne Meldung. Weiss der Server es, kann er stattdessen
+    #: die Ersatztaste anfordern.
+    actions: frozenset = frozenset()
+
     def send(self, payload: dict) -> None:
         self.outbox.put(json.dumps(payload))
 
@@ -90,6 +99,22 @@ class TvService:
         for display in displays:
             display.send(payload)
         return len(displays)
+
+    def kann(self, action: str) -> bool:
+        """Versteht mindestens eine Portalseite diesen Befehl?
+
+        Hat noch keine Seite ihre Faehigkeiten gemeldet, wird "ja" geraten -
+        eine aeltere Fassung soll dadurch nicht schlechter dastehen als
+        vorher.
+        """
+        with self._lock:
+            displays = list(self._displays.values())
+        if not displays:
+            return False
+        bekannt = [d for d in displays if d.actions]
+        if not bekannt:
+            return True
+        return any(action in d.actions for d in bekannt)
 
     def switch_to(self, name: str) -> tuple[bool, str]:
         """Sender umschalten.
