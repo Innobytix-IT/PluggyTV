@@ -87,7 +87,7 @@ Ausserdem beim Betrieb auf dem Surface zu pruefen:
   keine an. Dass "keine Untertitel vorhanden" sauber gemeldet wird, ist
   geprueft; dass das Ein- und Ausschalten bei vorhandener Spur greift, nicht.
 
-### Zwei Sender warten auf eine bessere Quelle
+### Drei Sender warten auf eine bessere Quelle
 
 **kabel eins** und **SRF zwei** stehen bewusst nicht in der Liste. Beide sind
 erreichbar und liefern Bild, aber der Ton taugt nicht: bei kabel eins klingt
@@ -96,9 +96,29 @@ iptv-org-Datenbank genau **eine** Quelle - dieselbe, die den Ton verdirbt.
 ProSiebenSat.1 und die SRG veroeffentlichen keine offenen HLS-Streams; ihr
 freies Live-Programm laeuft ueber Joyn beziehungsweise Play SRF.
 
-Kein dauerhafter Ausschluss, sondern ein Warten. Taucht eine zweite Quelle
-auf, gehoeren sie zurueck. Ihre Eintraege liegen in
-`channels.backup-2026-08-23_13-33.json`.
+**Nickelodeon** kam dazu. Der Anwender meldete erst fehlenden, dann
+verzerrten Ton: "die ersten Sekunden laeuft es gut, und dann bricht es ein."
+Genau so misst es sich auch. Die Bildspur trifft in jedem Segment die
+Angabe der Playlist auf die Hundertstelsekunde; die Tonspur ist durchweg
+zu kurz, zwischen 0,04 und 0,33 Sekunden je Segment, also 1 bis 8 Prozent
+der Laufzeit. Nach sechs Segmenten - gut 36 Sekunden Programm - fehlen
+**1,21 Sekunden Ton**. Am Anfang sind das Millisekunden, die niemand hoert;
+danach muss der Browser den Rueckstand ausgleichen.
+
+Nicht gemessen ist, welche von Chromes Ausgleichsstrategien daraus den
+tiefen, schleppenden Klang macht - das bleibt offen. Die erste Vermutung,
+HE-AAC wie bei kabel eins, war jedenfalls falsch: es ist schlichtes AAC-LC
+mit 44100 Hz.
+
+Alternativen gibt es keine. Von den Nickelodeon-Quellen mit deutscher
+Tonspur ist die bei Akamai mit HTTP 404 endgueltig weg, und Toons, Teen und
+Classics bei Pluto liefern zwar saubere Playlists, aber **keine
+CORS-Freigabe** - der Browser laedt sie gar nicht erst.
+
+Kein dauerhafter Ausschluss, sondern ein Warten. Taucht eine bessere Quelle
+auf, gehoeren sie zurueck. Die Eintraege von kabel eins und SRF zwei liegen
+in `channels.backup-2026-08-23_13-33.json`, der von Nickelodeon in
+`channels.backup-2026-08-23_15-41.json`.
 
 Und die Lehre aus dem Anlass: entfernt wird nur, was **gemessen** nicht
 funktioniert. Eine erste Fassung hat 13 Sender aussortiert, aber nur 4 waren

@@ -573,21 +573,6 @@
       "error": ""
     },
     {
-      "name": "Nickelodeon",
-      "url": "https://ma.anixa.tv/clips/stream/nickelodeon/playlist.php",
-      "group": "Kinder",
-      "tvg_id": "Nickelodeon.de@SD",
-      "favourite": false,
-      "hidden": false,
-      "order": 44,
-      "resolve_first": false,
-      "status": "ok",
-      "resolution": "eine Spur",
-      "latency_ms": 114,
-      "checked": "2026-08-23T14:16:59",
-      "error": ""
-    },
-    {
       "name": "RiC",
       "url": "https://rictv.iptv-playoutcenter.de/rictv/rictv-web/playlist.m3u8",
       "group": "Kinder",
