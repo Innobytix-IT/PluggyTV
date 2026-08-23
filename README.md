@@ -301,6 +301,13 @@ abgelehnt, versucht ZuseRemote es stumm weiter und blendet groß
 Wer das ganz vermeiden will, startet den Browser auf dem Surface mit
 `--autoplay-policy=no-user-gesture-required`.
 
+Die Notstummschaltung hält **nur so lange wie nötig**. Beim nächsten
+Senderwechsel wird wieder mit Ton versucht. Ein bewusst stumm geschalteter
+Player bleibt dagegen stumm — auch über Senderwechsel und Neuladen hinweg. Der
+Unterschied zwischen „der Browser hat uns stummgeschaltet" und „der Anwender
+wollte es so" wird getrennt geführt; ohne das blieb nach einer einzigen
+abgelehnten Wiedergabe alles Weitere tonlos, ohne jeden Hinweis.
+
 ---
 
 ## Sicherheit

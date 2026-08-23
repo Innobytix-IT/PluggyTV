@@ -32,6 +32,14 @@
   let showHidden = false;
   let closedGroups = new Set(load("zuse.closedGroups", []));
 
+  //: Will der Anwender Ton hoeren? Ueberdauert Senderwechsel und Neuladen.
+  //: Getrennt vom tatsaechlichen muted-Zustand des Videoelements, weil der
+  //: auch automatisch gesetzt wird, wenn der Browser die Wiedergabe sperrt.
+  let tonGewuenscht = load("zuse.tonGewuenscht", true);
+
+  //: True, solange die Stummschaltung von uns kommt und nicht vom Anwender.
+  let automatischStumm = false;
+
   function load(key, fallback) {
     try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
     catch (e) { return fallback; }
@@ -70,6 +78,17 @@
     toastAktion = null;
     $("#toast").classList.remove("show", "clickable");
     aktion();
+  });
+
+  // Der Anwender kann den Ton auch ueber die eingebauten Bedienelemente
+  // umschalten. Das gilt als Wunsch und wird gemerkt - unsere eigene
+  // Notstummschaltung dagegen nicht.
+  video.addEventListener("volumechange", () => {
+    if (automatischStumm) return;
+    if (tonGewuenscht !== !video.muted) {
+      tonGewuenscht = !video.muted;
+      store("zuse.tonGewuenscht", tonGewuenscht);
+    }
   });
 
   let overlayTimer = null;
@@ -139,9 +158,23 @@
    * ein Bild da ist, und dazu einen deutlichen Hinweis einblenden.
    */
   function startPlayback(name) {
+    // Bei JEDEM Start den gewuenschten Tonzustand wiederherstellen.
+    //
+    // Ohne diese Zeile bleibt das Stummschalten kleben: Lehnt der Browser die
+    // Wiedergabe ein einziges Mal ab, schaltet der Rueckfall unten stumm - und
+    // von da an gelingt play() immer, weil stumme Wiedergabe stets erlaubt
+    // ist. Der Hinweis verschwindet also, der Ton bleibt aber weg, und zwar
+    // bei jedem weiteren Senderwechsel. Genau so ist es im Betrieb aufgefallen.
+    automatischStumm = false;
+    video.muted = !tonGewuenscht;
+
     video.play().then(() => {
       $("#tapstart").classList.remove("show");
     }).catch(() => {
+      // Zweiter Versuch stumm, damit wenigstens ein Bild da ist. Der Hinweis
+      // bleibt stehen, bis jemand ihn wegtippt - er ist der einzige Weg
+      // zurueck zum Ton.
+      automatischStumm = true;
       video.muted = true;
       video.play().then(() => {
         $("#tapstart").classList.add("show");
@@ -240,7 +273,10 @@
       overlay(current || "TV", video.paused ? "Pause" : "Wiedergabe");
     },
     mute() {
-      video.muted = !video.muted;
+      automatischStumm = false;
+      tonGewuenscht = video.muted;          // umgekehrt: war stumm -> ab jetzt Ton
+      store("zuse.tonGewuenscht", tonGewuenscht);
+      video.muted = !tonGewuenscht;
       overlay(current || "TV", video.muted ? "Ton aus" : "Ton an");
     },
     // Vollbild heisst hier auch: Senderliste weg.
@@ -578,6 +614,9 @@
     if (e.target.closest("#handle")) return;
     if (!$("#tapstart").classList.contains("show")) return;
 
+    automatischStumm = false;
+    tonGewuenscht = true;
+    store("zuse.tonGewuenscht", true);
     video.muted = false;
     video.play().then(() => {
       $("#tapstart").classList.remove("show");
