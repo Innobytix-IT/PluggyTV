@@ -33,6 +33,17 @@ Ohne Startskript:
 python -m zuse_remote
 ```
 
+Beenden mit Strg+C im Konsolenfenster. Laeuft es im Hintergrund oder gleich
+mehrfach:
+
+```bash
+stop.bat
+```
+
+Das Skript filtert bewusst auf Prozessname **und** Modulaufruf. Ein Filter auf
+"alles, dessen Kommandozeile zuse_remote enthaelt" trifft naemlich auch die
+Konsole, in der man gerade danach sucht - und beendet sich selbst mit.
+
 ### Aufrufoptionen
 
 | Option | Bedeutung |
