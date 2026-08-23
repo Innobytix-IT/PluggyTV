@@ -97,6 +97,14 @@ class Channel:
     hidden: bool = False
     order: int = 0
 
+    #: Braucht dieser Sender den zaehen Umweg ueber resolve_stream?
+    #:
+    #: Wird gesetzt, sobald der Abspieler einmal an der Master-Playlist
+    #: gescheitert und der Umweg geglueckt ist. Beim naechsten Einschalten
+    #: geht das Portal dann gleich den richtigen Weg, statt erst wieder ins
+    #: Leere zu laufen. Siehe resolve_stream.
+    resolve_first: bool = False
+
     # Ergebnis des letzten Prueflaufs
     status: str = STATUS_UNKNOWN
     resolution: str = ""
@@ -253,6 +261,52 @@ class ChannelStore:
         self.save()
         return True
 
+    def mark_playback(self, name: str, laeuft: bool,
+                      fehler: str = "") -> dict | None:
+        """Was beim Abspielen wirklich passiert ist, in die Liste uebernehmen.
+
+        Der Prueflauf fragt einmal an und schreibt sein Urteil fest. Das
+        veraltet: labor14 stand auf "HTTP 403" und iSTUFF auf "timed out",
+        beide durchgestrichen - waehrend sie liefen. Wer zusieht, bekam eine
+        Liste vorgesetzt, die seiner eigenen Wahrnehmung widersprach.
+
+        Die Wiedergabe weiss es besser als jede Stichprobe: sie hat Bild oder
+        sie hat keines. Deshalb darf sie das Urteil ueberschreiben - in beide
+        Richtungen.
+
+        Gibt den geaenderten Sender zurueck oder None, wenn sich nichts
+        geaendert hat.
+        """
+        with self._lock:
+            kanal = next((k for k in self._channels
+                          if k.key == name.strip().lower()), None)
+            if kanal is None:
+                return None
+            neuer = STATUS_OK if laeuft else STATUS_DEAD
+            neuer_fehler = "" if laeuft else (fehler or "spielt nicht ab")
+            if kanal.status == neuer and kanal.error == neuer_fehler:
+                return None
+            kanal.status = neuer
+            kanal.error = neuer_fehler
+            kanal.checked = datetime.now().isoformat(timespec="seconds")
+            geaendert = kanal.as_dict()
+
+        log.info("%s: Wiedergabe meldet %s", name,
+                 "laeuft" if laeuft else f"Fehler ({neuer_fehler})")
+        self.save()
+        return geaendert
+
+    def mark_resolve_first(self, name: str) -> bool:
+        """Vermerken, dass dieser Sender den Umweg braucht."""
+        with self._lock:
+            kanal = next((k for k in self._channels
+                          if k.key == name.strip().lower()), None)
+            if kanal is None or kanal.resolve_first:
+                return False
+            kanal.resolve_first = True
+        log.info("%s braucht kuenftig den Umweg ueber die Spurliste", name)
+        return self.save()
+
     def reorder(self, namen: list[str]) -> bool:
         """Neue Reihenfolge anhand einer Namensliste setzen."""
         rang = {n.strip().lower(): i for i, n in enumerate(namen)}
@@ -312,7 +366,8 @@ class ChannelStore:
 
         try:
             with concurrent.futures.ThreadPoolExecutor(max_workers=SCAN_WORKERS) as pool:
-                laeufe = {pool.submit(_probe, k.url): k for k in kanaele}
+                laeufe = {pool.submit(_probe, k.url, k.resolve_first): k
+                          for k in kanaele}
                 for lauf in concurrent.futures.as_completed(laeufe):
                     kanal = laeufe[lauf]
                     try:
@@ -424,7 +479,7 @@ class ChannelStore:
 
 # --- Hilfsfunktionen --------------------------------------------------------
 
-def _probe(url: str) -> tuple[str, str, float, str]:
+def _probe(url: str, geduldig: bool = False) -> tuple[str, str, float, str]:
     """Einen Sender pruefen - die Master-Playlist UND eine Variante dahinter.
 
     Gibt (Status, beste Aufloesung, Dauer in ms, Fehlertext) zurueck.
@@ -450,6 +505,21 @@ def _probe(url: str) -> tuple[str, str, float, str]:
     try:
         roh = hole(url)
     except urllib.error.HTTPError as exc:
+        # Bei Sendern mit knappen Sitzungsplaetzen ist eine einzelne Absage
+        # kein Urteil, sondern Pech. Genau so bekam labor14 sein "HTTP 403"
+        # und blieb durchgestrichen stehen, obwohl er lief.
+        if geduldig and exc.code in LOHNT_WARTEN:
+            ziel, _n, _f, master = resolve_stream(url, frist=12.0)
+            if ziel:
+                try:
+                    medien = hole(ziel, 8192)
+                except Exception:
+                    medien = ""
+                if "#EXTINF" in medien:
+                    return (STATUS_OK, best_resolution(master),
+                            (time.perf_counter() - begonnen) * 1000, "")
+            return (STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000,
+                    "Sitzungsplaetze belegt")
         return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, f"HTTP {exc.code}"
     except urllib.error.URLError as exc:
         return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, f"{exc.reason}"
@@ -488,6 +558,150 @@ def _probe(url: str) -> tuple[str, str, float, str]:
         return STATUS_DEAD, aufloesung, dauer, "Stream ohne Segmente"
 
     return STATUS_OK, aufloesung, dauer, ""
+
+
+#: Einmal aufgeloeste Adressen: Master-Adresse -> (Spurliste, Zeitpunkt).
+_aufgeloest: dict[str, tuple[str, float]] = {}
+_aufloese_sperre = threading.Lock()
+
+#: Wie lange eine gemerkte Adresse ohne Nachfrage gilt.
+#:
+#: Kurz, und das ist gemessen: eine ergatterte Chunkliste antwortete 15 von
+#: 15 Mal, solange alle 3 Sekunden abgefragt wurde - nach 30 Sekunden Pause
+#: dagegen mit 403. Die Sitzung lebt also nur, solange jemand sie benutzt.
+#: Genau das tut der Abspieler ja auch; er holt die Spurliste im Takt der
+#: Segmente. Der Zwischenspeicher hilft deshalb nur beim schnellen Hin- und
+#: Herschalten, und laenger zu behaupten, die Adresse gelte noch, waere
+#: schlicht falsch.
+AUFLOESUNG_HALTBAR = 20.0
+
+
+def playable_url(url: str, frist: float = 40.0) -> tuple[str, int, str]:
+    """Adresse liefern, die der Browser wirklich abspielen kann.
+
+    Nimmt eine gemerkte Spurliste, wenn sie noch antwortet, und loest sonst
+    neu auf. Die Frist ist bewusst grosszuegig: gemessen brauchte labor14
+    18 Versuche ueber 23 Sekunden, bis ein Platz frei wurde. Wer nach zehn
+    Sekunden aufgibt, sieht denselben Fehler wie vorher. Gibt (Adresse, gebrauchte Versuche, Fehlertext) zurueck;
+    0 Versuche heisst: aus dem Zwischenspeicher.
+    """
+    with _aufloese_sperre:
+        eintrag = _aufgeloest.get(url)
+
+    if eintrag and time.perf_counter() - eintrag[1] < AUFLOESUNG_HALTBAR:
+        if _antwortet(eintrag[0]):
+            return eintrag[0], 0, ""
+        log.info("Gemerkte Adresse gilt nicht mehr, loese neu auf")
+
+    ziel, versuche, fehler, _master = resolve_stream(url, frist=frist)
+    if ziel:
+        with _aufloese_sperre:
+            _aufgeloest[url] = (ziel, time.perf_counter())
+    return ziel, versuche, fehler
+
+
+def _antwortet(url: str) -> bool:
+    """Kurz nachfragen, ob eine Spurliste noch Segmente liefert."""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=6) as antwort:
+            return "#EXTINF" in antwort.read(4096).decode("utf-8", "replace")
+    except Exception:
+        return False
+
+
+#: Antwortcodes, bei denen sich Warten lohnt.
+#:
+#: 403 steht hier, weil Wowza-Server einen belegten Sitzungsplatz genau so
+#: melden - nicht als "verboten", sondern als "gerade kein Platz frei".
+LOHNT_WARTEN = frozenset({403, 429, 500, 502, 503, 504})
+
+
+def resolve_stream(url: str, frist: float = 18.0,
+                   pause: float = 0.35) -> tuple[str, int, str, str]:
+    """Eine abspielbare Playlist-Adresse besorgen - notfalls hartnaeckig.
+
+    Anlass war labor14, der Offene Kanal Gera. Er lief "mal und mal wieder
+    nicht". Die Messung zeigte, warum: sein Wowza-Server (Version 4.7.5)
+    weist die Master-Playlist in rund 98 Prozent der Faelle mit 403 ab, bei
+    leerem Antwortkoerper und einwandfreier CORS-Freigabe. Es liegt weder an
+    der Kennung - vier verschiedene wurden gleich behandelt - noch am Abstand
+    zwischen den Anfragen.
+
+    Entscheidend ist, was **nach** einem Treffer passiert: die Chunkliste
+    dahinter antwortete danach 15 von 15 Mal, die Segmente 8 von 8. Der
+    Server vergibt also Sitzungsplaetze, die meist alle belegt sind; wer
+    einen ergattert, behaelt ihn. Der Chunklisten-Name traegt dazu ein
+    frisches Token je Treffer und laesst sich deshalb nicht fest eintragen.
+
+    Daraus folgt dieses Vorgehen: so lange anklopfen, bis ein Platz frei ist,
+    und dann sofort die Adresse der Spurliste zurueckgeben. Der Browser
+    bekommt damit die stabile Adresse und muss den unzuverlaessigen Schritt
+    nie selbst gehen.
+
+    Gibt (Adresse, Versuche, Fehlertext, Master-Playlist) zurueck. Bei Erfolg
+    ist der Fehlertext leer. Der Master kommt mit, weil nur dort die
+    Aufloesung steht und der Prueflauf sie sonst verloere.
+    """
+    from urllib.parse import urljoin
+
+    ende = time.perf_counter() + frist
+    versuche = 0
+    letzter = "unbekannt"
+
+    while True:
+        versuche += 1
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=SCAN_TIMEOUT) as antwort:
+                roh = antwort.read(65536).decode("utf-8", "replace")
+        except urllib.error.HTTPError as exc:
+            letzter = f"HTTP {exc.code}"
+            if exc.code not in LOHNT_WARTEN:
+                # 404 und 410 werden nicht besser, wenn man wartet.
+                return "", versuche, letzter, ""
+        except Exception as exc:
+            letzter = getattr(exc, "reason", None) or type(exc).__name__
+            letzter = str(letzter)
+        else:
+            if not roh.lstrip().startswith("#EXTM3U"):
+                return "", versuche, "Keine gueltige Playlist", ""
+
+            beste = _best_variant(roh, url)
+            # Keine Variante heisst: das ist schon die Spurliste.
+            return (beste or url), versuche, "", roh
+
+        if time.perf_counter() >= ende:
+            return "", versuche, letzter, ""
+        time.sleep(pause)
+
+
+def _best_variant(playlist: str, basis: str) -> str:
+    """Adresse der hoechstaufgeloesten Variante einer Master-Playlist.
+
+    Zurueckgegeben wird die Spurliste, nicht der Master - denn genau der
+    Master ist bei den betroffenen Anbietern der unzuverlaessige Teil. Der
+    Preis dafuer ist die feste Qualitaetsstufe: hls.js kann dann nicht mehr
+    zwischen Aufloesungen wechseln. Bei labor14 kostet das nichts, dort gibt
+    es ohnehin nur eine Stufe.
+    """
+    from urllib.parse import urljoin
+
+    zeilen = playlist.splitlines()
+    kandidaten: list[tuple[int, str]] = []
+    for i, zeile in enumerate(zeilen):
+        if not zeile.startswith("#EXT-X-STREAM-INF") or i + 1 >= len(zeilen):
+            continue
+        ziel = zeilen[i + 1].strip()
+        if not ziel or ziel.startswith("#"):
+            continue
+        treffer = re.search(r"RESOLUTION=\d+x(\d+)", zeile)
+        hoehe = int(treffer.group(1)) if treffer else 0
+        kandidaten.append((hoehe, urljoin(basis, ziel)))
+
+    if not kandidaten:
+        return ""
+    return max(kandidaten, key=lambda p: p[0])[1]
 
 
 def best_resolution(playlist: str) -> str:

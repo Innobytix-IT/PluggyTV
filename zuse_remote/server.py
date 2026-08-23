@@ -31,6 +31,7 @@ import flask
 from flask_sock import Sock
 
 from . import inputs
+from . import channels
 from .capture import ScreenCapture
 from .config import Config
 from .display import DisplayController, Mode
@@ -211,6 +212,44 @@ def create_app(config: Config,
                                str(daten.get("field", "")),
                                bool(daten.get("value")))
         return flask.jsonify(ok=ok, channels=tv.as_dict(include_hidden=True))
+
+    @app.post("/api/channels/playback")
+    @require_origin
+    @require_session
+    def api_channel_playback():
+        """Der Abspieler meldet, ob ein Sender wirklich laeuft."""
+        daten = flask.request.get_json(silent=True) or {}
+        geaendert = tv.store.mark_playback(str(daten.get("name", "")),
+                                           bool(daten.get("ok")),
+                                           str(daten.get("error", "")))
+        return flask.jsonify(ok=True, channel=geaendert)
+
+    @app.post("/api/channels/resolve")
+    @require_origin
+    @require_session
+    def api_channel_resolve():
+        """Eine abspielbare Adresse besorgen, auch wenn der Anbieter zickt.
+
+        Gedacht fuer Server, die die Master-Playlist meist abweisen und nur
+        gelegentlich einen Sitzungsplatz vergeben - siehe resolve_stream in
+        channels.py. Der Browser kann das nicht selbst: hls.js gibt nach
+        wenigen Fehlversuchen auf, und laenger warten wuerde die Oberflaeche
+        blockieren. Hier darf es dauern.
+        """
+        daten = flask.request.get_json(silent=True) or {}
+        kanal = tv.store.find(str(daten.get("name", "")))
+        if kanal is None:
+            return flask.jsonify(ok=False, error="Unbekannter Sender"), 404
+
+        ziel, versuche, fehler = channels.playable_url(kanal.url)
+        if not ziel:
+            log.info("%s nicht aufloesbar nach %d Versuchen: %s",
+                     kanal.name, versuche, fehler)
+            return flask.jsonify(ok=False, error=fehler, attempts=versuche)
+
+        if not kanal.resolve_first:
+            tv.store.mark_resolve_first(kanal.name)
+        return flask.jsonify(ok=True, url=ziel, attempts=versuche)
 
     @app.post("/api/channels/order")
     @require_origin

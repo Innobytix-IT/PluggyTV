@@ -186,14 +186,80 @@
     });
   }
 
+  /** Zaehlt jeden Einschaltvorgang.
+   *
+   * Der Umweg ueber den Server darf bis zu einer halben Minute dauern. In der
+   * Zeit kann der Anwender laengst weitergeschaltet haben - dann darf die
+   * spaet eintreffende Antwort nicht mehr in ein fremdes Bild greifen.
+   */
+  let generation = 0;
+
+  /** Server bitten, eine abspielbare Adresse zu besorgen.
+   *
+   * Manche Anbieter weisen die Master-Playlist fast immer ab und vergeben nur
+   * gelegentlich einen Sitzungsplatz - labor14 etwa in rund zwei von hundert
+   * Faellen. hls.js gibt da nach drei Fehlversuchen auf, voellig zu Recht:
+   * im Browser laenger zu warten hiesse, die Oberflaeche zu blockieren. Der
+   * Server darf das, und er merkt sich das Ergebnis.
+   */
+  async function resolveOnServer(name) {
+    try {
+      const antwort = await fetch("/api/channels/resolve", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const daten = await antwort.json();
+      return daten.ok ? daten.url : "";
+    } catch (err) { return ""; }
+  }
+
   function play(name, url) {
     $("#idle").style.display = "none";
+    generation += 1;
     current = name;
     markPlaying(name);
     store("zuse.lastChannel", name);
 
     const eintrag = channels.find((c) => c.name === name);
     overlay(name, eintrag && eintrag.resolution ? eintrag.resolution : "wird geladen…");
+
+    // Von diesem Sender ist bekannt, dass seine Master-Playlist fast immer
+    // abweist. Dann gar nicht erst dort anklopfen - das kostet nur die
+    // Sekunden, die hls.js bis zum Aufgeben braucht, und endet ohnehin beim
+    // Server. Die Flagge setzt der Server selbst, sobald der Umweg einmal
+    // noetig war.
+    if (eintrag && eintrag.resolve_first) {
+      if (hls) { hls.destroy(); hls = null; }
+      warteAufPlatz(name);
+      return;
+    }
+
+    starte(name, url, false);
+  }
+
+  /** Auf einen freien Sitzungsplatz warten und dann anfangen. */
+  function warteAufPlatz(name) {
+    const meins = generation;
+    overlay(name, "Sender ist belegt – warte auf einen freien Platz…");
+    resolveOnServer(name).then((ziel) => {
+      if (meins !== generation) return;   // inzwischen weitergeschaltet
+      if (!ziel) {
+        overlay(name, "Sender vergibt gerade keinen Platz – später erneut");
+        toast(`${name} ist belegt`);
+        return;
+      }
+      starte(name, ziel, true);
+    });
+  }
+
+  /** Die eigentliche Wiedergabe aufsetzen.
+   *
+   * `schonAufgeloest` heisst: die Adresse kommt bereits vom Server und ist
+   * eine Spurliste. Ein zweiter Umweg waere dann sinnlos.
+   */
+  function starte(name, url, schonAufgeloest) {
+    const eintrag = channels.find((c) => c.name === name);
 
     if (hls) { hls.destroy(); hls = null; }
 
@@ -223,6 +289,7 @@
         Subtitles.forceOff();
         const hoehe = video.videoHeight;
         overlay(name, hoehe ? `${video.videoWidth}×${hoehe}` : "");
+        meldeWiedergabe(name, true, "");
       });
 
       // Wiederholungen begrenzen.
@@ -235,8 +302,29 @@
       let versuche = 0;
       const MAX_VERSUCHE = 4;
 
+      // Der Umweg ueber den Server wird je Einschaltvorgang genau einmal
+      // versucht - er dauert, und zweimal warten hilft nicht.
+      let umwegVersucht = schonAufgeloest;
+
       hls.on(Hls.Events.ERROR, (evt, data) => {
         if (!data.fatal) return;
+
+        // Scheitert schon die Master-Playlist, ist Wiederholen im Browser
+        // meist zwecklos. Dann lieber den Server fragen.
+        const anMasterGescheitert =
+          data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR ||
+          data.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT ||
+          data.details === Hls.ErrorDetails.LEVEL_LOAD_ERROR;
+
+        if (anMasterGescheitert && !umwegVersucht) {
+          umwegVersucht = true;
+          // Diese Instanz ist an einem schweren Fehler gescheitert; ihr noch
+          // eine neue Quelle unterzuschieben ist heikel. Lieber wegwerfen und
+          // in warteAufPlatz() sauber neu aufsetzen.
+          if (hls) { hls.destroy(); hls = null; }
+          warteAufPlatz(name);
+          return;
+        }
 
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR ||
             data.type === Hls.ErrorTypes.MEDIA_ERROR) {
@@ -244,6 +332,7 @@
           if (versuche > MAX_VERSUCHE) {
             overlay(name, "Sender liefert kein Bild – im Prüflauf nachsehen");
             toast(`${name} antwortet nicht mehr`);
+            meldeWiedergabe(name, false, "liefert kein Bild");
             if (hls) { hls.destroy(); hls = null; }
             return;
           }
@@ -376,11 +465,23 @@
     grouped.forEach((g) => g.channels.forEach((c) => channels.push(c)));
     renderChannels();
 
-    const tot = daten.dead || 0;
+    zahlen = {
+      count: daten.count || 0, total: daten.total || 0,
+      dead: daten.dead || 0, hidden: daten.hidden || 0,
+    };
+    renderSummary();
+  }
+
+  /** Zaehlwerk der Fusszeile. Wird auch einzeln nachgezogen, wenn die
+   *  Wiedergabe einen Sender rehabilitiert - sonst stuende dort weiter
+   *  "1 nicht erreichbar" fuer etwas, das gerade laeuft. */
+  let zahlen = { count: 0, total: 0, dead: 0, hidden: 0 };
+
+  function renderSummary() {
     $("#summary").innerHTML =
-      `${daten.count} Sender sichtbar, ${daten.total} insgesamt` +
-      (tot ? ` · <span style="color:#ff8a80">${tot} nicht erreichbar</span>` : "") +
-      (daten.hidden ? ` · ${daten.hidden} ausgeblendet` : "");
+      `${zahlen.count} Sender sichtbar, ${zahlen.total} insgesamt` +
+      (zahlen.dead ? ` · <span style="color:#ff8a80">${zahlen.dead} nicht erreichbar</span>` : "") +
+      (zahlen.hidden ? ` · ${zahlen.hidden} ausgeblendet` : "");
   }
 
   function renderChannels() {
@@ -418,6 +519,61 @@
     renderCursor();
   }
 
+  /** Zusatzangaben unter dem Sendernamen: Aufloesung, Dauer oder Fehler. */
+  function metaHtml(kanal) {
+    const teile = [];
+    if (kanal.resolution) {
+      const hd = /x(\d+)$/.exec(kanal.resolution);
+      const istHd = hd && Number(hd[1]) >= 1080;
+      teile.push(`<span class="${istHd ? "hd" : ""}">${kanal.resolution}</span>`);
+    }
+    if (kanal.status === "dead") {
+      teile.push(`<span class="bad">${kanal.error || "nicht erreichbar"}</span>`);
+    } else if (kanal.latency_ms) {
+      teile.push(`${kanal.latency_ms} ms`);
+    }
+    return teile.length ? `<span class="cmeta">${teile.join(" · ")}</span>` : "";
+  }
+
+  /** Melden, was beim Abspielen wirklich herauskam - und die Zeile richtigstellen.
+   *
+   * Der Prueflauf ist eine Stichprobe von vorhin, die Wiedergabe ist die
+   * Gegenwart. Stand labor14 auf "HTTP 403" und spielt gerade, dann ist die
+   * Liste falsch, nicht das Bild.
+   *
+   * Aufgefrischt wird nur die eine Zeile. Die ganze Liste neu aufzubauen
+   * waere einfacher, wuerde aber bei jedem Senderwechsel den Bildlauf
+   * verreissen - mitten im Zusehen.
+   */
+  async function meldeWiedergabe(name, laeuft, fehler) {
+    const eintrag = channels.find((c) => c.name === name);
+    if (!eintrag) return;
+    const warTot = eintrag.status === "dead";
+    if (warTot === !laeuft && (laeuft || eintrag.error === fehler)) return;
+
+    eintrag.status = laeuft ? "ok" : "dead";
+    eintrag.error = laeuft ? "" : (fehler || "spielt nicht ab");
+
+    const zeile = document.querySelector(`.chan[data-name="${CSS.escape(name)}"]`);
+    if (zeile) {
+      zeile.classList.toggle("dead", !laeuft);
+      const mitte = zeile.querySelector(".cmain");
+      if (mitte) {
+        mitte.innerHTML = `<span class="cname">${eintrag.name}</span>` + metaHtml(eintrag);
+      }
+    }
+    zahlen.dead = Math.max(0, zahlen.dead + (laeuft ? -1 : 1));
+    renderSummary();
+
+    try {
+      await fetch("/api/channels/playback", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, ok: laeuft, error: fehler || "" }),
+      });
+    } catch (err) { /* Anzeige stimmt schon; beim naechsten Mal erneut */ }
+  }
+
   function channelRow(kanal) {
     const zeile = document.createElement("div");
     zeile.className = "chan"
@@ -429,17 +585,7 @@
     mitte.className = "cmain";
     mitte.style.cssText = "background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0";
 
-    const teile = [];
-    if (kanal.resolution) {
-      const hd = /x(\d+)$/.exec(kanal.resolution);
-      const istHd = hd && Number(hd[1]) >= 1080;
-      teile.push(`<span class="${istHd ? "hd" : ""}">${kanal.resolution}</span>`);
-    }
-    if (kanal.status === "dead") teile.push(`<span class="bad">${kanal.error || "nicht erreichbar"}</span>`);
-    else if (kanal.latency_ms) teile.push(`${kanal.latency_ms} ms`);
-
-    mitte.innerHTML = `<span class="cname">${kanal.name}</span>` +
-                      (teile.length ? `<span class="cmeta">${teile.join(" · ")}</span>` : "");
+    mitte.innerHTML = `<span class="cname">${kanal.name}</span>` + metaHtml(kanal);
     mitte.addEventListener("click", () => {
       cursor = channels.findIndex((c) => c.name === kanal.name);
       play(kanal.name, kanal.url);

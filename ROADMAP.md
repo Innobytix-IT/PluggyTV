@@ -107,6 +107,47 @@ obwohl sie einwandfrei liefen. Deshalb sperrt `FRAGWUERDIGE_HOSTS` in
 `channels.py` nichts mehr, sondern meldet nur.
 
 
+### Sender mit knappen Sitzungsplaetzen
+
+labor14, der Offene Kanal Gera, lief "mal und mal wieder nicht". Gemessen:
+sein Wowza-Server (4.7.5) weist die Master-Playlist in rund 98 Prozent der
+Faelle mit 403 ab - bei leerem Antwortkoerper und einwandfreier
+CORS-Freigabe. Weder die Kennung noch der Abstand zwischen den Anfragen
+aendern etwas; vier verschiedene User-Agents wurden gleich behandelt.
+
+Entscheidend ist, was nach einem Treffer passiert: die Chunkliste dahinter
+antwortete 15 von 15 Mal, die Segmente 8 von 8. Der Server vergibt also
+Sitzungsplaetze, die meist alle belegt sind. Wer einen ergattert, behaelt
+ihn - aber nur, solange er ihn benutzt: nach 30 Sekunden Pause war die
+Chunkliste tot. Der Name traegt dazu je Treffer ein frisches Token und
+laesst sich deshalb nicht fest eintragen.
+
+Daraus wurden drei Dinge:
+
+- `resolve_stream()` klopft an, bis ein Platz frei ist, und gibt die Adresse
+  der Spurliste zurueck. Der Browser geht den unzuverlaessigen Schritt nie
+  selbst. Gemessen brauchte das 18 bis 58 Versuche ueber 23 bis 37 Sekunden.
+- Der Sender bekommt dabei `resolve_first` gesetzt und nimmt kuenftig gleich
+  diesen Weg, statt erst ins Leere zu laufen.
+- Der Prueflauf geht denselben Umweg und meldet sonst "Sitzungsplaetze
+  belegt" statt "HTTP 403".
+
+**Nebenwirkung beim Messen:** jeder erfolgreiche Master-Abruf eroeffnet eine
+Sitzung und belegt einen Platz. Zwei Prueflaeufe hintereinander behindern
+sich gegenseitig - der erste nahm den Platz, den der zweite dann zwoelf
+Sekunden lang nicht fand. Wer hier misst, misst auch sich selbst.
+
+### Die Liste sagt jetzt, was wirklich passiert
+
+labor14 stand auf "HTTP 403", iSTUFF auf "timed out" - beide durchgestrichen,
+waehrend sie liefen. Der Prueflauf ist eine Stichprobe von vorhin; die
+Wiedergabe ist die Gegenwart und weiss es besser. Ueber
+`/api/channels/playback` schreibt der Abspieler sein Urteil zurueck, in
+beide Richtungen, und die betroffene Zeile samt Zaehlwerk der Fusszeile
+zieht sofort nach - ohne die ganze Liste neu aufzubauen, sonst verrisse bei
+jedem Senderwechsel der Bildlauf.
+
+
 ---
 
 ## Automatisierte Tests
