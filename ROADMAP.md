@@ -189,6 +189,49 @@ die Kennung eines ganz anderen Senders.
 
 ---
 
+## Fremd-Apps: Joyn, Mediatheken, Netflix
+
+Besprochen, aber nie aufgeschrieben - das wird hiermit nachgeholt.
+
+Der Gedanke: Sender wie kabel eins, SAT.1 Gold, sixx, ProSieben und RTL
+Super veroeffentlichen keine offenen HLS-Streams. Ihr freies Live-Programm
+laeuft ueber Joyn und RTL+. Genau diese Sender fehlen in der Liste oder
+warten auf eine bessere Quelle. Ein Weg zu Joyn schliesst also nicht
+irgendeine Luecke, sondern **die** Luecke.
+
+**Was schon da ist.** Die Steuerung. Die Fernbedienung schickt echte
+Eingaben ans Betriebssystem - Steuerkreuz, OK, ESC, Maus, Alt+Tab, Tastatur
+samt Texteingabe. Steht Joyn erst auf dem Bildschirm, laesst es sich damit
+bedienen, ohne dass dafuer eine Zeile Code dazukommt.
+
+**Was fehlt.** Zwei Dinge:
+
+1. **Starten.** Einen Browser im Kioskmodus auf die Seite schicken. Je nach
+   System verschieden - `msedge --kiosk` beziehungsweise `chromium --kiosk`,
+   unter macOS ueber `open -a ... --args`. Gehoert damit zu den Stellen, die
+   pro Betriebssystem auseinandergehen, wie inputs/ und display.py auch.
+2. **Zurueckkommen.** Kioskfenster schliessen und das Portal wieder nach
+   vorn holen. Ohne das sitzt man auf dem Surface an der Wand fest.
+
+**Die Bedingung des Anwenders** war ausdruecklich: das Bedienfeld der
+Fernbedienung darf davon nicht ueberladen werden. Also **kein Knopf je
+Dienst**, sondern ein einziger, der eine Auswahl aufklappt - dieselbe Geste
+wie beim Zeilenmenue der Senderliste. Die Eintraege gehoeren in die
+Konfiguration, damit ein weiterer Dienst nur ein Eintrag ist und keine
+Aenderung am Bedienfeld.
+
+**Vorher zu klaeren:** Joyn und Netflix brauchen **Widevine**. Chrome und
+Edge bringen es mit, manche Chromium-Pakete unter Linux nicht - dort bliebe
+das Bild schwarz. Das muss auf dem Zielgeraet geprueft werden, bevor der
+Knopf gebaut wird; ein Knopf, der ins Schwarze fuehrt, ist schlimmer als
+keiner.
+
+**Nicht zu verwechseln** mit dem vorhandenen Knopf *Kiosk* auf der
+Fernbedienung. Der schickt nur F11, schaltet also Vollbild um, und hat mit
+Fremd-Apps nichts zu tun.
+
+---
+
 ## Automatisierte Tests
 
 **Noch nicht angefangen.** Der ganze Umbau hatte zum Ziel, Änderungen billig zu
