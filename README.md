@@ -229,9 +229,10 @@ schaut.
 Auf dem Surface im Browser `http://<adresse>/tv` öffnen. Die Seite meldet sich
 beim Server an; danach schaltet das Handy im Reiter 📡 direkt um.
 
-Bedienbar ist das Portal auf drei Wegen, und alle drei müssen funktionieren:
+Bedienbar ist das Portal auf vier Wegen, und alle vier müssen funktionieren:
 vom Handy, mit Tastatur am Surface (Pfeiltasten und Enter, Leertaste, `f`, `m`,
-`s`), und **direkt mit dem Finger** — das Surface hängt an der Wand. Der letzte
+`s`), über die **eingebauten Videobedienelemente** unten im Bild, und **direkt
+mit dem Finger** — das Surface hängt an der Wand. Der letzte
 Fall bestimmt die Maße: Senderzeilen sind 64 Pixel hoch, Werkzeugtasten 56,
 das Suchfeld 52.
 

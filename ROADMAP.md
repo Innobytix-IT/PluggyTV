@@ -54,9 +54,16 @@ dann Punkt 1 und 2 prüfen.
 ## Portal: was noch fehlt
 
 Erledigt sind Prueflauf, M3U-Import, Favoriten und Reihenfolge im Server,
-touchgerechte Masse, sowie die vier beim Neubau verlorenen Funktionen
-(Untertitel samt CC-Knopf, Untertitel beim Senderwechsel aus, Autostart des
-zuletzt gesehenen Senders, Pfeilnavigation).
+touchgerechte Masse, sowie die **fuenf** beim Neubau verlorenen Funktionen:
+Untertitel samt CC-Knopf, Untertitel beim Senderwechsel aus, Autostart des
+zuletzt gesehenen Senders, Pfeilnavigation und die eingebauten
+Videobedienelemente (`<video controls>`).
+
+Die fuenfte fiel erst auf, als der Anwender einen Screenshot seines
+taeglichen Betriebs zeigte - dort waren die Bedienelemente unten im Bild zu
+sehen. Merke: beim Nachbau einer Oberflaeche reicht es nicht, die sichtbaren
+Bedienelemente zu vergleichen; auch die Attribute der HTML-Elemente gehoeren
+abgeglichen.
 
 Offen geblieben ist der Punkt, den der Anwender bei der Richtungswahl NICHT
 gewaehlt hat und der deshalb bewusst wartet:

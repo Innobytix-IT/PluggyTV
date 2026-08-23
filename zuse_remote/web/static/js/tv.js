@@ -483,15 +483,21 @@
   // --- Bedienelemente --------------------------------------------------------
 
   // Erster Tipp aufs Bild hebt die Ton- bzw. Wiedergabesperre auf.
+  //
+  // Ausdruecklich nur dann, wenn der Hinweis sichtbar ist - also wirklich
+  // gesperrt wurde. Ohne diese Bedingung waere die Stummschalttaste der
+  // eingebauten Bedienelemente kaputt: der Klick darauf schaltet stumm, das
+  // Ereignis steigt zur Buehne auf, und hier wuerde es sofort wieder
+  // aufgehoben.
   $("#stage").addEventListener("click", (e) => {
     if (e.target.closest("#handle")) return;
-    if (video.muted || video.paused) {
-      video.muted = false;
-      video.play().then(() => {
-        $("#tapstart").classList.remove("show");
-        overlay(current || "TV", "Ton an");
-      }).catch(() => {});
-    }
+    if (!$("#tapstart").classList.contains("show")) return;
+
+    video.muted = false;
+    video.play().then(() => {
+      $("#tapstart").classList.remove("show");
+      overlay(current || "TV", "Ton an");
+    }).catch(() => {});
   });
 
   $("#handle").addEventListener("click", () => {
