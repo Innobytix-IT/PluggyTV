@@ -351,6 +351,20 @@ Fremd-App vorn liegt, bewegen die Pfeile den Mauszeiger und OK klickt. Der
 Schritt waechst beim Halten von 38 auf bis zu 228 Bildpunkte und faellt nach
 einer Pause zurueck, damit sich eine einzelne Kachel genau treffen laesst.
 
+**Am Bildrand rollt die Seite weiter.** Blieb der Zeiger unten stehen, war
+alles darunter unerreichbar - bei einer langen Seite wie Joyn kam man ueber
+das erste Bildschirmfenster nicht hinaus. Beruehrt der Zeiger den oberen
+oder unteren Rand, wird aus dem Schieben ein Rollen, mit derselben
+Beschleunigung: zwei Rastungen beim ersten Druck, bis zu zwoelf beim Halten.
+Nur senkrecht - seitlich am Rand zu rollen waere fast immer ein Versehen.
+
+Geprueft mit einem Attrappen-Backend ueber zwoelf Faelle: am Rand rollt es,
+zwei Punkte davor nicht, seitlich nie, und am unteren Rand nach oben bewegt
+sich der Zeiger normal weiter. Der Versuch, das zusaetzlich ueber
+Bildschirmfotos zu belegen, war unbrauchbar - waehrend der Messung wurde die
+Maus von aussen bewegt, der Zeiger lief gegen die geschickten Befehle. Auf
+einem benutzten Rechner laesst sich so etwas nicht sauber messen.
+
 **Und der Fund darunter:** `laeuft()` startete bei jedem Tastendruck eine
 PowerShell-Abfrage - 580 ms. Gemessen: von acht Befehlen im Abstand von
 90 ms kamen zwei durch, der Rest staute sich; der Zeiger legte 76 statt 780

@@ -96,6 +96,13 @@ ZEIGER_SCHRITT = 38
 #: Bis zu diesem Vielfachen waechst der Schritt beim Halten.
 ZEIGER_MAX = 6
 
+#: Wie nah am Bildrand als "am Rand" gilt.
+#:
+#: Zwei Bildpunkte reichen: move_relative begrenzt ohnehin auf den Rand, der
+#: Zeiger sitzt dort also genau. Eine grosszuegige Zone waere schaedlich -
+#: dann liesse sich nichts mehr anklicken, was unten im Bild steht.
+ZEIGER_RANDTOLERANZ = 2
+
 APP_TASTEN = {
     "kiosk": "f11",
     "esc": "esc",
@@ -924,6 +931,27 @@ class _Connection:
         self._zeiger_zuletzt = jetzt
 
         weite = int(ZEIGER_SCHRITT * self._zeiger_tempo)
+
+        # Am oberen oder unteren Bildrand angekommen: die Seite weiterrollen.
+        #
+        # Ohne das bleibt der Zeiger am Rand stehen und die Seite darunter ist
+        # nicht mehr erreichbar - bei einer langen Seite wie Joyn kommt man
+        # damit ueber das erste Bildschirmfenster nicht hinaus. Der Anwender:
+        # "sonst ist die seite nur eingeschraenkt nutzbar".
+        #
+        # Nur senkrecht. Seitlich am Rand zu rollen waere fast immer ein
+        # Versehen; waagerechte Rollbalken sind selten, der Bildschirmrand
+        # dagegen wird staendig gestreift.
+        if action in ("up", "down"):
+            _, oben, _, hoehe = self._backend.screen_bounds()
+            _, y = self._backend.cursor_pos()
+            am_rand = (y <= oben + ZEIGER_RANDTOLERANZ) if action == "up" \
+                else (y >= oben + hoehe - 1 - ZEIGER_RANDTOLERANZ)
+            if am_rand:
+                # scroll() zaehlt positiv nach oben - siehe inputs/base.py.
+                self._backend.scroll(weite if action == "up" else -weite)
+                return
+
         dx = {"left": -weite, "right": weite}.get(action, 0)
         dy = {"up": -weite, "down": weite}.get(action, 0)
         self._backend.move_relative(dx, dy)
