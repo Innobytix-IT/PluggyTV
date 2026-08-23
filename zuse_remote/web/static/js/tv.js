@@ -557,8 +557,17 @@
   const Link = {
     ws: null,
     retry: 0,
+    retryTimer: null,
 
     connect() {
+      // Nur eine Verbindung gleichzeitig - siehe gleichnamige Stelle in
+      // remote.js. Parallele Wiederholungsketten treiben den Browser sonst
+      // in "Insufficient resources", und danach verbindet sich nichts mehr.
+      if (this.ws && (this.ws.readyState === WebSocket.CONNECTING ||
+                      this.ws.readyState === WebSocket.OPEN)) return;
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+
       const scheme = location.protocol === "https:" ? "wss:" : "ws:";
       let ws;
       try { ws = new WebSocket(`${scheme}//${location.host}/ws/tv`); }
@@ -567,6 +576,8 @@
 
       ws.onopen = () => {
         this.retry = 0;
+        clearTimeout(this.retryTimer);
+        this.retryTimer = null;
         dot.className = "on";
         stateLabel.textContent = "mit Fernbedienung verbunden";
         if (current) this.send({ t: "playing", name: current });
@@ -582,6 +593,7 @@
       };
 
       ws.onclose = () => {
+        if (this.ws !== ws) return;      // spaetes onclose einer alten Verbindung
         this.ws = null;
         dot.className = "off";
         stateLabel.textContent = "getrennt";
@@ -590,8 +602,12 @@
     },
 
     scheduleRetry() {
+      if (this.retryTimer) return;       // genau ein Zeitgeber
       const delay = Math.min(5000, 400 * Math.pow(1.6, this.retry++));
-      setTimeout(() => this.connect(), delay);
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = null;
+        this.connect();
+      }, delay);
     },
 
     send(payload) {

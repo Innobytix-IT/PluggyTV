@@ -42,6 +42,13 @@ log = logging.getLogger(__name__)
 
 WEB_DIR = Path(__file__).parent / "web"
 
+#: Abstand der WebSocket-Lebenszeichen in Sekunden.
+#:
+#: Heimrouter werfen untaetige TCP-Verbindungen ueblicherweise nach fuenf
+#: Minuten aus ihrer Tabelle. Zwanzig Sekunden liegen komfortabel darunter und
+#: kosten praktisch nichts - ein Ping ist ein paar Byte.
+WS_PING_INTERVAL = 20
+
 #: Tastenkombinationen, die die Oberflaeche unter einem Kurznamen anfordert.
 HOTKEYS = {
     "taskmanager": ("ctrl", "shift", "esc"),
@@ -83,6 +90,20 @@ def create_app(config: Config,
     tv = TvService()
 
     app.extensions["security"] = security
+
+    # Regelmaessige Lebenszeichen auf Protokollebene.
+    #
+    # Ohne sie stirbt eine untaetige Verbindung leise: Heimrouter werfen
+    # TCP-Verbindungen nach einigen Minuten Stille aus ihrer Tabelle, ohne
+    # das einer Seite mitzuteilen. Zurueck bleibt eine halboffene Verbindung -
+    # das Handy haelt sie fuer intakt, ws.send() gelingt scheinbar, und die
+    # Tastendruecke verschwinden spurlos. Der Verbindungspunkt bleibt gruen.
+    #
+    # Genau das war im Betrieb zu beobachten: nach einigen Minuten ohne
+    # Bedienung reagierte nichts mehr. Besonders im Blind-Modus, wo ohnehin
+    # keine Bilder fliessen und deshalb gar kein Verkehr entsteht.
+    app.config["SOCK_SERVER_OPTIONS"] = {"ping_interval": WS_PING_INTERVAL}
+
     sock = Sock(app)
 
     # Offene Fernbedienungsverbindungen. Der Prueflauf laeuft im Hintergrund

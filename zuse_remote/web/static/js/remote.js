@@ -52,6 +52,10 @@
     lastStatsAt: 0,
     lastPingAt: 0,
     latency: null,
+    pongPending: 0,
+    waking: false,
+    retryTimer: null,
+    lastWakeToast: 0,
 
     url() {
       const scheme = location.protocol === "https:" ? "wss:" : "ws:";
@@ -59,6 +63,19 @@
     },
 
     connect() {
+      // Immer nur eine Verbindung gleichzeitig aufbauen.
+      //
+      // Ohne diese Sperre entstehen parallele Wiederholungsketten: jeder
+      // Aufruf legt eine neue an, und jede gescheiterte Verbindung startet
+      // ueber onclose die naechste. Nach kurzer Zeit weigert sich der Browser
+      // mit "Insufficient resources", weitere Sockets zu oeffnen - die
+      // Fernbedienung verbindet sich dann nie wieder, auch wenn der Server
+      // laengst zurueck ist.
+      if (this.ws && (this.ws.readyState === WebSocket.CONNECTING ||
+                      this.ws.readyState === WebSocket.OPEN)) return;
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+
       this.setState("warn", "verbinde…");
       let ws;
       try {
@@ -72,6 +89,8 @@
 
       ws.onopen = () => {
         this.retry = 0;
+        this.pongPending = 0;
+        this.waking = false;
         this.setState("on", "verbunden");
         this.send({ t: "video", on: this.wantVideo });
         this.send({ t: "status" });
@@ -84,6 +103,10 @@
       };
 
       ws.onclose = () => {
+        // Nur aufraeumen, wenn es die aktuelle Verbindung ist. Ein spaet
+        // eintreffendes onclose einer alten wuerde sonst die frische
+        // Verbindung aus this.ws loeschen.
+        if (this.ws !== ws) return;
         this.ws = null;
         this.setState("off", "getrennt");
         this.scheduleRetry();
@@ -93,10 +116,17 @@
     },
 
     scheduleRetry() {
+      // Genau ein Zeitgeber. Mehrere gleichzeitig ergaeben parallele Ketten,
+      // die sich gegenseitig hochschaukeln, bis dem Browser die Sockets
+      // ausgehen.
+      if (this.retryTimer) return;
       // Wachsender Abstand, gedeckelt bei fuenf Sekunden. Ohne Deckel wuerde
       // die Fernbedienung nach laengerem Standby minutenlang nicht zurueckkommen.
       const delay = Math.min(5000, 300 * Math.pow(1.6, this.retry++));
-      setTimeout(() => this.connect(), delay);
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = null;
+        this.connect();
+      }, delay);
     },
 
     setState(cls, text) {
@@ -109,19 +139,71 @@
     },
 
     send(payload) {
-      if (!this.open) return false;
+      if (!this.open) {
+        // Nicht stillschweigend verschlucken. Vorher verschwand ein
+        // Tastendruck bei toter Verbindung spurlos - man drueckte und nichts
+        // geschah, ohne jeden Hinweis worauf das zurueckging.
+        this.wakeUp();
+        return false;
+      }
       try {
         this.ws.send(JSON.stringify(payload));
         return true;
       } catch (err) {
+        this.wakeUp();
         return false;
       }
+    },
+
+    /** Sofort neu verbinden statt auf den naechsten Wiederholungsversuch zu warten. */
+    wakeUp() {
+      if (this.open || this.waking) return;
+      // Baut gerade schon eine Verbindung auf - abwarten statt eine zweite
+      // danebenzustellen.
+      if (this.ws && this.ws.readyState === WebSocket.CONNECTING) return;
+
+      this.waking = true;
+      this.setState("warn", "Verbindung weg – verbinde neu…");
+      // Hoechstens alle paar Sekunden melden, sonst blinkt bei jedem
+      // Tastendruck eine neue Meldung auf.
+      const jetzt = Date.now();
+      if (jetzt - this.lastWakeToast > 4000) {
+        this.lastWakeToast = jetzt;
+        toast("Verbindung war weg – bitte nochmal drücken");
+      }
+
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+      this.retry = 0;
+      setTimeout(() => { this.waking = false; this.connect(); }, 50);
     },
 
     ping() {
       if (!this.open) return;
       this.lastPingAt = performance.now();
+      this.pongPending += 1;
       this.send({ t: "ping", ts: this.lastPingAt });
+    },
+
+    /**
+     * Regelmaessiges Lebenszeichen, unabhaengig vom Bildstrom.
+     *
+     * Vorher wurde nur aus updateStats() gepingt, und das lief ausschliesslich
+     * beim Empfang eines Bildes. Im Blind-Modus floss also gar kein Verkehr;
+     * die Verbindung lag still, bis der Router sie verwarf. Das Handy merkte
+     * davon nichts, weil ws.send() auf eine halboffene Verbindung ohne Fehler
+     * gelingt - der Punkt blieb gruen, die Tasten wirkungslos.
+     */
+    heartbeat() {
+      if (!this.open) return;
+      if (this.pongPending >= 3) {
+        // Drei Lebenszeichen ohne Antwort: die Gegenstelle ist weg, auch wenn
+        // der Browser die Verbindung noch fuer offen haelt.
+        this.pongPending = 0;
+        this.wakeUp();
+        return;
+      }
+      this.ping();
     },
 
     onJson(raw) {
@@ -147,6 +229,7 @@
           break;
         case "pong":
           this.latency = Math.round(performance.now() - msg.ts);
+          this.pongPending = 0;
           break;
         case "clip":
           if (typeof msg.s === "string") {
@@ -704,6 +787,16 @@
       Link.connect();
     }
   });
+
+  // Lebenszeichen unabhaengig vom Bildstrom - siehe Link.heartbeat().
+  setInterval(() => Link.heartbeat(), 10000);
+
+  // Jede Beruehrung weckt eine tote Verbindung sofort, statt auf den naechsten
+  // Wiederholungsversuch zu warten. Der Anwender merkte bisher erst am
+  // ausbleibenden Ergebnis, dass etwas nicht stimmt.
+  document.addEventListener("pointerdown", () => {
+    if (!Link.open) Link.wakeUp();
+  }, { capture: true, passive: true });
 
   Screen.init();
   Touchpad.init();
