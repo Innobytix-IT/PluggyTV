@@ -92,6 +92,10 @@ APP_TASTEN = {
     "esc": "esc",
 }
 
+#: Eine Fremd-App fuer alle Verbindungen. Es gibt nur einen Bildschirm an der
+#: Wand, also auch nur eine App darauf.
+APPS = apps.AppLauncher()
+
 HOTKEYS = {
     "taskmanager": ("ctrl", "shift", "esc"),
     "copy": ("ctrl", "c"),
@@ -779,6 +783,8 @@ class _Connection:
             "msg": status["mode_label"] if ok else "Umschalten fehlgeschlagen",
         })
 
+    _apps = APPS
+
     def _on_app(self, data: dict) -> None:
         """Fensterwechsel - der Rueckweg aus allem, was das Portal verdeckt.
 
@@ -797,6 +803,22 @@ class _Connection:
         nicht irgendeine Taste durchreichen.
         """
         aktion = str(data.get("action", "front"))
+
+        # Der Rueckweg. Laeuft eine Fremd-App, ist "raus hier" eindeutig:
+        # Fenster zu, Portal davor. Deshalb bekommt auch ESC diese Bedeutung,
+        # sobald etwas laeuft - das ist der Knopf, den man dafuer drueckt,
+        # und das Bedienfeld bleibt so, wie es ist.
+        if aktion == "back" or (aktion == "esc" and self._apps.laeuft()):
+            lief = self._apps.laeuft()
+            ok, meldung = self._apps.back()
+            # Nicht den Zustand nachfragen: das Schliessen laeuft noch, die
+            # Antwort haette sonst "laeuft, 14 Prozesse" gemeldet, obwohl
+            # gerade das Gegenteil angestossen wurde.
+            self._send_json({"t": "app", "ok": ok, "action": "back",
+                             "msg": meldung,
+                             "app": {"running": False, "closing": lief}})
+            return
+
         taste = APP_TASTEN.get(aktion)
         if aktion != "front" and taste is None:
             self._send_json({"t": "app", "ok": False, "action": aktion,
@@ -811,7 +833,7 @@ class _Connection:
             self._backend.press(taste)
 
         self._send_json({"t": "app", "ok": ok, "action": aktion,
-                         "msg": meldung})
+                         "msg": meldung, "app": self._apps.status()})
 
     def _on_tv(self, data: dict) -> None:
         action = data.get("action", "switch")

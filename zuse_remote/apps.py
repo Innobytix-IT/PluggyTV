@@ -20,9 +20,13 @@ beisammen, wie in inputs/ und display.py auch.
 from __future__ import annotations
 
 import logging
+import os
 import platform
 import shutil
 import subprocess
+import threading
+import time
+from pathlib import Path
 
 log = logging.getLogger(__name__)
 
@@ -154,3 +158,243 @@ def _linux_nach_vorn(titel_teil: str) -> tuple[bool, str]:
         return False, f"xdotool fand kein Fenster \u201e{titel_teil}\u201c"
 
     return False, "Weder wmctrl noch xdotool installiert"
+
+
+# --- Fremd-Apps starten und wieder loswerden --------------------------------
+
+#: Browser, die im Kioskmodus in Frage kommen, in der Reihenfolge der Wahl.
+#:
+#: Edge und Chrome zuerst, weil sie Widevine mitbringen. Ohne das bleibt bei
+#: Joyn und Netflix das Bild schwarz - manche Chromium-Pakete unter Linux
+#: haben es nicht.
+BROWSER = {
+    "Windows": [
+        ("msedge", ["--kiosk", "{url}", "--edge-kiosk-type=fullscreen"]),
+        ("chrome", ["--kiosk", "{url}"]),
+    ],
+    "Linux": [
+        ("google-chrome", ["--kiosk", "{url}"]),
+        ("chromium", ["--kiosk", "{url}"]),
+        ("chromium-browser", ["--kiosk", "{url}"]),
+    ],
+}
+
+#: Zusaetzliche Schalter fuer jeden Start.
+GEMEINSAM = [
+    # Ohne das verlangt der Browser eine Beruehrung, bevor Ton laufen darf.
+    "--autoplay-policy=no-user-gesture-required",
+    "--no-first-run",
+    "--no-default-browser-check",
+]
+
+
+#: Eigener Profilordner - zugleich das Erkennungsmerkmal unserer Fenster.
+PROFIL = Path(os.path.expanduser("~")) / ".zuseremote-kiosk"
+
+
+class AppLauncher:
+    """Startet eine Fremd-App im Kioskmodus - und bringt einen wieder heraus.
+
+    Der Rueckweg ist der eigentliche Zweck. Auf dem Surface an der Wand liegt
+    ueber allem ein Kioskfenster; das Portal nur nach vorn zu holen genuegt
+    nicht, denn dahinter laeuft der Browser weiter, behaelt den Ton und haelt
+    seine Sitzung.
+
+    **Nicht ueber die Prozessnummer.** Der erste Anlauf merkte sie sich aus
+    Popen - und sie war nach einer Sekunde tot. Gemessen: der gestartete
+    msedge.exe endet mit Rueckgabe 0, waehrend fuenf weitere Prozesse
+    weiterlaufen. Chrome und Edge starten sich selbst neu; der aufgerufene
+    Prozess ist nur der Anzuender. Ein eigener Profilordner aendert daran
+    nichts.
+
+    Erkannt werden die Fenster deshalb am **Profilordner** in ihrer
+    Befehlszeile. Der ist unser eigener, also eindeutig. Das hat einen
+    zweiten Vorteil: ueberlebt der Kiosk einen Neustart des Servers, findet
+    ihn die naechste Fassung trotzdem - eine Nummer im Arbeitsspeicher waere
+    verloren, und das Fenster bliebe fuer immer stehen.
+    """
+
+    def __init__(self) -> None:
+        self._name = ""
+        self._lock = threading.Lock()
+
+    # --- Zustand ------------------------------------------------------------
+
+    def laeuft(self) -> bool:
+        return bool(kiosk_prozesse())
+
+    def status(self) -> dict:
+        pids = kiosk_prozesse()
+        with self._lock:
+            name = self._name
+        return {"running": bool(pids), "name": name if pids else "",
+                "processes": len(pids)}
+
+    # --- Hinweg -------------------------------------------------------------
+
+    def start(self, url: str, name: str = "") -> tuple[bool, str]:
+        """Browser im Kioskmodus auf eine Adresse schicken.
+
+        Mit eigenem Profilordner - der haelt die Anmeldung bei Joyn vom
+        gewoehnlichen Browser getrennt und dient zugleich als Erkennung fuer
+        den Rueckweg.
+        """
+        if self.laeuft():
+            self.stop()
+
+        if platform.system() == "Darwin":
+            return self._macos_start(url, name)
+
+        eintraege = BROWSER.get(platform.system())
+        if not eintraege:
+            return False, f"Kein Browser fuer {platform.system()} hinterlegt"
+
+        for befehl, schalter in eintraege:
+            pfad = shutil.which(befehl) or _windows_pfad(befehl)
+            if not pfad:
+                continue
+            argumente = ([pfad] + [a.format(url=url) for a in schalter]
+                         + GEMEINSAM + [f"--user-data-dir={PROFIL}"])
+            try:
+                subprocess.Popen(argumente)
+            except OSError as exc:
+                log.warning("%s liess sich nicht starten: %s", befehl, exc)
+                continue
+            with self._lock:
+                self._name = name or url
+            log.info("%s gestartet (%s)", name or url, befehl)
+            return True, ""
+
+        return False, "Kein geeigneter Browser gefunden"
+
+    def _macos_start(self, url: str, name: str) -> tuple[bool, str]:
+        """Ungeprueft - hier steht kein Mac."""
+        for anwendung in ("Google Chrome", "Microsoft Edge", "Chromium"):
+            try:
+                subprocess.Popen(["open", "-na", anwendung, "--args", "--kiosk",
+                                  url, f"--user-data-dir={PROFIL}"] + GEMEINSAM)
+            except OSError:
+                continue
+            with self._lock:
+                self._name = name or url
+            return True, ""
+        return False, "Kein Browser gefunden"
+
+    # --- Rueckweg -----------------------------------------------------------
+
+    def stop(self) -> tuple[bool, str]:
+        """Alle Fenster mit unserem Profil schliessen.
+
+        Erst freundlich, dann bestimmt. Gibt (etwas beendet, Meldung) zurueck;
+        False heisst hier nur "es lief nichts", nicht "es ging schief".
+        """
+        pids = kiosk_prozesse()
+        if not pids:
+            with self._lock:
+                self._name = ""
+            return False, ""
+
+        _beenden(pids, hart=False)
+        time.sleep(1.2)
+        uebrig = kiosk_prozesse()
+        if uebrig:
+            log.info("%d Kioskprozesse reagieren nicht, werden beendet", len(uebrig))
+            _beenden(uebrig, hart=True)
+            time.sleep(0.6)
+
+        with self._lock:
+            name, self._name = self._name, ""
+        rest = kiosk_prozesse()
+        if rest:
+            return True, f"{len(rest)} Fenster liessen sich nicht schliessen"
+        log.info("%s beendet", name or "Kiosk")
+        return True, ""
+
+    def back(self) -> tuple[bool, str]:
+        """Der ganze Rueckweg: Portal nach vorn, App zu.
+
+        **In dieser Reihenfolge.** Andersherum gemessen: 5,3 Sekunden, bis
+        etwas zu sehen war - das Suchen und Schliessen der Prozesse dauert,
+        und solange stand der Anwender vor einem unveraenderten Bild und
+        drueckte weiter. Das Portal nach vorn zu holen kostet dagegen
+        Millisekunden. Also zuerst das Sichtbare, dann das Aufraeumen; das
+        erledigt ein eigener Strang hinter dem schon umgeschalteten Bild.
+
+        Auch wenn gar nichts lief, wird das Portal geholt - dann ist es eben
+        ein anderes Fenster, das im Weg war. Eine Notbremse, die in der
+        Haelfte der Faelle nichts tut, waere keine.
+        """
+        ok, meldung = bring_to_front()
+
+        if kiosk_prozesse():
+            threading.Thread(target=self.stop, name="kiosk-stop",
+                             daemon=True).start()
+        else:
+            with self._lock:
+                self._name = ""
+        return ok, meldung
+
+
+# --- Prozesse finden und beenden --------------------------------------------
+
+def kiosk_prozesse() -> list[int]:
+    """Prozessnummern aller Browser, die mit unserem Profil laufen."""
+    if platform.system() == "Windows":
+        return _windows_prozesse()
+    try:
+        ergebnis = subprocess.run(["pgrep", "-f", str(PROFIL)],
+                                  capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [int(z) for z in ergebnis.stdout.split() if z.strip().isdigit()]
+
+
+def _windows_prozesse() -> list[int]:
+    """Ueber die Befehlszeile suchen - tasklist kann danach nicht filtern."""
+    marke = PROFIL.name
+    teile = [
+        "Get-CimInstance Win32_Process",
+        " | Where-Object { $_.Name -in 'msedge.exe','chrome.exe','chromium.exe' }",
+        " | Where-Object { $_.CommandLine -like '*" + marke + "*' }",
+        " | ForEach-Object { $_.ProcessId }",
+    ]
+    try:
+        ergebnis = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", "".join(teile)],
+            capture_output=True, text=True, timeout=25)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [int(z) for z in ergebnis.stdout.split() if z.strip().isdigit()]
+
+
+def _beenden(pids: list[int], hart: bool) -> None:
+    """Erst WM_CLOSE, bei hart=True mit Gewalt."""
+    if platform.system() == "Windows":
+        befehl = ["taskkill"] + (["/F"] if hart else [])
+        for pid in pids:
+            befehl += ["/PID", str(pid)]
+        subprocess.run(befehl, capture_output=True, timeout=20)
+        return
+
+    import signal
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGKILL if hart else signal.SIGTERM)
+        except OSError:
+            pass
+
+
+def _windows_pfad(befehl: str) -> str:
+    """Uebliche Installationsorte, falls der Befehl nicht im Pfad steht."""
+    if platform.system() != "Windows":
+        return ""
+    orte = {
+        "msedge": [r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                   r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"],
+        "chrome": [r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                   r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"],
+    }
+    for ort in orte.get(befehl, []):
+        if Path(ort).exists():
+            return ort
+    return ""

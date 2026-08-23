@@ -216,6 +216,30 @@ Fenster mit dem Tastaturfokus. Jetzt wird erst das Portal nach vorn geholt,
 dann die Taste geschickt. Ueber die Verbindung geht Vollbild naemlich
 nicht - `requestFullscreen()` verlangt eine echte Benutzergeste.
 
+**Der Rueckweg ist fertig** (`apps.AppLauncher`). `back()` holt das Portal
+nach vorn und schliesst danach das Kioskfenster.
+
+Zwei Dinge wurden dabei erst durch Messen richtig:
+
+- **Nicht ueber die Prozessnummer.** Der erste Anlauf merkte sich die Nummer
+  aus Popen - sie war nach einer Sekunde tot. Chrome und Edge starten sich
+  selbst neu; der aufgerufene Prozess ist nur der Anzuender, waehrend
+  vierzehn weitere weiterlaufen. Erkannt wird jetzt am eigenen
+  Profilordner in der Befehlszeile. Das ueberlebt sogar einen Neustart des
+  Servers - eine Nummer im Arbeitsspeicher waere verloren, und das Fenster
+  bliebe fuer immer stehen.
+- **Erst nach vorn, dann aufraeumen.** Andersherum dauerte es 5,3 Sekunden,
+  bis etwas zu sehen war; so sind es 0,94. Das Schliessen laeuft hinter dem
+  bereits umgeschalteten Bild weiter und ist nach anderthalb Sekunden durch.
+
+Bedient wird das ueber **ESC** - laeuft eine Fremd-App, heisst der rote Knopf
+"raus hier". Kein neuer Knopf, wie vom Anwender verlangt.
+
+Waehrend der Arbeit daran ist die Falle ein Mal wirklich zugeschnappt: ein
+Kioskfenster aus einem fehlgeschlagenen Versuch stand mit vierzehn Prozessen
+offen, weil die gemerkte Nummer nicht mehr stimmte. Genau der Fall, gegen
+den hier gebaut wird.
+
 **Was fehlt.** Ein Ding:
 
 1. **Starten.** Einen Browser im Kioskmodus auf die Seite schicken. Je nach
