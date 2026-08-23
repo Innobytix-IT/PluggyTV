@@ -29,6 +29,9 @@
   const hint = $("#screen-hint");
 
   let toastTimer = null;
+  /** Taste, die ans Betriebssystem geht, falls kein Portal geoeffnet ist. */
+  let ersatzTaste = "";
+
   function toast(message) {
     const el = $("#toast");
     el.textContent = message;
@@ -242,6 +245,20 @@
           }
           break;
         case "tv":
+          // Kein Portal offen? Dann doch die Taste ans Betriebssystem.
+          //
+          // Play/Pause schickte frueher immer nur die Leertaste. Die landet
+          // aber in dem Fenster, das gerade den Fokus hat - steht das Portal
+          // nicht vorn, passiert nichts oder Falsches. Umgekehrt soll die
+          // Fernbedienung eine Fernbedienung fuer den ganzen Rechner
+          // bleiben. Also erst das Portal fragen, und nur wenn keines
+          // antwortet, die Taste nehmen.
+          if (msg.ok === false && ersatzTaste) {
+            Link.send({ t: "key", k: ersatzTaste });
+            ersatzTaste = "";
+            break;                       // "Kein Portal offen" nicht melden
+          }
+          ersatzTaste = "";
           if (msg.msg) toast(msg.msg);
           if (msg.current) UI.markPlaying(msg.current);
           break;
@@ -500,10 +517,14 @@
       document.addEventListener("click", (e) => {
         const el = e.target.closest("[data-key],[data-click],[data-hotkey],[data-tv]");
         if (!el) return;
-        if (el.dataset.key) Link.send({ t: "key", k: el.dataset.key });
+        // data-tv zuerst: Knoepfe, die beides tragen, gehoeren dem Portal.
+        if (el.dataset.tv) {
+          ersatzTaste = el.dataset.fallbackKey || "";
+          Link.send({ t: "tv", action: el.dataset.tv });
+        }
+        else if (el.dataset.key) Link.send({ t: "key", k: el.dataset.key });
         else if (el.dataset.click) Link.send({ t: "click", b: el.dataset.click });
         else if (el.dataset.hotkey) Link.send({ t: "hotkey", name: el.dataset.hotkey });
-        else if (el.dataset.tv) Link.send({ t: "tv", action: el.dataset.tv });
       });
 
       // Text
