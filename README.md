@@ -44,6 +44,27 @@ Das Skript filtert bewusst auf Prozessname **und** Modulaufruf. Ein Filter auf
 "alles, dessen Kommandozeile zuse_remote enthaelt" trifft naemlich auch die
 Konsole, in der man gerade danach sucht - und beendet sich selbst mit.
 
+### Nachsehen, ob alles stimmt
+
+```bash
+python -m zuse_remote check
+```
+
+Geht durch, was ZuseRemote braucht, und nennt bei jedem Punkt die gemessene
+Zahl statt nur "in Ordnung": welches Aufnahmeverfahren greift und wie lange es
+je Bild braucht, ob Eingabeereignisse angenommen werden, wie viele Sender tot
+sind, ob ein Autostart eingerichtet ist und ob noch Altlasten herumliegen.
+
+Gedacht vor allem fuer die Inbetriebnahme auf einem neuen Geraet. Auf dem
+Surface an der Wand ist kein Konsolenfenster offen — ohne so einen Befehl
+bleibt bei einem Problem nur Raten.
+
+Zwei Dinge zum Lesen der Ausgabe: Laeuft bereits eine Instanz, teilen sich
+beide die Aufnahmequelle und die Zeiten fallen hoeher aus — der Bericht sagt
+das dazu. Und gemessen wird immer der Median aus mehreren Durchlaeufen, weil
+der erste Zugriff regelmaessig ein Ausreisser ist (beim ersten Kodieren laedt
+Pillow den JPEG-Teil nach: 19 statt 3 Millisekunden).
+
 ### Aufrufoptionen
 
 | Option | Bedeutung |
@@ -353,6 +374,7 @@ zuse_remote/
 ├── watcher.py      merkt, wenn der Fernseher ausgeht
 ├── floating.py     schwebender Umschaltknopf
 ├── autostart.py    Start beim Hochfahren einrichten
+├── selftest.py     Selbsttest fuer die Inbetriebnahme
 ├── inputs/         Maus und Tastatur je Plattform
 │   ├── base.py     gemeinsame Logik
 │   ├── win32.py    Windows über SendInput

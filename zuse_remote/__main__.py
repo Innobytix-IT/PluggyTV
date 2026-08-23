@@ -181,6 +181,7 @@ def build_parser() -> argparse.ArgumentParser:
     unter = parser.add_subparsers(dest="command")
     auto = unter.add_parser("autostart", help="Start beim Hochfahren einrichten")
     auto.add_argument("action", choices=["install", "uninstall", "status"])
+    unter.add_parser("check", help="Selbsttest: prueft alles Noetige durch")
 
     return parser
 
@@ -232,6 +233,18 @@ def main(argv: list[str] | None = None) -> int:
         return run_autostart(args.action, argv)
 
     config = Config.load(args.config)
+
+    if args.command == "check":
+        # Startoptionen beruecksichtigen, damit der Test dieselbe Lage prueft,
+        # unter der spaeter auch gestartet wird.
+        if args.port:
+            config.server.port = args.port
+        if args.backend:
+            config.capture.backend = args.backend
+        config.validate()
+        from .selftest import main as selftest_main
+
+        return selftest_main(config)
 
     if args.new_pin:
         config.security.pin = generate_pin()
