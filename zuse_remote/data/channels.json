@@ -1,7 +1,67 @@
 {
   "version": 2,
-  "note": "Mitgelieferte Senderliste: deutschsprachige Sender aus Deutschland, Oesterreich und der Schweiz. Alle Eintraege wurden beim Zusammenstellen geprueft - Master-Playlist UND Stream dahinter. Wird beim ersten Start nach channels.json neben der config.json kopiert; eigene Aenderungen dort bleiben von Programmupdates unberuehrt.",
+  "note": "Deutschsprachige Sender aus Deutschland, Oesterreich und der Schweiz. Jeder Eintrag wurde geprueft: Playlist erreichbar, Stream dahinter vorhanden, und im Browser tatsaechlich angespielt. Weiterverteilungen ohne Zustimmung der Sender sind bewusst nicht enthalten - sie sind schlecht transkodiert, ohne CORS-Freigabe und fallen sporadisch aus.",
   "channels": [
+    {
+      "name": "Bibel TV",
+      "url": "https://bibeltv01.iptv-playoutcenter.de/bibeltv01/bibeltv01.stream_all/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": ""
+    },
+    {
+      "name": "Bibel TV Impuls",
+      "url": "https://bibeltv02.iptv-playoutcenter.de/bibeltv02/bibeltv02.stream_1/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "BibelTVImpuls.de@SD"
+    },
+    {
+      "name": "Bibel TV Musik",
+      "url": "https://bibeltv03.iptv-playoutcenter.de/bibeltv03/bibeltv03.stream_1/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "BibelTVMusik.de@SD"
+    },
+    {
+      "name": "Die Neue Zeit TV",
+      "url": "https://bild-und-ton.stream/die-neue-zeit-tv-live/smil:dnz-de.smil/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "DieNeueZeitTV.ch@SD"
+    },
+    {
+      "name": "EchtJetzt TV",
+      "url": "https://bibeltv03.iptv-playoutcenter.de/bibeltv03/bibeltv03.stream_all/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "EchtJetztTV.de@SD"
+    },
+    {
+      "name": "EWTN",
+      "url": "https://cdn3.wowza.com/1/ZUkxSDBrZHlMbjVn/ZkhNRFNZ/hls/live/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "EWTN.de@SD"
+    },
+    {
+      "name": "Immaculata TV",
+      "url": "https://g5nl63z8lpq6-hls-live.5centscdn.com/tvistream/a5586d8ea3b7b021120a05c60dc59876.sdp/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "ImmaculataTV.ch@SD"
+    },
+    {
+      "name": "K-TV",
+      "url": "https://d1pz8zear993v8.cloudfront.net/hlsme/kathtv.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "KTV.at@SD"
+    },
+    {
+      "name": "Light Channel",
+      "url": "http://streamer1.streamhost.org:1935/salive/lctvde/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "LightChannel.de@SD"
+    },
+    {
+      "name": "Sophia TV",
+      "url": "https://bild-und-ton.stream/sophiatv-en/smil:sophia-tv-en.smil/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "SophiaTV.de@SD"
+    },
     {
       "name": "Dokusat",
       "url": "https://muc3.iptv-playoutcenter.de/dokusat/dokusat1/playlist.m3u8",
@@ -147,12 +207,6 @@
       "tvg_id": "AdriaMusicTelevision.de@SD"
     },
     {
-      "name": "Bibel TV Musik",
-      "url": "https://bibeltv03.iptv-playoutcenter.de/bibeltv03/bibeltv03.stream_1/playlist.m3u8",
-      "group": "Musik",
-      "tvg_id": "BibelTVMusik.de@SD"
-    },
-    {
       "name": "DASDING 90.8",
       "url": "https://swrdasdingvr-hls.akamaized.net/hls/live/2018681/dasdingvr/master.m3u8",
       "group": "Musik",
@@ -231,12 +285,6 @@
       "tvg_id": "ZweiMusicTelevision.de@SD"
     },
     {
-      "name": "Bibel TV",
-      "url": "https://bibeltv01.iptv-playoutcenter.de/bibeltv01/bibeltv01.stream_all/playlist.m3u8",
-      "group": "Nachrichten",
-      "tvg_id": ""
-    },
-    {
       "name": "Nachrichten 360",
       "url": "https://cdn-apse1-prod.tsv2.amagi.tv/linear/amg01821-lovetvfast-nachrichten360-samsungde/playlist.m3u8",
       "group": "Nachrichten",
@@ -255,30 +303,6 @@
       "tvg_id": ""
     },
     {
-      "name": "EchtJetzt TV",
-      "url": "https://bibeltv03.iptv-playoutcenter.de/bibeltv03/bibeltv03.stream_all/playlist.m3u8",
-      "group": "Religion",
-      "tvg_id": "EchtJetztTV.de@SD"
-    },
-    {
-      "name": "EWTN",
-      "url": "https://cdn3.wowza.com/1/ZUkxSDBrZHlMbjVn/ZkhNRFNZ/hls/live/playlist.m3u8",
-      "group": "Religion",
-      "tvg_id": "EWTN.de@SD"
-    },
-    {
-      "name": "Light Channel",
-      "url": "http://streamer1.streamhost.org:1935/salive/lctvde/playlist.m3u8",
-      "group": "Religion",
-      "tvg_id": "LightChannel.de@SD"
-    },
-    {
-      "name": "Sophia TV",
-      "url": "https://bild-und-ton.stream/sophiatv-en/smil:sophia-tv-en.smil/playlist.m3u8",
-      "group": "Religion",
-      "tvg_id": "SophiaTV.de@SD"
-    },
-    {
       "name": "Canal Alpha Jura",
       "url": "https://canalalphaju.vedge.infomaniak.com/livecast/ik:canalalphaju/playlist.m3u8",
       "group": "Schweiz",
@@ -291,52 +315,16 @@
       "tvg_id": "CanalAlphaNeuchatel.ch@SD"
     },
     {
-      "name": "Die Neue Zeit TV",
-      "url": "https://bild-und-ton.stream/die-neue-zeit-tv-live/smil:dnz-de.smil/playlist.m3u8",
-      "group": "Schweiz",
-      "tvg_id": "DieNeueZeitTV.ch@SD"
-    },
-    {
-      "name": "Immaculata TV",
-      "url": "https://g5nl63z8lpq6-hls-live.5centscdn.com/tvistream/a5586d8ea3b7b021120a05c60dc59876.sdp/playlist.m3u8",
-      "group": "Schweiz",
-      "tvg_id": "ImmaculataTV.ch@SD"
-    },
-    {
-      "name": "Meteonews",
-      "url": "https://streaming.meteonews.net/hls/stream.m3u8",
-      "group": "Schweiz",
-      "tvg_id": "Meteonews.ch@SD"
-    },
-    {
       "name": "Radio 3i",
       "url": "https://vstream-cdn.ch/hls/radio3i.m3u8",
       "group": "Schweiz",
       "tvg_id": "Radio3i.ch@SD"
     },
     {
-      "name": "SRF zwei",
-      "url": "https://7nyaler.streamhostingcdn.top/stream/51/index.m3u8",
-      "group": "Schweiz",
-      "tvg_id": "SRFzwei.ch@SD"
-    },
-    {
       "name": "More Than Sports TV",
       "url": "https://mts1.iptv-playoutcenter.de/mts/mts-web/playlist.m3u8",
       "group": "Sport",
       "tvg_id": "MoreThanSportsTV.de@SD"
-    },
-    {
-      "name": "Sky Sport Top Event",
-      "url": "https://7nyaler.streamhostingcdn.top/stream/6/index.m3u8",
-      "group": "Sport",
-      "tvg_id": "SkySportTopEvent.de@SD"
-    },
-    {
-      "name": "Sportdigital FUSSBALL",
-      "url": "https://7nyaler.streamhostingcdn.top/stream/15/index.m3u8",
-      "group": "Sport",
-      "tvg_id": "SportdigitalFUSSBALL.de@SD"
     },
     {
       "name": "World of Freesports",
@@ -373,12 +361,6 @@
       "url": "https://frankentv.iptv-playoutcenter.de/frankentv/frankentv.stream_1/playlist.m3u8",
       "group": "Unterhaltung",
       "tvg_id": "FrankenFernsehen.de@SD"
-    },
-    {
-      "name": "kabel eins",
-      "url": "https://dash4.antik.sk/live/test_kabel_eins_tizen/playlist.m3u8",
-      "group": "Unterhaltung",
-      "tvg_id": "kabeleins.de@SD"
     },
     {
       "name": "MC TV",
@@ -439,12 +421,6 @@
       "url": "https://hls1.wtnet.de/noa4hh/apple/wifi6500.m3u8",
       "group": "Unterhaltung",
       "tvg_id": "noa4Hamburg.de@SD"
-    },
-    {
-      "name": "noa4 Norderstedt",
-      "url": "https://hls1.wtnet.de/noa4/apple/wifi6500.m3u8",
-      "group": "Unterhaltung",
-      "tvg_id": "noa4Norderstedt.de@SD"
     },
     {
       "name": "Oberpfalz TV",
@@ -567,12 +543,6 @@
       "tvg_id": "AlexBerlin.de@SD"
     },
     {
-      "name": "Bibel TV Impuls",
-      "url": "https://bibeltv02.iptv-playoutcenter.de/bibeltv02/bibeltv02.stream_1/playlist.m3u8",
-      "group": "Weitere",
-      "tvg_id": "BibelTVImpuls.de@SD"
-    },
-    {
       "name": "labor14",
       "url": "https://5acade5fc0c29.streamlock.net/OKGera/tmbz_live_high.stream/playlist.m3u8",
       "group": "Weitere",
@@ -597,12 +567,6 @@
       "tvg_id": "RAN1.de@SD"
     },
     {
-      "name": "rbb Fernsehen",
-      "url": "https://dash2.antik.sk/live/test_rbb_tizen/playlist.m3u8",
-      "group": "Weitere",
-      "tvg_id": "rbbFernsehen.de@SD"
-    },
-    {
       "name": "RBW",
       "url": "http://58bd5b7a98e04.streamlock.net/medienasa-live/rbw_high/playlist.m3u8",
       "group": "Weitere",
@@ -619,12 +583,6 @@
       "url": "https://regiotv-s.iptv-playoutcenter.de/regiotv-s/regiotv-s.stream_1/playlist.m3u8",
       "group": "Weitere",
       "tvg_id": "RegioTVStuttgart.de@SD"
-    },
-    {
-      "name": "RTL Super",
-      "url": "https://forsizero.github.io/iptv/m3u/superrtlhd.m3u",
-      "group": "Weitere",
-      "tvg_id": "RTLSuper.de@HD"
     },
     {
       "name": "Saarland Fernsehen 1",
@@ -663,12 +621,6 @@
       "tvg_id": "SachsenFernsehenLeipzig.de@SD"
     },
     {
-      "name": "SAT.1 Gold",
-      "url": "https://dash4.antik.sk/live/test_sat_eins_gold_tizen/playlist.m3u8",
-      "group": "Weitere",
-      "tvg_id": "SAT1Gold.de@SD"
-    },
-    {
       "name": "Seenluft24",
       "url": "https://h056.video-stream-hosting.de/easycast7-live/_definst_/mp4:livestreamhd20/playlist.m3u8?ref=",
       "group": "Weitere",
@@ -679,12 +631,6 @@
       "url": "https://bild-und-ton.stream/snj-de/snj-de.smil/.m3u8",
       "group": "Weitere",
       "tvg_id": "SenderNeuJerusalem.de@SD"
-    },
-    {
-      "name": "sixx",
-      "url": "https://dash4.antik.sk/live/test_sixx_tizen/playlist.m3u8",
-      "group": "Weitere",
-      "tvg_id": "sixx.de@SD"
     },
     {
       "name": "Sonnenklar TV",
@@ -825,12 +771,6 @@
       "tvg_id": "FS1Salzburg.at@SD"
     },
     {
-      "name": "K-TV",
-      "url": "https://d1pz8zear993v8.cloudfront.net/hlsme/kathtv.m3u8",
-      "group": "Österreich",
-      "tvg_id": "KTV.at@SD"
-    },
-    {
       "name": "KIT-TV",
       "url": "https://everest.pa-hosting.de:3591/live/joseflive.m3u8",
       "group": "Österreich",
@@ -855,18 +795,6 @@
       "tvg_id": "Okto.at@SD"
     },
     {
-      "name": "ORF 1",
-      "url": "https://7nyaler.streamhostingcdn.top/stream/50/index.m3u8",
-      "group": "Österreich",
-      "tvg_id": "ORF1.at@SD"
-    },
-    {
-      "name": "ORF 2",
-      "url": "http://88.212.15.19/live/test_orf_zwei_tizen/playlist.m3u8",
-      "group": "Österreich",
-      "tvg_id": "ORF2.at@SD"
-    },
-    {
       "name": "R9",
       "url": "https://ms01.w24.at/R9/smil:liveeventR9.smil/playlist.m3u8",
       "group": "Österreich",
@@ -883,12 +811,6 @@
       "url": "https://m317.video-stream-hosting.de/gzSoftware-live/_definst_/smil:livestream.smil/playlist.m3u8",
       "group": "Österreich",
       "tvg_id": "SchladmingDachsteinTV.at@SD"
-    },
-    {
-      "name": "Sky Sport Austria 1",
-      "url": "https://7nyaler.streamhostingcdn.top/stream/31/index.m3u8",
-      "group": "Österreich",
-      "tvg_id": "SkySportAustria1.at@SD"
     },
     {
       "name": "Steiermark TV",

@@ -213,20 +213,6 @@
       "error": ""
     },
     {
-      "name": "WDR Köln",
-      "url": "https://wdrlokalzeit.akamaized.net/hls/live/2023550/wdrlz_koeln/index.m3u8",
-      "group": "Dritte Programme",
-      "tvg_id": "",
-      "favourite": false,
-      "hidden": false,
-      "order": 19,
-      "status": "dead",
-      "resolution": "",
-      "latency_ms": 351,
-      "checked": "2026-08-23T12:00:08",
-      "error": "HTTP 403"
-    },
-    {
       "name": "WDR Ruhr",
       "url": "https://wdrlokalzeit.akamaized.net/hls/live/2018027/wdrlz_essen/index.m3u8",
       "group": "Dritte Programme",
@@ -283,23 +269,9 @@
       "error": ""
     },
     {
-      "name": "SCHLAGER DELUXE",
-      "url": "https://sdn-global-live-streaming-packager-cache.3qsdn.com/26658/26658_264_live.m3u8",
-      "group": "Musik",
-      "tvg_id": "",
-      "favourite": false,
-      "hidden": false,
-      "order": 24,
-      "status": "dead",
-      "resolution": "",
-      "latency_ms": 247,
-      "checked": "2026-08-23T12:00:08",
-      "error": "HTTP 404"
-    },
-    {
       "name": "Bibel TV",
       "url": "https://bibeltv01.iptv-playoutcenter.de/bibeltv01/bibeltv01.stream_all/playlist.m3u8",
-      "group": "Nachrichten",
+      "group": "Christliche Sender",
       "tvg_id": "",
       "favourite": false,
       "hidden": false,
@@ -621,7 +593,7 @@
     {
       "name": "Bibel TV Musik",
       "url": "https://bibeltv03.iptv-playoutcenter.de/bibeltv03/bibeltv03.stream_1/playlist.m3u8",
-      "group": "Musik",
+      "group": "Christliche Sender",
       "tvg_id": "BibelTVMusik.de@SD",
       "favourite": false,
       "hidden": false,
@@ -803,7 +775,7 @@
     {
       "name": "EchtJetzt TV",
       "url": "https://bibeltv03.iptv-playoutcenter.de/bibeltv03/bibeltv03.stream_all/playlist.m3u8",
-      "group": "Religion",
+      "group": "Christliche Sender",
       "tvg_id": "EchtJetztTV.de@SD",
       "favourite": false,
       "hidden": false,
@@ -817,7 +789,7 @@
     {
       "name": "EWTN",
       "url": "https://cdn3.wowza.com/1/ZUkxSDBrZHlMbjVn/ZkhNRFNZ/hls/live/playlist.m3u8",
-      "group": "Religion",
+      "group": "Christliche Sender",
       "tvg_id": "EWTN.de@SD",
       "favourite": false,
       "hidden": false,
@@ -831,7 +803,7 @@
     {
       "name": "Light Channel",
       "url": "http://streamer1.streamhost.org:1935/salive/lctvde/playlist.m3u8",
-      "group": "Religion",
+      "group": "Christliche Sender",
       "tvg_id": "LightChannel.de@SD",
       "favourite": false,
       "hidden": false,
@@ -845,7 +817,7 @@
     {
       "name": "Sophia TV",
       "url": "https://bild-und-ton.stream/sophiatv-en/smil:sophia-tv-en.smil/playlist.m3u8",
-      "group": "Religion",
+      "group": "Christliche Sender",
       "tvg_id": "SophiaTV.de@SD",
       "favourite": false,
       "hidden": false,
@@ -887,7 +859,7 @@
     {
       "name": "Die Neue Zeit TV",
       "url": "https://bild-und-ton.stream/die-neue-zeit-tv-live/smil:dnz-de.smil/playlist.m3u8",
-      "group": "Schweiz",
+      "group": "Christliche Sender",
       "tvg_id": "DieNeueZeitTV.ch@SD",
       "favourite": false,
       "hidden": false,
@@ -901,7 +873,7 @@
     {
       "name": "Immaculata TV",
       "url": "https://g5nl63z8lpq6-hls-live.5centscdn.com/tvistream/a5586d8ea3b7b021120a05c60dc59876.sdp/playlist.m3u8",
-      "group": "Schweiz",
+      "group": "Christliche Sender",
       "tvg_id": "ImmaculataTV.ch@SD",
       "favourite": false,
       "hidden": false,
@@ -909,20 +881,6 @@
       "status": "ok",
       "resolution": "1280x720",
       "latency_ms": 808,
-      "checked": "2026-08-23T12:06:14",
-      "error": ""
-    },
-    {
-      "name": "Meteonews",
-      "url": "https://streaming.meteonews.net/hls/stream.m3u8",
-      "group": "Schweiz",
-      "tvg_id": "Meteonews.ch@SD",
-      "favourite": false,
-      "hidden": false,
-      "order": 69,
-      "status": "ok",
-      "resolution": "eine Spur",
-      "latency_ms": 462,
       "checked": "2026-08-23T12:06:14",
       "error": ""
     },
@@ -941,20 +899,6 @@
       "error": ""
     },
     {
-      "name": "SRF zwei",
-      "url": "https://7nyaler.streamhostingcdn.top/stream/51/index.m3u8",
-      "group": "Schweiz",
-      "tvg_id": "SRFzwei.ch@SD",
-      "favourite": false,
-      "hidden": false,
-      "order": 71,
-      "status": "ok",
-      "resolution": "eine Spur",
-      "latency_ms": 356,
-      "checked": "2026-08-23T12:06:14",
-      "error": ""
-    },
-    {
       "name": "More Than Sports TV",
       "url": "https://mts1.iptv-playoutcenter.de/mts/mts-web/playlist.m3u8",
       "group": "Sport",
@@ -965,34 +909,6 @@
       "status": "ok",
       "resolution": "1920x1080",
       "latency_ms": 659,
-      "checked": "2026-08-23T12:06:14",
-      "error": ""
-    },
-    {
-      "name": "Sky Sport Top Event",
-      "url": "https://7nyaler.streamhostingcdn.top/stream/6/index.m3u8",
-      "group": "Sport",
-      "tvg_id": "SkySportTopEvent.de@SD",
-      "favourite": false,
-      "hidden": false,
-      "order": 73,
-      "status": "ok",
-      "resolution": "eine Spur",
-      "latency_ms": 660,
-      "checked": "2026-08-23T12:06:14",
-      "error": ""
-    },
-    {
-      "name": "Sportdigital FUSSBALL",
-      "url": "https://7nyaler.streamhostingcdn.top/stream/15/index.m3u8",
-      "group": "Sport",
-      "tvg_id": "SportdigitalFUSSBALL.de@SD",
-      "favourite": false,
-      "hidden": false,
-      "order": 74,
-      "status": "ok",
-      "resolution": "eine Spur",
-      "latency_ms": 366,
       "checked": "2026-08-23T12:06:14",
       "error": ""
     },
@@ -1077,20 +993,6 @@
       "status": "ok",
       "resolution": "1920x1080",
       "latency_ms": 850,
-      "checked": "2026-08-23T12:06:14",
-      "error": ""
-    },
-    {
-      "name": "kabel eins",
-      "url": "https://dash4.antik.sk/live/test_kabel_eins_tizen/playlist.m3u8",
-      "group": "Unterhaltung",
-      "tvg_id": "kabeleins.de@SD",
-      "favourite": false,
-      "hidden": false,
-      "order": 82,
-      "status": "ok",
-      "resolution": "eine Spur",
-      "latency_ms": 428,
       "checked": "2026-08-23T12:06:14",
       "error": ""
     },
@@ -1231,20 +1133,6 @@
       "status": "ok",
       "resolution": "eine Spur",
       "latency_ms": 373,
-      "checked": "2026-08-23T12:06:14",
-      "error": ""
-    },
-    {
-      "name": "noa4 Norderstedt",
-      "url": "https://hls1.wtnet.de/noa4/apple/wifi6500.m3u8",
-      "group": "Unterhaltung",
-      "tvg_id": "noa4Norderstedt.de@SD",
-      "favourite": false,
-      "hidden": false,
-      "order": 93,
-      "status": "ok",
-      "resolution": "eine Spur",
-      "latency_ms": 433,
       "checked": "2026-08-23T12:06:14",
       "error": ""
     },
@@ -1531,7 +1419,7 @@
     {
       "name": "Bibel TV Impuls",
       "url": "https://bibeltv02.iptv-playoutcenter.de/bibeltv02/bibeltv02.stream_1/playlist.m3u8",
-      "group": "Weitere",
+      "group": "Christliche Sender",
       "tvg_id": "BibelTVImpuls.de@SD",
       "favourite": false,
       "hidden": false,
@@ -1599,20 +1487,6 @@
       "error": ""
     },
     {
-      "name": "rbb Fernsehen",
-      "url": "https://dash2.antik.sk/live/test_rbb_tizen/playlist.m3u8",
-      "group": "Weitere",
-      "tvg_id": "rbbFernsehen.de@SD",
-      "favourite": false,
-      "hidden": false,
-      "order": 119,
-      "status": "ok",
-      "resolution": "eine Spur",
-      "latency_ms": 284,
-      "checked": "2026-08-23T12:06:14",
-      "error": ""
-    },
-    {
       "name": "RBW",
       "url": "http://58bd5b7a98e04.streamlock.net/medienasa-live/rbw_high/playlist.m3u8",
       "group": "Weitere",
@@ -1651,20 +1525,6 @@
       "status": "ok",
       "resolution": "1920x1080",
       "latency_ms": 980,
-      "checked": "2026-08-23T12:06:14",
-      "error": ""
-    },
-    {
-      "name": "RTL Super",
-      "url": "https://forsizero.github.io/iptv/m3u/superrtlhd.m3u",
-      "group": "Weitere",
-      "tvg_id": "RTLSuper.de@HD",
-      "favourite": false,
-      "hidden": false,
-      "order": 123,
-      "status": "ok",
-      "resolution": "eine Spur",
-      "latency_ms": 484,
       "checked": "2026-08-23T12:06:14",
       "error": ""
     },
@@ -1753,20 +1613,6 @@
       "error": ""
     },
     {
-      "name": "SAT.1 Gold",
-      "url": "https://dash4.antik.sk/live/test_sat_eins_gold_tizen/playlist.m3u8",
-      "group": "Weitere",
-      "tvg_id": "SAT1Gold.de@SD",
-      "favourite": false,
-      "hidden": false,
-      "order": 130,
-      "status": "ok",
-      "resolution": "eine Spur",
-      "latency_ms": 364,
-      "checked": "2026-08-23T12:06:14",
-      "error": ""
-    },
-    {
       "name": "Seenluft24",
       "url": "https://h056.video-stream-hosting.de/easycast7-live/_definst_/mp4:livestreamhd20/playlist.m3u8?ref=",
       "group": "Weitere",
@@ -1791,20 +1637,6 @@
       "status": "ok",
       "resolution": "1024x576",
       "latency_ms": 839,
-      "checked": "2026-08-23T12:06:14",
-      "error": ""
-    },
-    {
-      "name": "sixx",
-      "url": "https://dash4.antik.sk/live/test_sixx_tizen/playlist.m3u8",
-      "group": "Weitere",
-      "tvg_id": "sixx.de@SD",
-      "favourite": false,
-      "hidden": false,
-      "order": 133,
-      "status": "ok",
-      "resolution": "eine Spur",
-      "latency_ms": 386,
       "checked": "2026-08-23T12:06:14",
       "error": ""
     },
@@ -1951,7 +1783,7 @@
     {
       "name": "K-TV",
       "url": "https://d1pz8zear993v8.cloudfront.net/hlsme/kathtv.m3u8",
-      "group": "Österreich",
+      "group": "Christliche Sender",
       "tvg_id": "KTV.at@SD",
       "favourite": false,
       "hidden": false,
@@ -2019,34 +1851,6 @@
       "error": ""
     },
     {
-      "name": "ORF 1",
-      "url": "https://7nyaler.streamhostingcdn.top/stream/50/index.m3u8",
-      "group": "Österreich",
-      "tvg_id": "ORF1.at@SD",
-      "favourite": false,
-      "hidden": false,
-      "order": 149,
-      "status": "ok",
-      "resolution": "eine Spur",
-      "latency_ms": 461,
-      "checked": "2026-08-23T12:06:14",
-      "error": ""
-    },
-    {
-      "name": "ORF 2",
-      "url": "http://88.212.15.19/live/test_orf_zwei_tizen/playlist.m3u8",
-      "group": "Österreich",
-      "tvg_id": "ORF2.at@SD",
-      "favourite": false,
-      "hidden": false,
-      "order": 150,
-      "status": "ok",
-      "resolution": "eine Spur",
-      "latency_ms": 304,
-      "checked": "2026-08-23T12:06:14",
-      "error": ""
-    },
-    {
       "name": "R9",
       "url": "https://ms01.w24.at/R9/smil:liveeventR9.smil/playlist.m3u8",
       "group": "Österreich",
@@ -2085,20 +1889,6 @@
       "status": "ok",
       "resolution": "1280x720",
       "latency_ms": 893,
-      "checked": "2026-08-23T12:06:14",
-      "error": ""
-    },
-    {
-      "name": "Sky Sport Austria 1",
-      "url": "https://7nyaler.streamhostingcdn.top/stream/31/index.m3u8",
-      "group": "Österreich",
-      "tvg_id": "SkySportAustria1.at@SD",
-      "favourite": false,
-      "hidden": false,
-      "order": 154,
-      "status": "ok",
-      "resolution": "eine Spur",
-      "latency_ms": 375,
       "checked": "2026-08-23T12:06:14",
       "error": ""
     },

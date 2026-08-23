@@ -49,6 +49,23 @@ SCAN_WORKERS = 12
 #: unbrauchbar.
 SCAN_TIMEOUT = 8.0
 
+#: Anbieter, die Programme ohne Erlaubnis weiterverteilen.
+#:
+#: Solche Streams sind aus drei Gruenden unbrauchbar, und alle drei sind im
+#: Betrieb aufgetreten: schlecht transkodiert (bei kabel eins klang der Ton
+#: dumpf und zu langsam), ohne CORS-Freigabe, sodass der Browser sie gar nicht
+#: erst laedt, und sporadisch mit 403 abgewiesen. Dazu kommt, dass es sich um
+#: Weiterverteilungen ohne Zustimmung der Sender handelt.
+#:
+#: Wird beim Import uebersprungen. Wer einen solchen Sender bewusst will, kann
+#: ihn weiterhin von Hand eintragen.
+GESPERRTE_HOSTS = (
+    "antik.sk",
+    "streamhostingcdn",
+    "github.io",
+    "githubusercontent.com",
+)
+
 STATUS_UNKNOWN = "unknown"
 STATUS_OK = "ok"
 STATUS_DEAD = "dead"
@@ -354,9 +371,15 @@ class ChannelStore:
 
         hinzu, uebersprungen = 0, 0
 
+        gesperrt = 0
         for name, url, gruppe, kennung in neu:
             if self.find(name) is not None:
                 uebersprungen += 1
+                continue
+            grund = host_gesperrt(url)
+            if grund:
+                log.info("Uebersprungen: %s (%s)", name, grund)
+                gesperrt += 1
                 continue
             with self._lock:
                 order = max((k.order for k in self._channels), default=0) + 1
@@ -366,8 +389,10 @@ class ChannelStore:
 
         if hinzu:
             self.save()
-        log.info("M3U-Import: %d neu, %d bereits vorhanden", hinzu, uebersprungen)
-        return {"added": hinzu, "skipped": uebersprungen, "found": len(neu)}
+        log.info("M3U-Import: %d neu, %d bereits vorhanden, %d gesperrte Quelle",
+                 hinzu, uebersprungen, gesperrt)
+        return {"added": hinzu, "skipped": uebersprungen, "found": len(neu),
+                "blocked": gesperrt}
 
     def import_from_url(self, url: str, default_group: str = "Importiert",
                         single_name: str = "") -> dict:
@@ -468,6 +493,20 @@ def best_resolution(playlist: str) -> str:
         return "eine Spur" if "#EXTINF" in playlist else ""
     breite, hoehe = max(((int(b), int(h)) for b, h in aufloesungen), key=lambda p: p[1])
     return f"{breite}x{hoehe}"
+
+
+def host_gesperrt(url: str) -> str:
+    """Gibt den gesperrten Anbieter zurueck, falls die Adresse zu einem gehoert."""
+    from urllib.parse import urlparse
+    import re
+
+    host = (urlparse(url).hostname or "").lower()
+    for eintrag in GESPERRTE_HOSTS:
+        if eintrag in host:
+            return eintrag
+    if re.match(r"^\d+\.\d+\.\d+\.\d+$", host):
+        return "rohe IP-Adresse"
+    return ""
 
 
 def looks_like_stream(text: str) -> bool:
