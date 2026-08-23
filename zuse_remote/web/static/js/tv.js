@@ -225,18 +225,40 @@
         overlay(name, hoehe ? `${video.videoWidth}×${hoehe}` : "");
       });
 
+      // Wiederholungen begrenzen.
+      //
+      // Vorher rief jeder schwere Netzwerkfehler wieder startLoad() auf -
+      // unbegrenzt. Bei einem Sender, dessen Streams gar nicht mehr
+      // existieren, drehte sich das ewig im Kreis und zeigte immer wieder
+      // "neuer Versuch", ohne je aufzugeben. Genau so verhielt sich DW: die
+      // Master-Playlist kam noch, alle Varianten dahinter waren 404.
+      let versuche = 0;
+      const MAX_VERSUCHE = 4;
+
       hls.on(Hls.Events.ERROR, (evt, data) => {
         if (!data.fatal) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          overlay(name, "Netzwerkfehler – neuer Versuch");
-          hls.startLoad();
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          overlay(name, "Wiedergabefehler – wird behoben");
-          hls.recoverMediaError();
-        } else {
-          overlay(name, "Sender nicht erreichbar");
-          hls.destroy(); hls = null;
+
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR ||
+            data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          versuche += 1;
+          if (versuche > MAX_VERSUCHE) {
+            overlay(name, "Sender liefert kein Bild – im Prüflauf nachsehen");
+            toast(`${name} antwortet nicht mehr`);
+            if (hls) { hls.destroy(); hls = null; }
+            return;
+          }
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            overlay(name, `Netzwerkfehler – Versuch ${versuche} von ${MAX_VERSUCHE}`);
+            hls.startLoad();
+          } else {
+            overlay(name, `Wiedergabefehler – Versuch ${versuche} von ${MAX_VERSUCHE}`);
+            hls.recoverMediaError();
+          }
+          return;
         }
+
+        overlay(name, "Sender nicht erreichbar");
+        hls.destroy(); hls = null;
       });
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       // Safari kann HLS wirklich - und dort gibt es hls.js nicht.

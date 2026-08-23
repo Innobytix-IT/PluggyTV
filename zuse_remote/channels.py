@@ -395,17 +395,30 @@ class ChannelStore:
 # --- Hilfsfunktionen --------------------------------------------------------
 
 def _probe(url: str) -> tuple[str, str, float, str]:
-    """Einen Sender pruefen.
+    """Einen Sender pruefen - die Master-Playlist UND eine Variante dahinter.
 
-    Gibt (Status, beste Aufloesung, Dauer in ms, Fehlertext) zurueck. Geholt
-    wird nur der Anfang der Datei - eine Master-Playlist ist wenige Kilobyte
-    gross, und der eigentliche Videostrom interessiert hier nicht.
+    Gibt (Status, beste Aufloesung, Dauer in ms, Fehlertext) zurueck.
+
+    Warum zwei Abfragen noetig sind: Eine Master-Playlist ist oft eine
+    statische Datei und wird noch lange ausgeliefert, nachdem die eigentlichen
+    Streams dahinter abgeschaltet wurden. Genau das war bei DW der Fall - der
+    Master antwortete mit 200 und vollstaendiger Aufloesungsangabe, waehrend
+    alle fuenf Varianten dahinter 404 lieferten. Der Sender galt damit als
+    erreichbar und blieb im Abspieler trotzdem schwarz.
+
+    Die zweite Abfrage verdoppelt die Dauer des Prueflaufs ungefaehr - von
+    rund einer auf rund zwei Sekunden fuer 40 Sender. Das ist es wert.
     """
+    from urllib.parse import urljoin
+
+    def hole(ziel: str, groesse: int = 65536) -> str:
+        req = urllib.request.Request(ziel, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=SCAN_TIMEOUT) as antwort:
+            return antwort.read(groesse).decode("utf-8", "replace")
+
     begonnen = time.perf_counter()
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=SCAN_TIMEOUT) as antwort:
-            roh = antwort.read(65536).decode("utf-8", "replace")
+        roh = hole(url)
     except urllib.error.HTTPError as exc:
         return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, f"HTTP {exc.code}"
     except urllib.error.URLError as exc:
@@ -413,12 +426,38 @@ def _probe(url: str) -> tuple[str, str, float, str]:
     except Exception as exc:
         return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, type(exc).__name__
 
-    dauer = (time.perf_counter() - begonnen) * 1000
-
     if not roh.lstrip().startswith("#EXTM3U"):
-        return STATUS_DEAD, "", dauer, "Keine gueltige Playlist"
+        return (STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000,
+                "Keine gueltige Playlist")
 
-    return STATUS_OK, best_resolution(roh), dauer, ""
+    aufloesung = best_resolution(roh)
+    zeilen = roh.splitlines()
+
+    # Erste Variante heraussuchen. Gibt es keine, ist das hier schon eine
+    # Spurliste - dann war die eine Abfrage aussagekraeftig genug.
+    variante = None
+    for i, zeile in enumerate(zeilen):
+        if zeile.startswith("#EXT-X-STREAM-INF") and i + 1 < len(zeilen):
+            variante = urljoin(url, zeilen[i + 1].strip())
+            break
+
+    if variante is None:
+        return STATUS_OK, aufloesung, (time.perf_counter() - begonnen) * 1000, ""
+
+    try:
+        medien = hole(variante, 8192)
+    except urllib.error.HTTPError as exc:
+        return (STATUS_DEAD, aufloesung, (time.perf_counter() - begonnen) * 1000,
+                f"Stream fehlt (HTTP {exc.code})")
+    except Exception as exc:
+        return (STATUS_DEAD, aufloesung, (time.perf_counter() - begonnen) * 1000,
+                f"Stream nicht abrufbar ({type(exc).__name__})")
+
+    dauer = (time.perf_counter() - begonnen) * 1000
+    if "#EXTINF" not in medien:
+        return STATUS_DEAD, aufloesung, dauer, "Stream ohne Segmente"
+
+    return STATUS_OK, aufloesung, dauer, ""
 
 
 def best_resolution(playlist: str) -> str:

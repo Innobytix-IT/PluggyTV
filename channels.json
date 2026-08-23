@@ -12,8 +12,8 @@
       "order": 0,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 383,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 682,
+      "checked": "2026-08-23T12:00:07",
       "error": ""
     },
     {
@@ -26,8 +26,8 @@
       "order": 1,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 555,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 803,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -40,8 +40,8 @@
       "order": 2,
       "status": "ok",
       "resolution": "1280x720",
-      "latency_ms": 416,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 568,
+      "checked": "2026-08-23T12:00:07",
       "error": ""
     },
     {
@@ -54,8 +54,8 @@
       "order": 3,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 380,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 802,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -68,8 +68,8 @@
       "order": 4,
       "status": "ok",
       "resolution": "1280x720",
-      "latency_ms": 403,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 729,
+      "checked": "2026-08-23T12:00:07",
       "error": ""
     },
     {
@@ -82,8 +82,8 @@
       "order": 5,
       "status": "ok",
       "resolution": "1280x720",
-      "latency_ms": 328,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 611,
+      "checked": "2026-08-23T12:00:07",
       "error": ""
     },
     {
@@ -96,8 +96,8 @@
       "order": 6,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 395,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 606,
+      "checked": "2026-08-23T12:00:07",
       "error": ""
     },
     {
@@ -110,8 +110,8 @@
       "order": 7,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 257,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 601,
+      "checked": "2026-08-23T12:00:07",
       "error": ""
     },
     {
@@ -124,8 +124,8 @@
       "order": 8,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 247,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 510,
+      "checked": "2026-08-23T12:00:07",
       "error": ""
     },
     {
@@ -138,8 +138,8 @@
       "order": 9,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 196,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 464,
+      "checked": "2026-08-23T12:00:07",
       "error": ""
     },
     {
@@ -152,8 +152,8 @@
       "order": 10,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 255,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 519,
+      "checked": "2026-08-23T12:00:07",
       "error": ""
     },
     {
@@ -166,8 +166,8 @@
       "order": 11,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 334,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 648,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -180,8 +180,8 @@
       "order": 12,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 406,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 579,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -194,8 +194,8 @@
       "order": 13,
       "status": "ok",
       "resolution": "1280x720",
-      "latency_ms": 450,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 747,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -208,8 +208,8 @@
       "order": 14,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 545,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 488,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -222,8 +222,8 @@
       "order": 15,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 437,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 641,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -236,8 +236,8 @@
       "order": 16,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 371,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 533,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -250,8 +250,8 @@
       "order": 17,
       "status": "dead",
       "resolution": "",
-      "latency_ms": 244,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 181,
+      "checked": "2026-08-23T12:00:08",
       "error": "[Errno 11001] getaddrinfo failed"
     },
     {
@@ -264,8 +264,8 @@
       "order": 18,
       "status": "dead",
       "resolution": "",
-      "latency_ms": 243,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 129,
+      "checked": "2026-08-23T12:00:08",
       "error": "[Errno 11001] getaddrinfo failed"
     },
     {
@@ -278,8 +278,8 @@
       "order": 19,
       "status": "dead",
       "resolution": "",
-      "latency_ms": 475,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 351,
+      "checked": "2026-08-23T12:00:08",
       "error": "HTTP 403"
     },
     {
@@ -292,8 +292,8 @@
       "order": 20,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 419,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 710,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -306,8 +306,8 @@
       "order": 21,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 379,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 536,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -320,8 +320,8 @@
       "order": 22,
       "status": "ok",
       "resolution": "1280x720",
-      "latency_ms": 347,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 636,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -334,8 +334,8 @@
       "order": 23,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 303,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 565,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -348,8 +348,8 @@
       "order": 24,
       "status": "dead",
       "resolution": "",
-      "latency_ms": 231,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 247,
+      "checked": "2026-08-23T12:00:08",
       "error": "HTTP 404"
     },
     {
@@ -362,8 +362,8 @@
       "order": 25,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 449,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 698,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -376,8 +376,8 @@
       "order": 26,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 239,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 480,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -390,8 +390,8 @@
       "order": 27,
       "status": "ok",
       "resolution": "1280x720",
-      "latency_ms": 381,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 593,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -404,8 +404,8 @@
       "order": 28,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 349,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 511,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -418,8 +418,8 @@
       "order": 29,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 337,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 508,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -432,8 +432,8 @@
       "order": 30,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 384,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 472,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -446,8 +446,8 @@
       "order": 31,
       "status": "ok",
       "resolution": "1280x720",
-      "latency_ms": 326,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 405,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -460,8 +460,8 @@
       "order": 32,
       "status": "ok",
       "resolution": "1280x720",
-      "latency_ms": 314,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 430,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -474,13 +474,13 @@
       "order": 33,
       "status": "ok",
       "resolution": "1280x720",
-      "latency_ms": 346,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 413,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
       "name": "DW (Deutsche Welle)",
-      "url": "https://dwamdstream111.akamaized.net/hls/live/2017972/dwstream111/index.m3u8",
+      "url": "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8",
       "group": "Öffentlich-rechtlich",
       "tvg_id": "",
       "favourite": false,
@@ -488,8 +488,8 @@
       "order": 34,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 286,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 363,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -502,8 +502,8 @@
       "order": 35,
       "status": "ok",
       "resolution": "1920x1080",
-      "latency_ms": 278,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 408,
+      "checked": "2026-08-23T12:00:09",
       "error": ""
     },
     {
@@ -516,8 +516,8 @@
       "order": 36,
       "status": "ok",
       "resolution": "1280x720",
-      "latency_ms": 234,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 247,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -530,8 +530,8 @@
       "order": 37,
       "status": "ok",
       "resolution": "1280x720",
-      "latency_ms": 162,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 109,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -544,8 +544,8 @@
       "order": 38,
       "status": "ok",
       "resolution": "1280x720",
-      "latency_ms": 68,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 165,
+      "checked": "2026-08-23T12:00:08",
       "error": ""
     },
     {
@@ -558,8 +558,8 @@
       "order": 39,
       "status": "ok",
       "resolution": "1280x720",
-      "latency_ms": 61,
-      "checked": "2026-08-23T11:31:46",
+      "latency_ms": 175,
+      "checked": "2026-08-23T12:00:09",
       "error": ""
     }
   ]
