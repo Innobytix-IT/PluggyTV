@@ -87,6 +87,18 @@
     </div>
   </div>
 
+  <!-- Zeilenmenue. Erscheint beim langen Druecken auf einen Sender und
+       ersetzt die Symbole, die frueher in jeder einzelnen Zeile standen. -->
+  <div id="row-sheet" class="sheet">
+    <div class="sheet-inner rowmenu">
+      <h2 id="row-title">Sender</h2>
+      <div id="row-actions"></div>
+      <div class="sheet-buttons">
+        <button class="btn" id="row-cancel">Schlie&szlig;en</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast"></div>
   <script src="{{ url_for('static', filename='vendor/hls.min.js') }}"></script>
   <script src="{{ url_for('static', filename='js/tv.js') }}"></script>

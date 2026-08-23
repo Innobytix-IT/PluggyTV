@@ -148,6 +148,25 @@ zieht sofort nach - ohne die ganze Liste neu aufzubauen, sonst verrisse bei
 jedem Senderwechsel der Bildlauf.
 
 
+### Langes Druecken statt Symbole in jeder Zeile
+
+Jede der 145 Zeilen trug frueher zwei Knoepfe am rechten Rand, Favorit und
+Ausblenden. Auf dem Touchscreen an der Wand waren das vor allem zwei
+Knoepfe, die man traf, wenn man umschalten wollte - und einer davon laesst
+den Sender verschwinden. Jetzt gehoert die ganze Zeile dem Umschalten;
+alles andere kommt nach 500 ms Halten in einem Menue mit fingergrossen
+Feldern. Am Schreibtisch fuehrt auch die rechte Maustaste dorthin.
+
+Was der Sender ist, steht weiter in der Zeile - aber nur noch als
+Kennzeichen, nicht als Knopf.
+
+Zwei Fallen dabei, beide geloest: Wandert der Finger mehr als 12 px, gilt
+es als Wischen und das Menue bleibt weg, sonst waere jeder Bildlauf durch
+die Liste ein langes Druecken. Und steht ein Dialog offen, gehoeren die
+Tasten ihm - sonst blaettert die Pfeiltaste dahinter weiter und man aendert
+die Kennung eines ganz anderen Senders.
+
+
 ---
 
 ## Automatisierte Tests

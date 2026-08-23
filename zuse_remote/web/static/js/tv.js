@@ -592,13 +592,22 @@
     });
     zeile.appendChild(mitte);
 
-    zeile.appendChild(actionButton("★", kanal.favourite, "favourite", kanal));
-    zeile.appendChild(actionButton(kanal.hidden ? "🚫" : "👁", kanal.hidden, "hidden", kanal));
+    // Nur noch anzeigen, was zutrifft - und nichts, was man treffen kann.
+    // Bedient wird ueber das lange Druecken.
+    if (kanal.favourite || kanal.hidden) {
+      const marke = document.createElement("span");
+      marke.className = "cmark";
+      marke.textContent = (kanal.favourite ? "★" : "") + (kanal.hidden ? "🚫" : "");
+      zeile.appendChild(marke);
+    }
     return zeile;
   }
 
-  /** Kennzeichen am Server setzen und Liste auffrischen. */
-  async function setFlagRemote(name, feld, wert) {
+  /** Kennzeichen am Server setzen und Liste auffrischen.
+   *
+   * `melden` steuert, ob es dazu eine Einblendung gibt.
+   */
+  async function setFlagRemote(name, feld, wert, melden = false) {
     try {
       const antwort = await fetch("/api/channels/flag", {
         method: "POST", credentials: "same-origin",
@@ -606,40 +615,77 @@
         body: JSON.stringify({ name, field: feld, value: wert }),
       });
       const daten = await antwort.json();
-      if (daten.channels) applyChannels(filterHidden(daten.channels));
+      if (!daten.channels) return;
+
+      if (melden && feld === "hidden" && wert) {
+        // Mit Ruecknahme, siehe toast(): einen Sender loszuwerden ist der
+        // Griff, den man am ehesten bereut.
+        toast(`${name} ausgeblendet`, () => setFlagRemote(name, "hidden", false));
+      } else if (melden && feld === "favourite") {
+        toast(wert ? `${name} als Favorit gemerkt` : `${name} ist kein Favorit mehr`);
+      }
+      applyChannels(filterHidden(daten.channels));
     } catch (err) { toast("Änderung fehlgeschlagen"); }
   }
 
-  function actionButton(zeichen, aktiv, feld, kanal) {
-    const knopf = document.createElement("button");
-    knopf.className = "cact" + (aktiv ? " on" : "");
-    knopf.textContent = zeichen;
-    knopf.title = feld === "favourite" ? "Favorit" : "Ausblenden";
-    knopf.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      try {
-        const antwort = await fetch("/api/channels/flag", {
-          method: "POST", credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: kanal.name, field: feld, value: !aktiv }),
-        });
-        const daten = await antwort.json();
-        if (daten.channels) {
-          if (feld === "hidden" && !aktiv) {
-            // Mit Ruecknahme, siehe toast(): der Fehlgriff aufs Auge-Symbol
-            // ist die haeufigste Art, einen Sender versehentlich loszuwerden.
-            toast(`${kanal.name} ausgeblendet`,
-                  () => setFlagRemote(kanal.name, "hidden", false));
-          } else if (feld === "favourite") {
-            toast(aktiv ? `${kanal.name} ist kein Favorit mehr`
-                        : `${kanal.name} als Favorit gemerkt`);
-          }
-          applyChannels(filterHidden(daten.channels));
-        }
-      } catch (err) { toast("Änderung fehlgeschlagen"); }
-    });
-    return knopf;
+  /* --- Zeilenmenue --------------------------------------------------------
+   *
+   * Frueher hatte jede der 145 Zeilen zwei Symbole am rechten Rand. Auf dem
+   * Touchscreen an der Wand waren das vor allem zwei Knoepfe, die man traf,
+   * wenn man eigentlich umschalten wollte - und einer davon blendet den
+   * Sender aus. Jetzt gehoert die ganze Zeile dem Umschalten, alles andere
+   * kommt beim langen Druecken.
+   */
+
+  const HALTEDAUER = 500;     // ms, bis das Menue kommt
+  const WACKELN = 12;         // px, die der Finger dabei abweichen darf
+
+  let halteTimer = null, halteStart = null, halteZeile = null;
+  let langGedrueckt = false;
+
+  function halteAbbrechen() {
+    clearTimeout(halteTimer);
+    halteTimer = null;
+    halteStart = null;
+    if (halteZeile) halteZeile.classList.remove("pressing");
+    halteZeile = null;
   }
+
+  function openRowMenu(name) {
+    const kanal = channels.find((c) => c.name === name);
+    if (!kanal) return;
+
+    $("#row-title").textContent = kanal.name;
+    const felder = $("#row-actions");
+    felder.innerHTML = "";
+
+    const eintraege = [
+      { sym: "★", feld: "favourite", wert: !kanal.favourite,
+        text: kanal.favourite ? "Favorit aufheben" : "Als Favorit merken",
+        sub: kanal.favourite ? "steht dann nicht mehr ganz oben"
+                             : "steht dann ganz oben in der Liste" },
+      { sym: kanal.hidden ? "👁" : "🚫", feld: "hidden", wert: !kanal.hidden,
+        text: kanal.hidden ? "Wieder einblenden" : "Ausblenden",
+        sub: kanal.hidden ? "erscheint dann wieder in der Liste"
+                          : "verschwindet aus der Liste, bleibt aber erhalten" },
+    ];
+
+    eintraege.forEach((e) => {
+      const knopf = document.createElement("button");
+      knopf.className = "rowact";
+      knopf.innerHTML = `<span class="sym">${e.sym}</span>` +
+                        `<span>${e.text}<span class="sub">${e.sub}</span></span>`;
+      knopf.addEventListener("click", () => {
+        closeRowMenu();
+        setFlagRemote(kanal.name, e.feld, e.wert, true);
+      });
+      felder.appendChild(knopf);
+    });
+
+    $("#row-sheet").classList.add("open");
+  }
+
+  function closeRowMenu() { $("#row-sheet").classList.remove("open"); }
 
   function filterHidden(daten) {
     // Der Server liefert bei Änderungen immer alles mit; hier wird gefiltert,
@@ -851,6 +897,70 @@
   $("#btn-import").addEventListener("click", () => $("#import-sheet").classList.add("open"));
   $("#import-cancel").addEventListener("click", () => $("#import-sheet").classList.remove("open"));
   $("#import-go").addEventListener("click", runImport);
+  /* --- Langes Druecken ----------------------------------------------------
+   *
+   * An der Liste selbst, nicht an jeder Zeile: bei 145 Sendern waeren das
+   * sonst hunderte Zuhoerer, die bei jedem Neuaufbau der Liste neu haengen.
+   *
+   * Der Finger darf dabei nicht wandern - sonst waere jedes Wischen durch
+   * die Liste ein langes Druecken. Deshalb WACKELN als Toleranz und
+   * pointercancel als Abbruch: genau das schickt der Browser, wenn er die
+   * Geste als Bildlauf uebernimmt.
+   */
+  const liste = $("#channel-list");
+
+  liste.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const zeile = e.target.closest(".chan");
+    if (!zeile) return;
+
+    langGedrueckt = false;
+    halteZeile = zeile;
+    halteStart = { x: e.clientX, y: e.clientY };
+    zeile.classList.add("pressing");
+
+    halteTimer = setTimeout(() => {
+      const name = zeile.dataset.name;
+      langGedrueckt = true;               // den folgenden Klick verschlucken
+      halteAbbrechen();
+      if (navigator.vibrate) navigator.vibrate(12);
+      openRowMenu(name);
+    }, HALTEDAUER);
+  });
+
+  liste.addEventListener("pointermove", (e) => {
+    if (!halteStart) return;
+    if (Math.abs(e.clientX - halteStart.x) > WACKELN ||
+        Math.abs(e.clientY - halteStart.y) > WACKELN) halteAbbrechen();
+  });
+
+  ["pointerup", "pointercancel", "pointerleave"].forEach((art) =>
+    liste.addEventListener(art, halteAbbrechen));
+  liste.addEventListener("scroll", halteAbbrechen, { passive: true });
+
+  // Rechtsklick am Schreibtisch fuehrt zum selben Menue - und das des
+  // Browsers bleibt weg, sonst erschienen beim Halten zwei uebereinander.
+  liste.addEventListener("contextmenu", (e) => {
+    const zeile = e.target.closest(".chan");
+    if (!zeile) return;
+    e.preventDefault();
+    halteAbbrechen();
+    openRowMenu(zeile.dataset.name);
+  });
+
+  // Der Klick nach einem langen Druecken darf nicht auch noch umschalten.
+  liste.addEventListener("click", (e) => {
+    if (!langGedrueckt) return;
+    langGedrueckt = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  $("#row-cancel").addEventListener("click", closeRowMenu);
+  $("#row-sheet").addEventListener("click", (e) => {
+    if (e.target.id === "row-sheet") closeRowMenu();
+  });
+
   $("#import-sheet").addEventListener("click", (e) => {
     if (e.target.id === "import-sheet") e.currentTarget.classList.remove("open");
   });
@@ -858,6 +968,19 @@
   // Tastatur am Surface - wie im alten Portal
   document.addEventListener("keydown", (e) => {
     if (e.target.matches("input, textarea")) return;
+
+    // Steht ein Dialog offen, gehoeren die Tasten ihm. Sonst schaltete die
+    // Pfeiltaste hinter dem Zeilenmenue weiter und man aendert die Kennung
+    // eines ganz anderen Senders.
+    const offen = document.querySelector(".sheet.open");
+    if (offen) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        offen.classList.remove("open");
+      }
+      return;
+    }
+
     switch (e.key) {
       case " ":         e.preventDefault(); actions.playpause(); break;
       case "f": case "F": actions.fullscreen(); break;

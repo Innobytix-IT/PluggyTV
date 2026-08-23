@@ -248,8 +248,25 @@ body.portal.collapsed #sidebar { margin-right: -400px; }
   font-size: 1.05rem;
   text-align: left;
   cursor: pointer;
+
+  /* Langes Druecken gehoert uns, nicht dem Browser: ohne das markiert er
+     beim Halten den Sendernamen und blendet sein eigenes Menue ein.
+     pan-y bleibt erlaubt, sonst liesse sich die Liste nicht mehr wischen. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
 }
 .chan:active { background: var(--surface); }
+
+/* Haelt der Finger, waechst die Zeile kurz an - die Rueckmeldung, dass
+   gleich das Menue kommt. Ohne sie fuehlt sich das Halten wie ein
+   haengender Klick an. */
+.chan.pressing {
+  border-color: var(--accent);
+  transform: scale(.98);
+  transition: transform .45s ease-out;
+}
 
 .chan.playing {
   border-color: var(--accent);
@@ -272,21 +289,17 @@ body.portal.collapsed #sidebar { margin-right: -400px; }
 .cmeta .hd { color: var(--ok); font-weight: 700; }
 .cmeta .bad { color: #ff8a80; }
 
-/* Aktionen rechts in der Zeile: gross genug, um sie mit dem Finger zu treffen,
-   ohne versehentlich den Sender zu wechseln. */
-.cact {
+/* Frueher standen hier .cact - zwei Symbole in jeder der 145 Zeilen. Auf
+   dem Touchscreen waren sie vor allem eines: die Knoepfe, die man traf,
+   wenn man umschalten wollte. Beides steckt jetzt im Zeilenmenue. */
+
+/* Kennzeichen statt Knopf: nur noch anzeigen, nicht mehr bedienen. */
+.cmark {
   flex: 0 0 auto;
-  width: 48px; height: 48px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: #555;
-  font-size: 1.2rem;
-  cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
+  color: var(--warn);
+  font-size: .95rem;
+  opacity: .85;
 }
-.cact:active { background: var(--surface); }
-.cact.on { color: var(--warn); }
 
 #summary {
   flex: 0 0 auto;
@@ -330,6 +343,28 @@ body.portal.collapsed #sidebar { margin-right: -400px; }
 .sheet-buttons .btn { height: 52px; font-size: 1rem; }
 
 #import-result { margin-top: 14px; font-size: .85rem; color: var(--text-dim); }
+
+/* --- Zeilenmenue ---------------------------------------------------------- */
+.sheet-inner.rowmenu { width: min(420px, 92vw); }
+.rowmenu h2 {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#row-actions { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.rowact {
+  display: flex; align-items: center; gap: 14px;
+  width: 100%; min-height: 58px;
+  padding: 10px 16px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  font: inherit; font-size: 1rem;
+  text-align: left;
+  cursor: pointer;
+}
+.rowact:active { background: var(--surface); }
+.rowact .sym { font-size: 1.35rem; width: 28px; text-align: center; flex: 0 0 auto; }
+.rowact .sub { display: block; font-size: .74rem; color: var(--text-dim); margin-top: 2px; }
 #import-result.ok { color: var(--ok); }
 #import-result.bad { color: #ff8a80; }
 
