@@ -871,6 +871,18 @@ class _Connection:
             ok, message = self._tv.switch_to(str(data.get("channel", "")))
             self._send_json({"t": "tv", "ok": ok, "msg": message,
                              "current": self._tv.current_channel()})
+        elif self._apps.laeuft():
+            # Eine Fremd-App liegt vor dem Portal. Ein Portalbefehl ginge dann
+            # ins Verdeckte: Hoch und Runter wuerden hinter Joyn durch die
+            # Senderliste blaettern, und OK wuerde dort umschalten, ohne dass
+            # jemand es sieht.
+            #
+            # Stattdessen dasselbe wie bei fehlendem Portal: ablehnen, damit
+            # die Fernbedienung ihre Ersatztaste schickt. Die geht ans
+            # Betriebssystem und damit an das Fenster, das wirklich vorn ist.
+            # Die Pfeiltasten steuern so Joyn, nicht die Senderliste.
+            self._send_json({"t": "tv", "ok": False,
+                             "msg": "Fremd-App im Vordergrund"})
         else:
             # Steuerbefehle wie Pause oder Vollbild an die Portalseite geben.
             count = self._tv.broadcast({"t": action})

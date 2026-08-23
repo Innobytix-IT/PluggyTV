@@ -250,6 +250,18 @@ werden Joyn, ARD Mediathek und ZDF Mediathek; ein weiterer ist ein Eintrag
 aus Kennung, Name, Adresse und Symbol - kein Umbau am Bedienfeld. Wer die
 Liste leert, bekommt sie nicht wieder aufgedraengt.
 
+**Die Fernbedienung bedient auch die Fremd-App.** Das war zuerst falsch: Hoch,
+Runter und OK sprechen seit kurzem das Portal an - und das liegt hinter Joyn.
+Man haette also unsichtbar durch die Senderliste geblaettert, waehrend vorn
+etwas anderes stand, und OK haette dort umgeschaltet.
+
+Jetzt lehnt der Server Portalbefehle ab, solange eine Fremd-App vorn liegt.
+Damit greift dieselbe Ersatztaste wie bei geschlossenem Portal: Hoch wird
+zur Pfeiltaste, OK zu Enter, Play/Pause zur Leertaste - und die gehen ans
+Betriebssystem, also an das Fenster, das wirklich vorn ist. Links und Rechts
+waren ohnehin schon Tasten. Der Umweg ueber das Touchfeld ist damit nicht
+noetig, aber weiterhin moeglich.
+
 Geschickt wird ueber die Verbindung nur die **Kennung**, nie eine Adresse.
 Sonst waere das ein Knopf, mit dem sich der Browser am Fernseher auf jede
 beliebige Seite schicken laesst.
