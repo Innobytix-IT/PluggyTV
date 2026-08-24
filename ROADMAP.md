@@ -455,6 +455,37 @@ Deshalb ersetzt der Name den QR-Code nicht, er tritt daneben. Auf Android
 bleibt der QR-Code der Weg.
 
 
+### Rauchtest der Oberflaeche
+
+Zwei Fehler sind heute lautlos passiert, und beide fand der Anwender, nicht
+die Werkzeuge: tv.js war nach einem fehlgeschlagenen Schreibvorgang 0 Byte
+gross - `node --check` meldete "Syntax ok", denn eine leere Datei ist
+gueltiges JavaScript. Und Jinja hielt eine Vorlage im Speicher, sodass die
+Datei `data-repeat` siebenmal enthielt und der Server es null Mal auslieferte.
+
+`python -m opentv check` prueft deshalb jetzt auch die Oberflaeche, und zwar
+das **Ausgelieferte**, nicht die Datei:
+
+* jede Datei da, gross genug, und mit den Marken darin, die sie braucht
+* beide Seiten vollstaendig
+* jeder Knopf gegen seine Gegenstelle - je Knopf, nicht je Attribut, denn ein
+  `data-tv`, das die Portalseite nicht kennt, ist in Ordnung, sofern eine
+  Ersatztaste dabeisteht. Genau so arbeiten Links und Rechts.
+
+Laeuft ein Server, wird der gefragt; sonst wird einer im Speicher gebaut.
+Der laufende ist der aussagekraeftigere Fall - nur dort faellt auf, wenn eine
+alte Fassung im Speicher haengt.
+
+**Der Test hat sich beim ersten Probelauf selbst blamiert**, und das war
+lehrreich: bei leerer tv.js warf er eine Ausnahme und riss den ganzen
+Selbsttest mit. Statt eines Berichts kam ein Stacktrace - beim einzigen
+Fehler, fuer den er gebaut wurde. Jetzt faengt `_sicher()` jede Pruefung ab:
+ein Absturz wird zu einem Befund, der Rest des Berichts bleibt lesbar.
+
+Geprueft mit drei absichtlichen Beschaedigungen: leere tv.js, fehlende Marke
+in der Vorlage, Knopf ohne Gegenstelle. Alle drei werden gemeldet.
+
+
 ---
 
 ## Automatisierte Tests

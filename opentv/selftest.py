@@ -330,6 +330,233 @@ def _port_in_use(port: int) -> bool:
         return pruefer.connect_ex(("127.0.0.1", port)) == 0
 
 
+
+# --- Die Oberflaeche selbst -------------------------------------------------
+
+#: Was in jeder Datei vorkommen MUSS, damit sie brauchbar ist.
+#:
+#: Anlass sind zwei Fehler aus dem Betrieb, die beide lautlos passierten und
+#: die beide der Anwender fand, nicht die Werkzeuge:
+#:
+#: 1. tv.js war nach einem fehlgeschlagenen Schreibvorgang 0 Byte gross.
+#:    `node --check` meldete "Syntax ok" - eine leere Datei ist gueltiges
+#:    JavaScript. Das Portal lud, zeigte aber nichts.
+#: 2. Jinja hielt eine uebersetzte Vorlage im Speicher. remote.html enthielt
+#:    data-repeat siebenmal, der Server lieferte es null Mal. Man sucht den
+#:    Fehler dann im Browser, wo keiner ist.
+#:
+#: Gegen beides hilft dasselbe: nachsehen, ob im *Ausgelieferten* steht, was
+#: drinstehen muss. Nicht in der Datei - im Ausgelieferten.
+PFLICHTINHALTE = {
+    "/static/js/tv.js": (30000, [
+        "function play(", "const actions = {", "function warteAufPlatz",
+        "async function meldeWiedergabe", "function versionsWache",
+    ]),
+    "/static/js/remote.js": (25000, [
+        "function versionsWache", "ersatzTaste", "function wiederholStart",
+        "const Apps = {",
+    ]),
+    "/static/css/app.css": (8000, [".btn", ".appact", ".sheet"]),
+    "/static/css/tv.css": (8000, [".chan", "body.nohandle", "#linkstate.ok"]),
+    "/static/vendor/hls.min.js": (300000, ["Hls"]),
+}
+
+#: Marken in den Seiten selbst.
+SEITEN_INHALTE = {
+    "/": (['data-tv="up"', 'data-app="esc"', 'id="apps-open"', "data-repeat"],),
+    "/tv": (['name="referrer"', "no-referrer", 'name="opentv-assets"',
+             'id="channel-list"'],),
+}
+
+
+def check_web(config) -> Section:
+    """Prueft, ob die Oberflaeche wirklich ausgeliefert wird - und vollstaendig.
+
+    Fragt einen laufenden Server, wenn einer da ist; sonst wird einer im
+    Speicher gebaut. Der laufende ist der aussagekraeftigere Fall: nur dort
+    faellt auf, wenn der Server eine alte Fassung im Speicher haelt.
+    """
+    s = Section("Oberflaeche")
+
+    hole, quelle = _web_zugang(config, s)
+    if hole is None:
+        return s
+    s.add(INFO, "Geprueft wird", quelle)
+
+    # 1. Dateien: da, gross genug, und mit dem Noetigen drin
+    for pfad, (mindestgroesse, marken) in PFLICHTINHALTE.items():
+        code, text = hole(pfad)
+        name = pfad.rsplit("/", 1)[-1]
+        if code != 200:
+            s.add(FAIL, name, f"HTTP {code}",
+                  "Datei fehlt oder wird nicht ausgeliefert")
+            continue
+        if len(text) < mindestgroesse:
+            s.add(FAIL, name, f"nur {len(text)} Zeichen, erwartet mindestens "
+                              f"{mindestgroesse}",
+                  "Datei ist verstuemmelt - beim Schreiben etwas schiefgegangen?")
+            continue
+        fehlend = [m for m in marken if m not in text]
+        if fehlend:
+            s.add(FAIL, name, f"{len(text)} Zeichen, aber es fehlt: "
+                              + ", ".join(fehlend),
+                  "Eine aeltere Fassung wird ausgeliefert")
+        else:
+            s.add(OK, name, f"{len(text)} Zeichen, alle {len(marken)} Marken da")
+
+    # 2. Seiten
+    for pfad, (marken,) in SEITEN_INHALTE.items():
+        code, text = hole(pfad)
+        name = {"/": "Fernbedienung", "/tv": "TV-Portal"}[pfad]
+        if code != 200:
+            s.add(FAIL, name, f"HTTP {code}",
+                  "Ohne Anmeldung nicht erreichbar? trust_local pruefen")
+            continue
+        fehlend = [m for m in marken if m not in text]
+        if fehlend:
+            s.add(FAIL, name, "es fehlt: " + ", ".join(fehlend),
+                  "Vorlage veraltet - haelt der Server sie im Speicher?")
+        else:
+            s.add(OK, name, f"vollstaendig ({len(text)} Zeichen)")
+
+    # 3. Knoepfe gegen ihre Gegenstelle
+    _check_knoepfe(s, hole)
+    return s
+
+
+def _web_zugang(config, s: Section):
+    """Zugang zur Oberflaeche besorgen: laufender Server oder einer im Speicher."""
+    port = config.server.port
+    if _port_in_use(port):
+        import urllib.error
+        import urllib.request
+
+        def hole(pfad: str) -> tuple[int, str]:
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}{pfad}",
+                                            timeout=10) as antwort:
+                    return antwort.status, antwort.read().decode("utf-8", "replace")
+            except urllib.error.HTTPError as exc:
+                return exc.code, ""
+            except Exception:
+                return 0, ""
+
+        return hole, f"laufender Server auf Port {port}"
+
+    try:
+        from .server import create_app
+
+        app, capture, _tv = create_app(config)
+        client = app.test_client()
+
+        def hole(pfad: str) -> tuple[int, str]:
+            antwort = client.get(pfad, environ_base={"REMOTE_ADDR": "127.0.0.1"})
+            return antwort.status_code, antwort.get_data(as_text=True)
+
+        return hole, "frisch gebauter Server (kein laufender gefunden)"
+    except Exception as exc:
+        s.add(FAIL, "Oberflaeche", f"nicht pruefbar: {type(exc).__name__}: {exc}")
+        return None, ""
+
+
+def _check_knoepfe(s: Section, hole) -> None:
+    """Jeden Knopf gegen das pruefen, was ihn empfangen muss.
+
+    Genau daran scheiterten CC, Play/Pause, Hoch, Runter, OK und ESC: der
+    Knopf schickte etwas, das niemand entgegennahm, und es passierte
+    kommentarlos nichts. Von Hand faellt das erst im Wohnzimmer auf.
+
+    Geprueft wird je Knopf, nicht je Attribut - denn ob ein Befehl
+    ankommt, haengt von der Kombination ab. Ein `data-tv`, das die
+    Portalseite nicht kennt, ist in Ordnung, sofern der Knopf eine
+    Ersatztaste mitbringt: dann lehnt der Server ab und die Taste geht
+    ans Betriebssystem. Genau so arbeiten Links und Rechts.
+    """
+    import re
+
+    code, html = hole("/")
+    if code != 200 or not html:
+        s.add(WARN, "Knoepfe", "Fernbedienung nicht abrufbar, uebersprungen")
+        return
+
+    code, tvjs = hole("/static/js/tv.js")
+    code2, remotejs = hole("/static/js/remote.js")
+    if code != 200 or code2 != 200:
+        s.add(WARN, "Knoepfe", "Skripte nicht abrufbar, uebersprungen")
+        return
+
+    from .server import APP_TASTEN, HOTKEYS, ZEIGER
+
+    try:
+        from .inputs.win32 import VK as tasten
+    except Exception:
+        from .inputs.portable import _build_key_map
+
+        tasten = _build_key_map()
+
+    # Nicht .index(): bei einer verstuemmelten tv.js wirft das, und dann
+    # zerbricht der ganze Selbsttest an genau dem Fehler, den er melden soll.
+    # Statt eines Berichts bekaeme man einen Stacktrace - der Ratloseste aller
+    # Ausgaenge. Genau so ist es beim ersten Probelauf passiert.
+    beginn = tvjs.find("const actions = {")
+    if beginn < 0:
+        s.add(FAIL, "Knoepfe", "tv.js enthaelt keine Befehlsliste",
+              "Die Datei ist unbrauchbar - siehe den Befund zu tv.js oben")
+        return
+
+    portal_aktionen = set(re.findall(
+        r"^    (\w+)\(\)", tvjs[beginn:], re.M)) | {"switch"}
+    app_aktionen = set(APP_TASTEN) | {"front", "back", "start"}
+
+    fehler: list[str] = []
+    ueber_ersatz = 0
+    gepruefte = 0
+
+    for knopf in re.findall(r"<button[^>]*>", html):
+        merkmale = dict(re.findall(r'data-([\w-]+)="([^"]*)"', knopf))
+        kennung = (re.search(r'id="([^"]+)"', knopf) or [None, ""])[1]
+        if not merkmale and not kennung:
+            continue
+        gepruefte += 1
+        ersatz = merkmale.get("fallback-key", "")
+
+        if ersatz and ersatz not in tasten:
+            fehler.append(f"Ersatztaste {ersatz} kennt die Tastentabelle nicht")
+
+        if "tv" in merkmale:
+            wert = merkmale["tv"]
+            if wert in portal_aktionen:
+                pass
+            elif wert in ZEIGER and ersatz:
+                ueber_ersatz += 1      # Zeigermodus, sonst Ersatztaste
+            elif ersatz:
+                ueber_ersatz += 1
+            else:
+                fehler.append(f"data-tv={wert} kennt weder tv.js noch gibt es "
+                              "eine Ersatztaste")
+        elif "key" in merkmale and merkmale["key"] not in tasten:
+            fehler.append(f"data-key={merkmale['key']} kennt die Tastentabelle nicht")
+        elif "hotkey" in merkmale and merkmale["hotkey"] not in HOTKEYS:
+            fehler.append(f"data-hotkey={merkmale['hotkey']} steht nicht in HOTKEYS")
+        elif "app" in merkmale and merkmale["app"] not in app_aktionen:
+            fehler.append(f"data-app={merkmale['app']} kennt der Server nicht")
+        elif "click" in merkmale and merkmale["click"] not in ("left", "right", "middle"):
+            fehler.append(f"data-click={merkmale['click']} gibt es nicht")
+        elif kennung and not merkmale and f'"#{kennung}"' not in remotejs:
+            fehler.append(f"Knopf #{kennung} hat keinen Zuhoerer in remote.js")
+
+    if fehler:
+        s.add(FAIL, "Knoepfe",
+              f"{len(fehler)} von {gepruefte} ohne Gegenstelle: "
+              + "; ".join(fehler[:4]),
+              "Der Knopf schickt etwas, das niemand entgegennimmt")
+    else:
+        detail = f"alle {gepruefte} haben eine Gegenstelle"
+        if ueber_ersatz:
+            detail += f", davon {ueber_ersatz} ueber die Ersatztaste"
+        s.add(OK, "Knoepfe", detail)
+
+
 def check_autostart() -> Section:
     from . import autostart
 
@@ -351,18 +578,37 @@ def check_autostart() -> Section:
 
 # --- Ausgabe ----------------------------------------------------------------
 
+def _sicher(titel: str, pruefung):
+    """Eine Pruefung ausfuehren und ihren Absturz in einen Befund verwandeln.
+
+    Ein Selbsttest ist dafuer da, im Fehlerfall zu sprechen. Reisst eine
+    einzelne Pruefung den ganzen Bericht mit, ist er genau dann still, wenn
+    man ihn braucht - und man sucht den Fehler danach im Selbsttest statt im
+    Programm.
+    """
+    try:
+        return pruefung()
+    except Exception as exc:
+        s = Section(titel)
+        s.add(FAIL, "Pruefung abgebrochen", f"{type(exc).__name__}: {exc}",
+              "Das ist ein Fehler im Selbsttest selbst - der Befund darunter "
+              "fehlt also, nicht das Gepruefte")
+        return s
+
+
 def run_all(config) -> list[Section]:
     return [
-        check_environment(),
-        check_dependencies(),
-        check_input(),
-        check_capture(),
-        check_display(),
-        check_clipboard(),
-        check_config(config),
-        check_channels(),
-        check_network(config),
-        check_autostart(),
+        _sicher("Umgebung", check_environment),
+        _sicher("Abhaengigkeiten", check_dependencies),
+        _sicher("Eingabe", check_input),
+        _sicher("Bildschirmaufnahme", check_capture),
+        _sicher("Anzeige", check_display),
+        _sicher("Zwischenablage", check_clipboard),
+        _sicher("Konfiguration", lambda: check_config(config)),
+        _sicher("Senderliste", check_channels),
+        _sicher("Netzwerk", lambda: check_network(config)),
+        _sicher("Oberflaeche", lambda: check_web(config)),
+        _sicher("Autostart", check_autostart),
     ]
 
 
