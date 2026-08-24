@@ -384,6 +384,7 @@
       overlay(name, "Dieser Browser kann kein HLS abspielen");
     }
 
+    Programm.zeigeLaufende();
     Link.send({ t: "playing", name: name });
   }
 
@@ -606,6 +607,105 @@
     renderCursor();
   }
 
+
+  /* --- Programmzeitschrift --------------------------------------------------
+   *
+   * Ein Abruf fuer alle Sender, nicht einer je Sender: die Liste zeigt zu
+   * jedem Eintrag, was gerade laeuft, und 144 Einzelabfragen waeren Unsinn.
+   *
+   * Sender ohne Programmdaten kommen im Ergebnis schlicht nicht vor. Das ist
+   * der Normalfall fuer Buergerkanaele und Radio-Bildschirme - dort bleibt
+   * die Zeile eben so, wie sie war. Nichts bricht, und ein spaeter
+   * hinzugefuegter Sender ist beim naechsten Abruf dabei, ohne dass hier
+   * etwas geaendert werden muss.
+   */
+  const Programm = {
+    daten: {},          // Sendername -> { programmes: [...], quality }
+    timer: null,
+
+    /** Alle zwei Minuten neu: der Fortschrittsbalken soll wandern. */
+    start() {
+      this.laden();
+      clearInterval(this.timer);
+      this.timer = setInterval(() => this.laden(), 120000);
+    },
+
+    async laden() {
+      try {
+        const antwort = await fetch("/api/epg", { credentials: "same-origin" });
+        const inhalt = await antwort.json();
+        this.daten = inhalt.epg || {};
+      } catch (err) { return; }   // Server weg - beim naechsten Mal
+      renderChannels();
+      this.zeigeLaufende();
+    },
+
+    fuer(name) { return this.daten[name] || null; },
+
+    /** Die laufende Sendung eines Senders, oder null. */
+    jetzt(name) {
+      const eintrag = this.fuer(name);
+      if (!eintrag) return null;
+      return (eintrag.programmes || []).find((p) => p.running) || null;
+    },
+
+    danach(name) {
+      const eintrag = this.fuer(name);
+      if (!eintrag) return null;
+      return (eintrag.programmes || []).find((p) => !p.running) || null;
+    },
+
+    /** Zusatzzeile fuer eine Zeile in der Senderliste. */
+    zeileHtml(name) {
+      const laeuft = this.jetzt(name);
+      if (!laeuft) return "";
+      const eintrag = this.fuer(name);
+      const etwa = eintrag.quality === "hauptsender"
+        ? `<span class="etwa" title="Programm des Hauptsenders - regionale Fenster weichen ab">ca.</span>` : "";
+      const balken = laeuft.progress !== undefined
+        ? `<span class="cbar"><i style="width:${Math.round(laeuft.progress * 100)}%"></i></span>` : "";
+      return `<span class="cnow"><span class="zeit">${uhrzeit(laeuft.start)}</span>` +
+             `${escape(laeuft.title || "")}${etwa}</span>${balken}`;
+    },
+
+    /** Einblendung ueber dem Bild fuer den laufenden Sender. */
+    zeigeLaufende() {
+      const feld = $("#epgnow");
+      const laeuft = current ? this.jetzt(current) : null;
+      if (!laeuft) { feld.classList.remove("show"); feld.innerHTML = ""; return; }
+
+      const folgt = this.danach(current);
+      const anteil = Math.round((laeuft.progress || 0) * 100);
+      feld.innerHTML =
+        `<div class="titel">${escape(laeuft.title || "")}</div>` +
+        `<div class="zeile">${uhrzeit(laeuft.start)}\u2013${uhrzeit(laeuft.stop)}` +
+        `${laeuft.category ? " \u00b7 " + escape(laeuft.category) : ""}` +
+        `${laeuft.minutes ? " \u00b7 " + laeuft.minutes + " Min." : ""}</div>` +
+        `<div class="balken"><i style="width:${anteil}%"></i></div>` +
+        (folgt ? `<div class="zeile">danach ${uhrzeit(folgt.start)} ` +
+                 `${escape(folgt.title || "")}</div>` : "");
+      feld.classList.add("show");
+    },
+  };
+
+  /** Uhrzeit aus einer ISO-Angabe, in Ortszeit. */
+  function uhrzeit(iso) {
+    try {
+      return new Date(iso).toLocaleTimeString("de-DE",
+        { hour: "2-digit", minute: "2-digit" });
+    } catch (err) { return ""; }
+  }
+
+  /** Fremden Text entschaerfen, bevor er ins Markup geht.
+   *
+   * Die Sendungstitel kommen von einem fremden Server. Ohne das koennte ein
+   * praeparierter Titel Markup in die Seite schreiben. */
+  function escape(text) {
+    return String(text).replace(/[&<>"']/g, (z) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[z]));
+  }
+
   /** Zusatzangaben unter dem Sendernamen: Aufloesung, Dauer oder Fehler. */
   function metaHtml(kanal) {
     const teile = [];
@@ -672,7 +772,8 @@
     mitte.className = "cmain";
     mitte.style.cssText = "background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0";
 
-    mitte.innerHTML = `<span class="cname">${kanal.name}</span>` + metaHtml(kanal);
+    mitte.innerHTML = `<span class="cname">${kanal.name}</span>` + metaHtml(kanal)
+                    + Programm.zeileHtml(kanal.name);
     mitte.addEventListener("click", () => {
       cursor = channels.findIndex((c) => c.name === kanal.name);
       play(kanal.name, kanal.url);
@@ -1015,6 +1116,7 @@
   // Beim Portal mit Ansage: es laeuft ein Bild, und das bricht kurz ab. Der
   // zuletzt gesehene Sender startet danach von selbst wieder.
   versionsWache(() => overlay(current || "TV", "Neue Fassung – wird geladen"));
+  Programm.start();
 
   if (load("opentv.collapsed", false)) document.body.classList.add("collapsed");
   if (load("opentv.nohandle", false)) document.body.classList.add("nohandle");

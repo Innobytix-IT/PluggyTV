@@ -33,6 +33,7 @@ from flask_sock import Sock
 from . import inputs
 from . import apps
 from . import channels
+from . import epg as epg_modul
 from .capture import ScreenCapture
 from .config import Config
 from .display import DisplayController, Mode
@@ -111,6 +112,10 @@ APP_TASTEN = {
 #: Eine Fremd-App fuer alle Verbindungen. Es gibt nur einen Bildschirm an der
 #: Wand, also auch nur eine App darauf.
 APPS = apps.AppLauncher()
+
+#: Eine Programmzeitschrift fuer alle Verbindungen - die Daten sind fuer alle
+#: dieselben, und 130000 Sendungen mehrfach im Speicher zu halten waere Unfug.
+EPG = epg_modul.EpgStore()
 
 HOTKEYS = {
     "taskmanager": ("ctrl", "shift", "esc"),
@@ -287,6 +292,34 @@ def create_app(config: Config,
                      for e in config.apps.entries],
             state=APPS.status(),
         )
+
+    @app.get("/api/epg")
+    @require_session
+    def api_epg():
+        """Was gerade laeuft und was danach kommt - fuer alle Sender.
+
+        Ein Aufruf fuer die ganze Liste statt einer je Sender: die Oberflaeche
+        will beides zugleich zeigen, in der Zeile und ueber dem Bild, und 144
+        Einzelabfragen waeren Unsinn.
+
+        Sender ohne Programmdaten fehlen im Ergebnis. Das ist der Normalfall
+        fuer Buergerkanaele und Radio-Bildschirme; die Oberflaeche zeigt dort
+        einfach nichts, statt eine Luecke zu behaupten.
+        """
+        if EPG.veraltet() and not EPG.status()["loading"]:
+            EPG.laden_im_hintergrund()
+
+        ergebnis = {}
+        for kanal in tv.store.channels:
+            kennung, guete = EPG.zuordnen(kanal.name, kanal.tvg_id, kanal.epg_id)
+            if not kennung:
+                continue
+            sendungen = EPG.jetzt_und_danach(kennung, 2)
+            if not sendungen:
+                continue
+            ergebnis[kanal.name] = {"source": kennung, "quality": guete,
+                                    "programmes": sendungen}
+        return flask.jsonify(epg=ergebnis, state=EPG.status())
 
     @app.get("/api/version")
     def api_version():

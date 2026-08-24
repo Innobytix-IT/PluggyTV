@@ -1,0 +1,374 @@
+"""Programmzeitschrift: was laeuft gerade, was kommt danach.
+
+Die Daten kommen als XMLTV von epgshare01.online - drei Dateien fuer
+Deutschland, Oesterreich und die Schweiz, zusammen rund 1150 Sender und
+130000 Sendungen. Gemessen: 4,4 MB gepackt, in etwa drei Sekunden geladen,
+entpackt und gelesen.
+
+**Das eigentliche Problem ist nicht das Laden, sondern die Zuordnung.**
+Unsere Senderliste kennt Kennungen wie `DasErste.de`, die Programmdaten
+nennen denselben Sender `Das.Erste.de`. Von 144 Sendern trafen sich bei
+naiver Suche ganze vier.
+
+Geraten wird hier trotzdem nicht. In diesem Projekt hat eine
+Aehnlichkeitssuche schon einmal "MDR Sachsen" einem Teleshopping-Sender
+zugeordnet - ein falsches Programm ist schlimmer als gar keines, weil man
+ihm glaubt. Stattdessen gibt es vier Stufen, von sicher nach weniger sicher,
+und jede merkt sich, wie sie zustande kam:
+
+1. **Kennung** - unsere tvg_id gegen die EPG-Kennung, beide auf Buchstaben
+   und Ziffern reduziert. `SAT1Gold.de` trifft `SAT.1.Gold.de`.
+2. **Name** - unser Anzeigename gegen die Namen in den Daten.
+3. **Bereinigter Name** - Vorsilben wie "ARD " und Klammerzusaetze weg.
+   Damit findet sich "ARD Das Erste" als `Das.Erste.de`.
+4. **Regionalfenster** - "NDR Niedersachsen" bekommt das Programm von NDR.
+   Das ist eine Naeherung: die regionalen Fenster weichen ab, der Rest des
+   Tages ist identisch. Deshalb wird diese Stufe der Oberflaeche gemeldet
+   und dort gekennzeichnet.
+
+Wer sich gar nicht zuordnen laesst, zeigt einfach kein Programm. Nichts
+bricht, und ein spaeter hinzugefuegter Sender durchlaeuft dieselben Stufen
+automatisch - eine von Hand gesetzte `epg_id` am Sender geht allem vor.
+"""
+
+from __future__ import annotations
+
+import gzip
+import logging
+import re
+import threading
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+
+log = logging.getLogger(__name__)
+
+BASIS = "https://epgshare01.online/epgshare01/"
+
+#: Welche Dateien geholt werden. Reihenfolge zaehlt: bei gleicher Kennung
+#: gewinnt die erste, und die deutsche Fassung ist uns die liebste.
+QUELLEN = (
+    "epg_ripper_DE1.xml.gz",
+    "epg_ripper_AT1.xml.gz",
+    "epg_ripper_CH1.xml.gz",
+)
+
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OpenTV/10"
+
+#: Wie lange die Daten gelten, bevor neu geholt wird.
+#:
+#: Die Dateien reichen etwa eine Woche in die Zukunft; alle sechs Stunden zu
+#: laden ist grosszuegig genug fuer Programmaenderungen und schont die Quelle.
+HALTBAR_SEKUNDEN = 6 * 3600
+
+#: Vorsilben, die unsere Namen tragen und die Programmdaten nicht.
+VORSILBEN = ("ARD ", "ZDF ")
+
+#: Sendefamilien mit Regionalfenstern.
+#:
+#: Der Schluessel ist das erste Wort unseres Namens, der Wert die Kennung des
+#: Hauptsenders. Damit bekommt auch ein spaeter hinzugefuegtes Regionalfenster
+#: - etwa "NDR Bremen" - automatisch ein Programm, ohne dass jemand hier eine
+#: Zeile aendert.
+#:
+#: Bewusst NUR diese acht: es sind die oeffentlich-rechtlichen Dritten mit
+#: echten Regionalfenstern. Eine allgemeine Regel "erstes Wort" waere
+#: gefaehrlich - "Welt der Wunder" wuerde dann das Programm von "Welt"
+#: bekommen, und das waere schlicht falsch.
+FAMILIEN = {
+    "BR": "BR", "HR": "HR", "MDR": "MDR", "NDR": "NDR",
+    "RBB": "RBB", "SR": "SR", "SWR": "SWR", "WDR": "WDR",
+}
+
+#: Woran ein Regionalfenster zu erkennen ist - im Gegensatz zu einem
+#: Radiosender derselben Familie.
+#:
+#: "WDR 1 Live" ist ein Radioprogramm; ihm das Fernsehprogramm von WDR
+#: unterzuschieben waere falsch. Ziffern im Restnamen sind das verlaesslichste
+#: Unterscheidungsmerkmal, das ohne weitere Listen auskommt.
+_ZIFFER = re.compile(r"\d")
+
+#: Wie sicher eine Zuordnung ist - wird bis in die Oberflaeche durchgereicht.
+GENAU = "exakt"
+UNGEFAEHR = "hauptsender"
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
+
+
+class EpgStore:
+    """Haelt die Programmdaten und beantwortet Fragen dazu."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._sendungen: dict[str, list[tuple[datetime, datetime, dict]]] = {}
+        self._namen: dict[str, str] = {}      # normalisierter Name -> Kennung
+        self._kennungen: dict[str, str] = {}  # normalisierte Kennung -> Kennung
+        self._geladen = 0.0
+        self._laedt = False
+        self._fehler = ""
+
+    # --- Zustand ------------------------------------------------------------
+
+    @property
+    def bereit(self) -> bool:
+        with self._lock:
+            return bool(self._sendungen)
+
+    def status(self) -> dict:
+        with self._lock:
+            alter = time.time() - self._geladen if self._geladen else None
+            return {
+                "ready": bool(self._sendungen),
+                "loading": self._laedt,
+                "channels": len(self._sendungen),
+                "programmes": sum(len(v) for v in self._sendungen.values()),
+                "age_seconds": int(alter) if alter is not None else None,
+                "error": self._fehler,
+            }
+
+    def veraltet(self) -> bool:
+        with self._lock:
+            return time.time() - self._geladen > HALTBAR_SEKUNDEN
+
+    # --- Laden --------------------------------------------------------------
+
+    def laden_im_hintergrund(self) -> None:
+        """Anstossen, ohne auf das Ergebnis zu warten.
+
+        Der Start des Servers darf daran nicht haengen: bei schlechter
+        Verbindung dauert das Laden lange, und Fernsehen geht auch ohne
+        Programmzeitschrift.
+        """
+        with self._lock:
+            if self._laedt:
+                return
+            self._laedt = True
+        threading.Thread(target=self._laden, name="epg", daemon=True).start()
+
+    def _laden(self) -> None:
+        begonnen = time.perf_counter()
+        sendungen: dict[str, list] = {}
+        namen: dict[str, str] = {}
+        kennungen: dict[str, str] = {}
+        fehler = []
+
+        for datei in QUELLEN:
+            try:
+                roh = self._hole(BASIS + datei)
+            except Exception as exc:
+                fehler.append(f"{datei}: {type(exc).__name__}")
+                log.warning("Programmdaten %s nicht ladbar: %s", datei, exc)
+                continue
+            try:
+                self._einlesen(roh, sendungen, namen, kennungen)
+            except ET.ParseError as exc:
+                fehler.append(f"{datei}: unlesbar")
+                log.warning("Programmdaten %s unlesbar: %s", datei, exc)
+
+        for liste in sendungen.values():
+            liste.sort(key=lambda e: e[0])
+
+        with self._lock:
+            if sendungen:
+                self._sendungen = sendungen
+                self._namen = namen
+                self._kennungen = kennungen
+                self._geladen = time.time()
+            self._fehler = "; ".join(fehler)
+            self._laedt = False
+
+        log.info("Programmdaten: %d Sender, %d Sendungen in %.1f s%s",
+                 len(sendungen), sum(len(v) for v in sendungen.values()),
+                 time.perf_counter() - begonnen,
+                 f" ({'; '.join(fehler)})" if fehler else "")
+
+    @staticmethod
+    def _hole(url: str) -> bytes:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=90) as antwort:
+            return gzip.decompress(antwort.read())
+
+    def _einlesen(self, roh: bytes, sendungen: dict, namen: dict,
+                  kennungen: dict) -> None:
+        baum = ET.fromstring(roh)
+
+        for kanal in baum.findall("channel"):
+            kennung = kanal.get("id")
+            if not kennung:
+                continue
+            for schreibweise in _schreibweisen(kennung):
+                kennungen.setdefault(schreibweise, kennung)
+            for anzeige in kanal.findall("display-name"):
+                if anzeige.text:
+                    for schreibweise in _schreibweisen(anzeige.text):
+                        namen.setdefault(schreibweise, kennung)
+
+        for sendung in baum.findall("programme"):
+            kennung = sendung.get("channel")
+            beginn = _zeit(sendung.get("start"))
+            ende = _zeit(sendung.get("stop"))
+            if not kennung or beginn is None or ende is None:
+                continue
+            sendungen.setdefault(kennung, []).append(
+                (beginn, ende, _sendung_lesen(sendung)))
+
+    # --- Zuordnung ----------------------------------------------------------
+
+    def zuordnen(self, name: str, tvg_id: str = "",
+                 epg_id: str = "") -> tuple[str, str]:
+        """Kennung in den Programmdaten finden.
+
+        Gibt (Kennung, Genauigkeit) zurueck; ohne Treffer ("", "").
+        """
+        with self._lock:
+            kennungen, namen, vorhanden = self._kennungen, self._namen, self._sendungen
+
+        # Von Hand gesetzt geht allem vor - auch wenn es nichts trifft, denn
+        # dann hat jemand es so gewollt.
+        if epg_id:
+            return (epg_id, GENAU) if epg_id in vorhanden else ("", "")
+
+        stamm = (tvg_id or "").split("@")[0]
+        treffer = kennungen.get(_norm(stamm)) if stamm else None
+        if treffer:
+            return treffer, GENAU
+
+        # Der Name wird gegen BEIDE Verzeichnisse gehalten, Namen und
+        # Kennungen. Sonst faellt "ARTE DE" durch: bei uns ohne tvg_id, in den
+        # Daten als `ARTE.de` gefuehrt, und der Anzeigename dort ist nur
+        # "ARTE". Normalisiert sind "ARTE DE" und "ARTE.de" identisch - das
+        # ist keine Aehnlichkeit, sondern Gleichheit.
+        for schreibweise in _schreibweisen(name):
+            for verzeichnis in (namen, kennungen):
+                treffer = verzeichnis.get(schreibweise)
+                if treffer:
+                    return treffer, GENAU
+
+        for sauber in _namensvarianten(name):
+            for verzeichnis in (namen, kennungen):
+                treffer = verzeichnis.get(_norm(sauber))
+                if treffer:
+                    return treffer, GENAU
+
+        teile = name.split()
+        if len(teile) > 1 and teile[0].upper() in FAMILIEN:
+            rest = " ".join(teile[1:])
+            if not _ZIFFER.search(rest):
+                treffer = _familie_suchen(FAMILIEN[teile[0].upper()],
+                                          kennungen, namen)
+                if treffer:
+                    return treffer, UNGEFAEHR
+
+        return "", ""
+
+    # --- Abfrage ------------------------------------------------------------
+
+    def jetzt_und_danach(self, kennung: str, anzahl: int = 2) -> list[dict]:
+        """Die laufende Sendung und die naechsten."""
+        with self._lock:
+            liste = self._sendungen.get(kennung) or []
+        if not liste:
+            return []
+
+        jetzt = datetime.now(timezone.utc)
+        ergebnis = []
+        for beginn, ende, daten in liste:
+            if ende <= jetzt:
+                continue
+            eintrag = dict(daten)
+            eintrag["start"] = beginn.isoformat()
+            eintrag["stop"] = ende.isoformat()
+            eintrag["running"] = beginn <= jetzt < ende
+            dauer = (ende - beginn).total_seconds()
+            eintrag["minutes"] = int(dauer / 60)
+            if eintrag["running"] and dauer > 0:
+                eintrag["progress"] = round(
+                    (jetzt - beginn).total_seconds() / dauer, 3)
+            ergebnis.append(eintrag)
+            if len(ergebnis) >= anzahl:
+                break
+        return ergebnis
+
+
+def _schreibweisen(text: str):
+    """Normalisierte Fassungen, unter denen ein Sender zu finden sein soll.
+
+    Zusaetzlich ohne Qualitaetszusatz: die Programmdaten fuehren
+    `Sky.Sport.Austria.1.HD.de`, unsere Liste kennt "Sky Sport Austria 1".
+    Ohne das "HD" sind beide identisch - wieder Gleichheit, nicht
+    Aehnlichkeit. Die Aufloesung sagt ohnehin nichts ueber das Programm.
+    """
+    voll = _norm(text)
+    yield voll
+    ohne = re.sub(r"(hd|uhd|sd|fullhd)(?=$|[a-z])", "", voll)
+    if ohne and ohne != voll:
+        yield ohne
+
+
+def _familie_suchen(haupt: str, kennungen: dict, namen: dict) -> str:
+    """Den Hauptsender einer Familie finden.
+
+    Die Kennungen in den Daten tragen ein Laenderkuerzel: aus "NDR" wird dort
+    `NDR.de`. Ein Nachschlagen unter "NDR" allein geht deshalb ins Leere -
+    genau daran ist die Regionalregel im ersten Anlauf gescheitert, ohne dass
+    es auffiel, weil sie einfach nichts fand.
+    """
+    for endung in (".de", ".at", ".ch", ""):
+        treffer = kennungen.get(_norm(haupt + endung))
+        if treffer:
+            return treffer
+    return namen.get(_norm(haupt), "")
+
+
+def _namensvarianten(name: str):
+    """Schreibweisen, unter denen derselbe Sender noch zu finden waere."""
+    for vorsilbe in VORSILBEN:
+        if name.startswith(vorsilbe):
+            yield name[len(vorsilbe):]
+    ohne_klammer = re.sub(r"\s*\(.*?\)", "", name).strip()
+    if ohne_klammer and ohne_klammer != name:
+        yield ohne_klammer
+
+
+def _sendung_lesen(sendung: ET.Element) -> dict:
+    daten = {}
+    for feld, schluessel in (("title", "title"), ("sub-title", "subtitle"),
+                             ("desc", "desc")):
+        element = sendung.find(feld)
+        if element is not None and element.text:
+            daten[schluessel] = element.text.strip()
+    kategorien = [e.text.strip() for e in sendung.findall("category")
+                  if e.text and e.text.strip()]
+    if kategorien:
+        daten["category"] = kategorien[0]
+    return daten
+
+
+def _zeit(roh: str | None) -> datetime | None:
+    """XMLTV-Zeitangabe lesen: "20260824030000 +0000".
+
+    Ohne Zeitzone wird UTC angenommen - lieber eine Stunde daneben als eine
+    Ausnahme, die die ganze Datei unbrauchbar macht.
+    """
+    if not roh:
+        return None
+    teile = roh.strip().split()
+    try:
+        wann = datetime.strptime(teile[0][:14], "%Y%m%d%H%M%S")
+    except (ValueError, IndexError):
+        return None
+
+    if len(teile) > 1 and len(teile[1]) == 5 and teile[1][0] in "+-":
+        try:
+            stunden = int(teile[1][1:3])
+            minuten = int(teile[1][3:5])
+            versatz = timedelta(hours=stunden, minutes=minuten)
+            if teile[1][0] == "-":
+                versatz = -versatz
+            return wann.replace(tzinfo=timezone(versatz))
+        except ValueError:
+            pass
+    return wann.replace(tzinfo=timezone.utc)

@@ -351,13 +351,15 @@ PFLICHTINHALTE = {
     "/static/js/tv.js": (30000, [
         "function play(", "const actions = {", "function warteAufPlatz",
         "async function meldeWiedergabe", "function versionsWache",
+        "const Programm = {",
     ]),
     "/static/js/remote.js": (25000, [
         "function versionsWache", "ersatzTaste", "function wiederholStart",
         "const Apps = {",
     ]),
     "/static/css/app.css": (8000, [".btn", ".appact", ".sheet"]),
-    "/static/css/tv.css": (8000, [".chan", "body.nohandle", "#linkstate.ok"]),
+    "/static/css/tv.css": (8000, [".chan", "body.nohandle", "#linkstate.ok",
+                                  ".cnow", "#epgnow"]),
     "/static/vendor/hls.min.js": (300000, ["Hls"]),
 }
 
@@ -365,7 +367,7 @@ PFLICHTINHALTE = {
 SEITEN_INHALTE = {
     "/": (['data-tv="up"', 'data-app="esc"', 'id="apps-open"', "data-repeat"],),
     "/tv": (['name="referrer"', "no-referrer", 'name="opentv-assets"',
-             'id="channel-list"'],),
+             'id="channel-list"', 'id="epgnow"'],),
 }
 
 

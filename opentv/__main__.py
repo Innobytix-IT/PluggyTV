@@ -319,6 +319,13 @@ def main(argv: list[str] | None = None) -> int:
             ansage = None
             log.info("Fester Name nicht moeglich: %s", meldung)
 
+    # Programmdaten im Hintergrund holen. Der Start wartet nicht darauf -
+    # Fernsehen geht auch ohne Programmzeitschrift, und bei schlechter
+    # Verbindung dauert das Laden.
+    from .server import EPG
+
+    EPG.laden_im_hintergrund()
+
     urls = local_addresses(config.server.port)
     print_banner(config, urls, show_qr=not args.no_qr, name=fester_name)
 

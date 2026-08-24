@@ -68,9 +68,7 @@ abgeglichen.
 Offen geblieben ist der Punkt, den der Anwender bei der Richtungswahl NICHT
 gewaehlt hat und der deshalb bewusst wartet:
 
-- **EPG und Senderlogos.** Was laeuft gerade, was kommt danach,
-  Fortschrittsbalken der laufenden Sendung. Braucht eine zusaetzliche
-  Datenquelle; ARD und ZDF bieten offene Schnittstellen an.
+- **Senderlogos.** Noch offen. Das EPG steht (siehe unten).
 
 Ausserdem beim Betrieb auf dem Surface zu pruefen:
 
@@ -484,6 +482,57 @@ ein Absturz wird zu einem Befund, der Rest des Berichts bleibt lesbar.
 
 Geprueft mit drei absichtlichen Beschaedigungen: leere tv.js, fehlende Marke
 in der Vorlage, Knopf ohne Gegenstelle. Alle drei werden gemeldet.
+
+
+### Programmzeitschrift
+
+Was laeuft gerade, was kommt danach, mit Fortschrittsbalken - in der
+Senderzeile und ueber dem Bild. Die Daten kommen als XMLTV von
+epgshare01.online, drei Dateien fuer DE, AT und CH: 1119 Sender, 131212
+Sendungen, in gut drei Sekunden geladen und gelesen. Alle sechs Stunden
+erneut, im Hintergrund - der Start wartet nicht darauf.
+
+**Das Problem war nicht das Laden, sondern die Zuordnung.** Unsere Liste
+kennt `DasErste.de`, die Programmdaten nennen denselben Sender
+`Das.Erste.de`. Bei naiver Suche trafen sich von 144 Sendern **vier**.
+
+Geraten wird trotzdem nicht - in diesem Projekt hat eine Aehnlichkeitssuche
+schon einmal "MDR Sachsen" einem Teleshopping-Sender zugeordnet, und ein
+falsches Programm ist schlimmer als gar keines, weil man ihm glaubt.
+Stattdessen vier Stufen, jede auf Gleichheit statt Aehnlichkeit:
+
+| Stufe | Beispiel | Sender |
+|---|---|---|
+| Kennung, normalisiert | `SAT1Gold.de` = `SAT.1.Gold.de` | |
+| Name gegen Namen **und** Kennungen | "ARTE DE" = `ARTE.de` | |
+| Name ohne Vorsilbe | "ARD Das Erste" -> `Das.Erste.de` | |
+| ohne Qualitaetszusatz | "Sky Sport Austria 1" = `Sky.Sport.Austria.1.HD.de` | |
+| Regionalfenster -> Hauptsender | "NDR Niedersachsen" -> `NDR.de` | **gekennzeichnet** |
+
+Ergebnis: **54 von 144**, davon 37 genau und 17 ueber den Hauptsender. Die
+letzten sind eine Naeherung - die regionalen Fenster weichen ab - und stehen
+deshalb mit einem gelben "ca." und einem erklaerenden Hinweis in der Zeile.
+Das zu verschweigen waere schlimmer, als es klein danebenzuschreiben.
+
+Die uebrigen 90 sind fast durchweg Buergerkanaele und Radio-Bildschirme, fuer
+die es nirgends aggregierte Daten gibt. Sie zeigen einfach nichts.
+
+**Zwei Bedingungen des Anwenders sind eingebaut:**
+
+* *"Das System darf auch bei zukuenftig hinzugefuegten Sendern nicht
+  brechen."* Die Zuordnung passiert bei jedem Abruf neu, fuer jeden Sender.
+  Ein neuer Sender durchlaeuft dieselben Stufen automatisch; findet sich
+  nichts, bleibt seine Zeile eben wie sie war. Wer eine Fehlzuordnung von
+  Hand richten will, setzt `epg_id` am Sender - das geht allem vor.
+* *Weitere Quellen als Rueckfall.* `QUELLEN` ist eine Liste, die
+  zusammengefuehrt wird; eine weitere XMLTV-Quelle ist eine Zeile.
+
+**Was nicht geht: TV Spielfilm.** Die Seite hat keine XMLTV-Schnittstelle,
+und in ihrer robots.txt steht **ClaudeBot ausdruecklich unter den gesperrten
+Kennungen** mit `Disallow: /`. Einen Sammler dafuer gibt es deshalb nicht.
+Von den geprueften Alternativen deckte die beste (magentatv) 22 der
+fehlenden Sender ab, ihre Daten sind aber nicht abrufbar, sondern muessten
+mit dem Sammler von iptv-org erst erzeugt werden.
 
 
 ---

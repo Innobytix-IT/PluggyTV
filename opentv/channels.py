@@ -97,6 +97,14 @@ class Channel:
     hidden: bool = False
     order: int = 0
 
+    #: Kennung in den Programmdaten, von Hand gesetzt.
+    #:
+    #: Leer heisst: OpenTV sucht sie selbst (siehe epg.zuordnen). Steht hier
+    #: etwas, gilt das und nichts anderes - auch wenn es nichts trifft, denn
+    #: dann hat jemand es so gewollt. Damit laesst sich jede Fehlzuordnung von
+    #: Hand richten, ohne den Code anzufassen.
+    epg_id: str = ""
+
     #: Braucht dieser Sender den zaehen Umweg ueber resolve_stream?
     #:
     #: Wird gesetzt, sobald der Abspieler einmal an der Master-Playlist
