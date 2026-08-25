@@ -691,6 +691,31 @@ Vergleich, sonst waere er wertlos: sie waechst ja staendig.
 festgehalten, waehrend der Aufnahme stand da eine Null, als schriebe nichts.
 Jetzt wird die Datei bei jeder Abfrage nachgemessen.
 
+### Fertige Aufnahmen werden umgepackt
+
+*"Meine Aufnahme laesst sich nicht abspielen, es dauert ewig."* - und die
+Ursache war meine eigene Entscheidung von zwei Schritten vorher.
+
+Datei und Server waren einwandfrei: 6:43 Minuten, 1920x1080, und der Server
+lieferte Bereiche in 17 bis 25 Millisekunden. Das Problem lag im Format. Ein
+fragmentiertes MP4 ohne Sprungtabelle (`sidx`) zwingt den Browser, **jedes
+einzelne Fragment durchzugehen**, um Dauer und Sprungpunkte zu finden -
+allein in den ersten vier Megabyte steckten 14 Fragmente, bei 158 MB sind es
+mehrere hundert.
+
+Fragmentiert ist waehrend der Aufnahme richtig: der Index waechst mit, ein
+Absturz kostet nur den Rest. Danach ist es falsch. Also beides: aufnehmen wie
+bisher, und wenn die Aufnahme endet, ohne Neukodierung umpacken. Kostet 0,5
+Sekunden fuer 158 MB.
+
+Gemessen nach dem Umpacken: Dauer nach **279 ms** bekannt, Sprung ans Ende in
+**517 ms**. Vorher musste dafuer die ganze Datei durch.
+
+Geht das Umpacken schief, bleibt die Aufnahme wie sie war - zaeh, aber
+vollstaendig. Eine Aufnahme zu verlieren, weil das Aufraeumen misslang, waere
+der schlechteste aller Ausgaenge. `repariere()` holt das fuer schon
+vorhandene Dateien nach.
+
 
 ---
 

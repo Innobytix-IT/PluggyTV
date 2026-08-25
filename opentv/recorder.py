@@ -90,6 +90,52 @@ def _pruefen(datei) -> tuple[bool, float]:
         return True, 0.0
 
 
+def _umpacken(datei) -> bool:
+    """Fragmentiertes MP4 in ein gewoehnliches mit Index vorn verwandeln.
+
+    Ohne Neukodierung - es werden nur die Kaesten umsortiert. Geht es schief,
+    bleibt die Aufnahme wie sie war: zaeh abzuspielen, aber vollstaendig. Eine
+    Aufnahme zu verlieren, weil das Aufraeumen misslang, waere der schlechteste
+    aller Ausgaenge.
+    """
+    pfad = ffmpeg_pfad()
+    if not pfad or datei is None or not datei.exists():
+        return False
+
+    zwischen = datei.with_suffix(".umpacken.mp4")
+    try:
+        ergebnis = subprocess.run(
+            [pfad, "-hide_banner", "-loglevel", "error", "-i", str(datei),
+             "-c", "copy", "-movflags", "+faststart", "-y", str(zwischen)],
+            capture_output=True, timeout=600)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        log.warning("Umpacken nicht moeglich (%s) - Aufnahme bleibt fragmentiert",
+                    type(exc).__name__)
+        zwischen.unlink(missing_ok=True)
+        return False
+
+    spielbar, _ = _pruefen(zwischen)
+    if ergebnis.returncode != 0 or not spielbar:
+        log.warning("Umpacken fehlgeschlagen - Aufnahme bleibt fragmentiert")
+        zwischen.unlink(missing_ok=True)
+        return False
+
+    try:
+        zwischen.replace(datei)
+    except OSError as exc:
+        log.warning("Umgepackte Datei nicht ersetzbar: %s", exc)
+        zwischen.unlink(missing_ok=True)
+        return False
+
+    log.info("%s umgepackt - Index steht jetzt vorn", datei.name)
+    return True
+
+
+def repariere(datei) -> bool:
+    """Eine schon vorhandene Aufnahme nachtraeglich umpacken."""
+    return _umpacken(Path(datei))
+
+
 def _sauber(text: str, laenge: int = 60) -> str:
     """Aus einem Sendungstitel einen brauchbaren Dateinamen machen."""
     for zeichen in _VERBOTEN:
@@ -418,6 +464,22 @@ class Recorder:
         prozess.wait()
         datei = Path(auftrag.file) if auftrag.file else None
         groesse = datei.stat().st_size if datei and datei.exists() else 0
+
+        # Fertige Aufnahme neu verpacken.
+        #
+        # Waehrend der Aufnahme ist das fragmentierte Format richtig: der
+        # Index waechst mit, ein Absturz kostet nur den Rest. Danach ist es
+        # falsch. Es fehlt die Sprungtabelle, und der Browser muss jedes
+        # einzelne Fragment durchgehen, um Dauer und Sprungpunkte zu finden -
+        # bei 158 MB und mehreren hundert Fragmenten dauert das ewig.
+        # Gemeldet als: "meine Aufnahme laesst sich nicht abspielen".
+        #
+        # Umpacken kostet 0,5 Sekunden fuer 158 MB und aendert an den Daten
+        # nichts; danach steht der Index vorn und die Wiedergabe faengt
+        # sofort an.
+        if groesse:
+            _umpacken(datei)
+            groesse = datei.stat().st_size if datei.exists() else 0
 
         # Nachsehen, ob die Datei wirklich etwas taugt.
         #
