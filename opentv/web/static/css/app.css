@@ -454,3 +454,41 @@ body.login {
   color: var(--text-dim); margin-top: 2px;
 }
 .appact.back { border-color: var(--accent); }
+
+
+/* --- Scrollbalken ----------------------------------------------------------
+ *
+ * Gilt fuer die ganze Anwendung: app.css laedt jede der drei Seiten.
+ *
+ * Der Standardbalken von Windows ist ein hellgraues Band mit Pfeiltasten an
+ * beiden Enden - neben einem laufenden Fernsehbild das Hellste im Raum, und
+ * das fuer etwas, das nur eine Randnotiz ist. Hier bleibt er sichtbar, aber
+ * er draengt sich nicht mehr auf: schmal, ohne Pfeiltasten, der Griff ein
+ * leicht aufgehelltes Grau auf durchsichtigem Grund.
+ *
+ * Zweimal geschrieben, weil zwei Fassungen im Umlauf sind: die genormten
+ * Eigenschaften (Chrome ab 121, Firefox) und die alten ::-webkit-Regeln fuer
+ * aeltere Chrome- und Safari-Staende. Setzt ein Browser die genormte
+ * Fassung um, ignoriert er die alte - deshalb muss jede fuer sich stimmen.
+ *
+ * Nicht ganz verstecken: am Surface wird gewischt, am Rechner aber gezogen,
+ * und ein unsichtbarer Balken ist dort nicht zu greifen. Er soll leise
+ * sein, nicht weg.
+ */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff38 transparent;
+}
+
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: #ffffff30;
+  border-radius: 4px;
+}
+*::-webkit-scrollbar-thumb:hover { background: #ffffff5c; }
+*::-webkit-scrollbar-corner { background: transparent; }
+
+/* Die Pfeiltasten an den Enden: Platzverschwendung, und getroffen wird
+   ohnehin gezogen oder gewischt. */
+*::-webkit-scrollbar-button { display: none; }
