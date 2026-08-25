@@ -61,30 +61,20 @@
 
   <aside id="sidebar">
     <div id="toolbar">
-      <input type="search" id="filter" placeholder="Sender suchen&hellip;"
-             autocomplete="off" autocapitalize="off" spellcheck="false">
-      <div class="tools">
-        <button class="tool" id="btn-rec" title="Aufnahmen">
-          &#9210;<span>Aufnahmen</span>
-        </button>
-        <button class="tool" id="btn-pair" title="Handy verbinden">
-          &#128241;<span>Verbinden</span>
-        </button>
-        <button class="tool" id="btn-guide" title="Programm&uuml;bersicht">
-          &#128197;<span>Programm</span>
-        </button>
-        <button class="tool" id="btn-scan" title="Alle Sender pr&uuml;fen">
-          &#128260;<span>Pr&uuml;fen</span>
-        </button>
-        <button class="tool" id="btn-import" title="Playlist einlesen">
-          &#128229;<span>Import</span>
-        </button>
-        <button class="tool" id="btn-showhidden" title="Ausgeblendete zeigen">
-          &#128065;<span>Alle</span>
-        </button>
-        <button class="tool" id="btn-subs" title="Untertitel">
-          &#128488;<span>CC</span>
-        </button>
+      <!-- Nur noch ein Punkt in der Ecke.
+           Hier standen frueher ein Suchfeld und sieben Knoepfe - rund 190
+           Pixel, dauerhaft belegt von Dingen, die man beim Fernsehen fast
+           nie anfasst. Sie liegen jetzt im Menue dahinter. Was man beim
+           Zusehen wirklich braucht, hat auf der Fernbedienung ohnehin
+           eigene Tasten. -->
+      <div class="kopf">
+        <input type="search" id="filter" placeholder="Sender suchen&hellip;"
+               autocomplete="off" autocapitalize="off" spellcheck="false">
+        <!-- Ein Knopf, zwei Bedeutungen: solange gesucht wird, ist der
+             naechstliegende Wunsch, die Suche wieder loszuwerden. Das
+             Menue ist danach einen Tipp entfernt - und der Streifen
+             bleibt bei einem einzigen Bedienelement. -->
+        <button id="btn-more" title="Mehr"><span class="mehr">&#8943;</span><span class="zu">&times;</span></button>
       </div>
       <div id="scanbar"><div id="scanfill"></div><span id="scantext"></span></div>
     </div>
@@ -93,6 +83,54 @@
 
     <div id="summary"></div>
   </aside>
+
+  <!-- Was frueher ueber der Senderliste stand.
+       Dieselbe Bauart wie das Zeilenmenue und die App-Auswahl: fingerhohe
+       Zeilen mit Beschreibung, von unten hereingeschoben. Jede Zeile macht
+       das Menue wieder zu - man sieht sonst nicht, was man ausgeloest hat,
+       weil der abgedunkelte Grund das Bild verdeckt. -->
+  <div id="more" class="sheet">
+    <div class="sheet-inner">
+      <h2>Mehr</h2>
+
+      <button class="appact" id="btn-suchen">
+        <span class="sym">&#128269;</span>
+        <span>Sender suchen<span class="sub">Liste nach Namen filtern</span></span>
+      </button>
+      <button class="appact" id="btn-guide">
+        <span class="sym">&#128197;</span>
+        <span>Programm&uuml;bersicht<span class="sub">Was wann auf welchem Sender l&auml;uft</span></span>
+      </button>
+      <button class="appact" id="btn-rec">
+        <span class="sym">&#9210;</span>
+        <span>Aufnahmen<span class="sub">Laufende und fertige Mitschnitte</span></span>
+      </button>
+      <button class="appact" id="btn-subs">
+        <span class="sym">&#128488;</span>
+        <span>Untertitel<span class="sub">Sofern der Sender welche mitschickt</span></span>
+      </button>
+      <button class="appact" id="btn-showhidden">
+        <span class="sym">&#128065;</span>
+        <span>Ausgeblendete zeigen<span class="sub">Auch versteckte Sender in der Liste</span></span>
+      </button>
+      <button class="appact" id="btn-scan">
+        <span class="sym">&#128260;</span>
+        <span>Alle Sender pr&uuml;fen<span class="sub">Dauert einige Minuten</span></span>
+      </button>
+      <button class="appact" id="btn-import">
+        <span class="sym">&#128229;</span>
+        <span>Sender hinzuf&uuml;gen<span class="sub">Playlist oder einzelnen Stream einlesen</span></span>
+      </button>
+      <button class="appact" id="btn-pair">
+        <span class="sym">&#128241;</span>
+        <span>Handy verbinden<span class="sub">QR-Code, Adresse und PIN</span></span>
+      </button>
+
+      <div class="sheet-buttons">
+        <button class="btn btn-ok" id="more-zu">Schlie&szlig;en</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Kopplung: alles, was zum Verbinden eines Handys noetig ist.
        Auf dem Bildschirm, nicht im Terminal - an der Wand gibt es keins.

@@ -367,7 +367,8 @@ PFLICHTINHALTE = {
 SEITEN_INHALTE = {
     "/": (['data-tv="up"', 'data-app="esc"', 'id="apps-open"', "data-repeat"],),
     "/tv": (['name="referrer"', "no-referrer", 'name="opentv-assets"',
-             'id="channel-list"', 'id="epgnow"', 'id="pair-qr"'],),
+             'id="channel-list"', 'id="epgnow"', 'id="pair-qr"',
+             'id="btn-more"', 'id="btn-suchen"'],),
 }
 
 

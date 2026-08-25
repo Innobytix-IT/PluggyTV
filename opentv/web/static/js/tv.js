@@ -1331,6 +1331,37 @@
   };
 
 
+  /* --- Suchfeld --------------------------------------------------------------
+   *
+   * Zu bleibt es nicht, weil es unwichtig waere, sondern weil es dauerhaft
+   * 52 Pixel kostete und bei 144 Sendern in Gruppen meist gescrollt und
+   * nicht gesucht wird.
+   *
+   * Was es NICHT schliesst: der Verlust des Fokus. Das war der erste
+   * Entwurf und im Versuch sofort aufgefallen - wechselt das Fenster in den
+   * Hintergrund, verschwand das Feld unter dem Finger. Auf dem Surface
+   * waere das noch schlimmer: dort holt sich die Bildschirmtastatur den
+   * Fokus, und die Suche waere damit gar nicht zu benutzen.
+   */
+  const Suche = {
+    get offen() { return document.body.classList.contains("suche"); },
+
+    oeffnen() {
+      document.body.classList.add("suche");
+      $("#btn-more").title = "Suche schliessen";
+      $("#filter").focus();
+    },
+
+    schliessen() {
+      if (!this.offen) return;
+      document.body.classList.remove("suche");
+      $("#btn-more").title = "Mehr";
+      // Immer mitraeumen: ein verstecktes Feld mit Inhalt hielte die Liste
+      // gefiltert, ohne dass man saehe, warum sie so kurz ist.
+      if ($("#filter").value) { $("#filter").value = ""; renderChannels(); }
+    },
+  };
+
   /* --- Kopplung ---------------------------------------------------------------
    *
    * Adresse, QR-Code und PIN auf dem Fernseher statt im Terminal. An der Wand
@@ -1524,6 +1555,9 @@
     mitte.addEventListener("click", () => {
       cursor = channels.findIndex((c) => c.name === kanal.name);
       play(kanal.name, kanal.url);
+      // Gefunden heisst fertig gesucht. Bliebe der Filter stehen, suchte
+      // man beim naechsten Umschalten die uebrigen Sender.
+      Suche.schliessen();
     });
     zeile.appendChild(mitte);
 
@@ -1886,6 +1920,38 @@
   });
 
   $("#filter").addEventListener("input", renderChannels);
+
+  /* --- Menue hinter dem Punkt ----------------------------------------------
+   *
+   * Jede Zeile macht das Menue wieder zu. Offen zu bleiben klingt zunaechst
+   * hilfreich - man saehe den Schalter umspringen -, aber der abgedunkelte
+   * Grund verdeckt genau das, worauf sich die Zeile auswirkt: das Bild bei
+   * den Untertiteln, die Liste bei den ausgeblendeten Sendern. Zu heisst
+   * hier also: hinsehen koennen.
+   */
+  $("#btn-more").addEventListener("click", () => {
+    if (Suche.offen) Suche.schliessen();
+    else $("#more").classList.add("open");
+  });
+  $("#more-zu").addEventListener("click", () => $("#more").classList.remove("open"));
+  $("#more").addEventListener("click", (e) => {
+    if (e.target.id === "more") { $("#more").classList.remove("open"); return; }
+    // Der eigene Zuhoerer des Knopfes ist hier schon gelaufen - dies
+    // bubbelt danach.
+    if (e.target.closest(".appact")) $("#more").classList.remove("open");
+  });
+
+  /* --- Suchfeld: kommt auf Zuruf, geht von selbst --------------------------
+   *
+   * Dauerhaft stand es fuer 52 Pixel im Weg, obwohl bei 144 Sendern in
+   * Gruppen meist gescrollt und nicht gesucht wird. Wer sucht, will es
+   * ausserdem sofort beschriftet haben - deshalb wandert der Finger gleich
+   * mit hinein.
+   */
+  $("#btn-suchen").addEventListener("click", () => Suche.oeffnen());
+  $("#filter").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") Suche.schliessen();
+  });
   $("#btn-pair").addEventListener("click", () => Kopplung.umschalten());
   $("#pair-zu").addEventListener("click", () => Kopplung.schliessen());
   $("#pair").addEventListener("click", (e) => {

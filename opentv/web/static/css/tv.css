@@ -151,65 +151,53 @@ body.nohandle #handle { display: none; }
 }
 body.portal.collapsed #sidebar { margin-right: -400px; }
 
+/* Schmaler Streifen statt Werkzeugleiste.
+ *
+ * Kein Rahmen nach unten und derselbe Grund wie die Liste: der Streifen
+ * soll als Luft gelesen werden, nicht als Leiste. Uebrig bleiben rund 44
+ * Pixel gegenueber den frueheren 190 - Platz fuer drei weitere Sender.
+ */
 #toolbar {
   flex: 0 0 auto;
-  padding: 12px;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel-2);
+  padding: 5px 10px;
+  background: var(--panel);
 }
 
+.kopf { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+
+/* Das Suchfeld ist nicht weg, es ruht nur. Es kommt ueber das Menue und
+   verschwindet wieder, sobald es leer ist und den Finger verliert. */
 #filter {
-  width: 100%;
-  height: 52px;                 /* fingergerecht */
+  display: none;
+  flex: 1;
+  height: 46px;
   font-size: 1.05rem;
-  margin-bottom: 10px;
+  margin: 0;
 }
+body.suche #filter { display: block; }
 
-/* Ein Raster, keine Reihe.
- *
- * Als Reihe (display:flex) lief die Leiste ueber, sobald ein Knopf
- * dazukam: Flex-Elemente schrumpfen nicht unter die Breite ihrer
- * Beschriftung, und "Aufnahmen" braucht bei 400 Pixel Seitenleiste mehr
- * Platz, als ein Siebtel hergibt. Der letzte Knopf stand dann ausserhalb
- * des Fensters - unsichtbar, nicht erreichbar.
- *
- * auto-fit rechnet die Spaltenzahl aus der vorhandenen Breite aus und
- * bricht von selbst um. Bei 400 Pixeln sind das vier Spalten, bei einer
- * schmaleren Leiste drei. Der achte Knopf rutscht damit in die naechste
- * Zeile, statt aus dem Bild zu wandern.
- */
-.tools {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
-  gap: 8px;
-}
-
-.tool {
-  min-width: 0;               /* darf schmaler werden als seine Beschriftung */
-  height: 56px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 1.25rem;
+#btn-more {
+  flex: 0 0 auto;
+  width: 46px; height: 34px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text-dim);
+  font-family: inherit; font-size: 1.35rem; line-height: 1;
   cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
 }
-.tool span {
-  font-size: .68rem; font-weight: 600; color: var(--text-dim);
-  max-width: 100%;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.tool:active { background: var(--accent); color: #000; }
-.tool:active span { color: #000; }
-.tool.on { border-color: var(--accent); color: var(--accent); }
-.tool.on span { color: var(--accent); }
-.tool:disabled { opacity: .45; }
+#btn-more .zu { display: none; font-size: 1.5rem; }
+body.suche #btn-more .mehr { display: none; }
+body.suche #btn-more .zu { display: inline; }
+body.suche #btn-more { color: var(--text); border-color: var(--border); }
+
+#btn-more:hover { color: var(--text); border-color: var(--border); }
+#btn-more:active { background: var(--accent); color: #000; }
+
+/* Zustaende der Menuezeilen: Untertitel und "Ausgeblendete zeigen" sind
+   Schalter, der Prueflauf sperrt sich waehrend er laeuft. */
+.appact.on { border-color: var(--accent); color: var(--accent); }
+.appact:disabled { opacity: .45; cursor: default; }
 
 /* Fortschritt des Prueflaufs */
 #scanbar {
