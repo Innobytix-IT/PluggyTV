@@ -1449,24 +1449,29 @@
       }, 25000);
     },
 
-    /** Was der Rechner ueber seine eigene Firewall sagen kann.
+    /** Was das Geraet ueber seinen eigenen Weg von aussen sagen kann.
      *
-     * Der wertvollste Fall ist der freundliche: steht die Freigabe, ist die
-     * Firewall als Ursache raus, und man sucht nicht laenger an der
+     * Der wertvollste Fall ist der freundliche: steht die Freigabe, ist der
+     * Paketfilter als Ursache raus, und man sucht nicht laenger an der
      * falschen Stelle.
+     *
+     * Hier steht nur der Satz, nie der Name einer gefundenen Regel. Wie die
+     * heisst, haengt vom Rechner ab - auf diesem etwa traegt sie noch den
+     * Namen eines Vorgaengerprojekts, und ein unbekannter Eigenname auf dem
+     * Fernseher verwirrt mehr, als er hilft. Der Name steht im Bericht von
+     * "python -m opentv check", wo er hingehoert.
      */
     firewallSatz(f) {
-      if (!f || !f.geprueft) return "";
-      if (f.offen && f.portregel) {
-        return `Firewall: <span class="gut">Port ist freigegeben</span> ` +
-               `(${escape(f.was)}) &ndash; daran liegt es also nicht.`;
+      if (!f || !f.geprueft || !f.was) return "";
+      if (f.stufe === "frei") {
+        return `Firewall: <span class="gut">${escape(f.was)}</span> ` +
+               `&ndash; daran liegt es also nicht.`;
       }
-      if (f.offen) {
-        return `Firewall: ${escape(f.was)}.`;
+      if (f.stufe === "zu") {
+        return `<b>Firewall:</b> ${escape(f.was)}. Am Fernseher fällt das ` +
+               `nicht auf &ndash; nur das Handy bleibt draußen.`;
       }
-      return "<b>Firewall:</b> keine Regel gefunden, die eingehende " +
-             "Verbindungen durchlässt. Am Fernseher fällt das nicht auf " +
-             "&ndash; nur das Handy bleibt draußen.";
+      return `Firewall: ${escape(f.was)}.`;
     },
 
     umschalten() {
@@ -1490,10 +1495,10 @@
      * ein. Die Anzeige legt sich deshalb ueber das laufende Bild - einmal,
      * beim ersten Mal, so wie ein Fernseher beim Auspacken.
      *
-     * Danach nie wieder von selbst. Wer taeglich per Hand am Surface
+     * Danach nie wieder von selbst. Wer taeglich per Hand am Geraet
      * umschaltet und gar kein Handy verbindet, soll nicht bei jedem
-     * Neuladen einen Kopplungsbildschirm wegwischen muessen; der Knopf in
-     * der Werkzeugleiste und die Taste P holen ihn jederzeit zurueck.
+     * Neuladen einen Kopplungsbildschirm wegwischen muessen; der Eintrag im
+     * Menue und die Taste P holen ihn jederzeit zurueck.
      */
     async beimStart() {
       if (load(ERLEDIGT, false)) return;

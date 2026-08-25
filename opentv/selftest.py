@@ -332,33 +332,43 @@ def _check_firewall(s: Section, port: int) -> None:
     Der haeufigste Fehlerfall beim ersten Verbinden sieht nach einem Fehler
     von OpenTV aus: auf dem Fernseher laeuft alles, das Handy bekommt
     nichts. Von den drei ueblichen Ursachen - Handy im Mobilfunk statt im
-    WLAN, Geraeteisolation im Router, Firewall - ist nur die letzte von hier
-    aus pruefbar. Also wird sie geprueft und die anderen beiden benannt.
+    WLAN, Geraeteisolation im Netz, Paketfilter - ist nur die letzte von
+    hier aus pruefbar. Also wird sie geprueft und die anderen beiden werden
+    benannt.
     """
-    from .firewall import pruefen
+    from . import firewall
 
-    b = pruefen(port)
-    if not b.get("geprueft"):
-        s.add(INFO, "Firewall", b.get("grund", "nicht geprueft"))
-        return
+    b = firewall.pruefen(port)
 
+    # Nur Windows kennt Netzprofile, und nur dort entscheidet mit, ob das
+    # Netz als oeffentlich oder privat gilt.
     if b.get("netz"):
         art = {"Public": "oeffentlich", "Private": "privat"}.get(
             b.get("kategorie", ""), b.get("kategorie", ""))
         s.add(INFO, "Aktuelles Netz", f"{b['netz']} ({art})")
 
-    if b.get("portregel"):
-        s.add(OK, "Firewall", b["was"])
-    elif b.get("offen"):
-        s.add(WARN, "Firewall", b["was"],
-              "Besser eine Portregel: " + b["befehl"])
-    else:
-        s.add(WARN, "Firewall", f"keine Regel gefunden, die Port {port} durchlaesst",
+    stufe = b.get("stufe")
+    text = b.get("was", "")
+    # Der Regelname gehoert in die Diagnose, nicht auf den Fernseher: auf
+    # einem fremden Rechner kann dort alles Moegliche stehen.
+    if b.get("regel"):
+        text = f"{text} \u2013 {b['regel']}"
+
+    if stufe == firewall.FREI:
+        s.add(OK, "Weg von aussen", text)
+    elif stufe == firewall.ENG:
+        s.add(WARN, "Weg von aussen", text,
+              "Eine Portregel waere haltbarer: " + b.get("rat", ""))
+    elif stufe == firewall.ZU:
+        s.add(WARN, "Weg von aussen", text,
               "Am Fernseher faellt das nicht auf - nur das Handy bleibt "
-              "draussen. Als Administrator: " + b["befehl"])
+              "draussen. Freigeben mit: " + b.get("rat", ""))
+    else:
+        s.add(INFO, "Weg von aussen", text,
+              b.get("rat", "") or None)
 
     s.add(INFO, "Nicht pruefbar von hier",
-          "Handy im selben WLAN? Trennt der Router seine Geraete voneinander?")
+          "Handy im selben WLAN? Trennt das Netz seine Geraete voneinander?")
 
 
 def _port_in_use(port: int) -> bool:
@@ -389,6 +399,12 @@ PFLICHTINHALTE = {
         "function play(", "const actions = {", "function warteAufPlatz",
         "async function meldeWiedergabe", "function versionsWache",
         "const Programm = {", "const Kopplung = {",
+        # Nicht der Baustein, sondern eine seiner Methoden: beim Umbauen
+        # habe ich einmal beim Ersetzen zu weit geschnitten und drei
+        # Methoden mitgenommen. Der Baustein war noch da, die Marke griff
+        # nicht, und "node --check" meldete brav "Syntax ok" - der Knopf tat
+        # nur nichts mehr.
+        "async beimStart()",
     ]),
     "/static/js/remote.js": (25000, [
         "function versionsWache", "ersatzTaste", "function wiederholStart",
