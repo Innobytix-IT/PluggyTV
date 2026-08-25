@@ -904,10 +904,13 @@
                       * this.PX_JE_STUNDE;
       if (versatz < 0 || versatz > this.STUNDEN * this.PX_JE_STUNDE) return;
 
+      const liste = $("#guide-liste");
       const strich = document.createElement("div");
       strich.id = "guide-jetzt";
       strich.style.left = `calc(var(--namensbreite) + ${versatz}px)`;
-      $("#guide-liste").appendChild(strich);
+      // Ueber alle Zeilen, nicht nur ueber die gerade sichtbaren.
+      strich.style.height = liste.scrollHeight + "px";
+      liste.appendChild(strich);
     },
   };
 

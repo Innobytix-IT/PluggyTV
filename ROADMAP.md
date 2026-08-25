@@ -581,6 +581,13 @@ Daten statt beim Massstab. Die Wahl bleibt gespeichert.
 Was zu kurz zum Beschriften ist, bleibt leer statt "W..." zu zeigen - der
 Titel steht im Tooltip, und antippen schaltet trotzdem um.
 
+**Und der Jetzt-Strich endete mitten in der Liste.** Mit `top: 0; bottom: 0`
+bemisst sich ein absolut gesetztes Element am sichtbaren Ausschnitt des
+Rollbereichs, nicht am gesamten Inhalt - der Strich war damit genau eine
+Bildschirmhoehe lang, und beim Blaettern lief man aus ihm heraus. Gemessen:
+Inhalt 3780 Pixel, sichtbar 617. Die Hoehe wird jetzt beim Zeichnen aus
+`scrollHeight` gesetzt und beim Massstabwechsel neu berechnet.
+
 
 ---
 

@@ -559,8 +559,14 @@ body.collapsed #epgnow { bottom: 20px; }
 
 /* Senkrechte Linie fuer den Augenblick. Ohne sie muss man die Uhrzeit oben
    mit den Bloecken vergleichen, statt einfach hinzusehen. */
+/* Die Hoehe wird beim Zeichnen gesetzt, nicht hier.
+ *
+ * Mit "top: 0; bottom: 0" bemisst sich ein absolut gesetztes Element am
+ * sichtbaren Ausschnitt des Rollbereichs, nicht am gesamten Inhalt. Der
+ * Strich war damit genau eine Bildschirmhoehe lang und endete mitten in der
+ * Liste - beim Blaettern lief man aus ihm heraus. */
 #guide-jetzt {
-  position: absolute; top: 0; bottom: 0;
+  position: absolute; top: 0;
   width: 2px; background: var(--warn);
   pointer-events: none; z-index: 2;
 }
