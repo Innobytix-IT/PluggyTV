@@ -509,7 +509,17 @@ Stattdessen vier Stufen, jede auf Gleichheit statt Aehnlichkeit:
 | ohne Qualitaetszusatz | "Sky Sport Austria 1" = `Sky.Sport.Austria.1.HD.de` | |
 | Regionalfenster -> Hauptsender | "NDR Niedersachsen" -> `NDR.de` | **gekennzeichnet** |
 
-Ergebnis: **54 von 144**, davon 37 genau und 17 ueber den Hauptsender. Die
+Ergebnis: **54 von 144**, davon 36 genau und 18 ueber den Hauptsender.
+
+**Ein Fehler dabei war lehrreich.** BR Sued stand zuerst als *exakter*
+Treffer da, bezog sein Programm aber vom Hauptsender BR - ohne die
+Kennzeichnung, also mit einer behaupteten Genauigkeit, die es nicht hatte.
+Die Ursache steckte zwei Schritte davor: das Normalisieren warf das "ue"
+weg, weil es kein a-z ist, und machte aus "BR Sued" ein "brsd"; die Regel
+gegen Qualitaetszusaetze strich daraus das "sd" und uebrig blieb "br".
+Seither werden Umlaute umgeschrieben und der Zusatz nur noch am Ende
+entfernt. Aufgefallen ist es beim Nachsehen im Bild, nicht durch eine
+Pruefung - eine Fehlzuordnung sieht von aussen aus wie eine richtige. Die
 letzten sind eine Naeherung - die regionalen Fenster weichen ab - und stehen
 deshalb mit einem gelben "ca." und einem erklaerenden Hinweis in der Zeile.
 Das zu verschweigen waere schlimmer, als es klein danebenzuschreiben.

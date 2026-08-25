@@ -94,8 +94,22 @@ GENAU = "exakt"
 UNGEFAEHR = "hauptsender"
 
 
+#: Umlaute vor dem Normalisieren umschreiben.
+#:
+#: Ohne das wird aus "BR Sued" schlicht "brsd" - das "ue" faellt weg, weil es
+#: als "ü" kein a-z ist. Zusammen mit der Regel, die Qualitaetszusaetze wie
+#: "SD" entfernt, wurde daraus "br", und "BR Sued" galt als exakter Treffer
+#: fuer den Hauptsender BR. Ein Regionalfenster stand damit ohne die
+#: Kennzeichnung "ca." da und behauptete eine Genauigkeit, die es nicht hat.
+UMSCHRIFT = str.maketrans({
+    "ä": "ae", "ö": "oe", "ü": "ue",
+    "Ä": "ae", "Ö": "oe", "Ü": "ue",
+    "ß": "ss", "é": "e", "è": "e", "ç": "c",
+})
+
+
 def _norm(text: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower().translate(UMSCHRIFT))
 
 
 class EpgStore:
@@ -303,7 +317,9 @@ def _schreibweisen(text: str):
     """
     voll = _norm(text)
     yield voll
-    ohne = re.sub(r"(hd|uhd|sd|fullhd)(?=$|[a-z])", "", voll)
+    # Nur am Ende, nicht mittendrin: sonst frisst die Regel Wortteile. Genau
+    # so wurde aus "brsued" ueber "brsd" ein "br".
+    ohne = re.sub(r"(uhd|fullhd|hd|sd)$", "", voll)
     if ohne and ohne != voll:
         yield ohne
 
