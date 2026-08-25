@@ -165,10 +165,27 @@ body.portal.collapsed #sidebar { margin-right: -400px; }
   margin-bottom: 10px;
 }
 
-.tools { display: flex; gap: 8px; }
+/* Ein Raster, keine Reihe.
+ *
+ * Als Reihe (display:flex) lief die Leiste ueber, sobald ein Knopf
+ * dazukam: Flex-Elemente schrumpfen nicht unter die Breite ihrer
+ * Beschriftung, und "Aufnahmen" braucht bei 400 Pixel Seitenleiste mehr
+ * Platz, als ein Siebtel hergibt. Der letzte Knopf stand dann ausserhalb
+ * des Fensters - unsichtbar, nicht erreichbar.
+ *
+ * auto-fit rechnet die Spaltenzahl aus der vorhandenen Breite aus und
+ * bricht von selbst um. Bei 400 Pixeln sind das vier Spalten, bei einer
+ * schmaleren Leiste drei. Der achte Knopf rutscht damit in die naechste
+ * Zeile, statt aus dem Bild zu wandern.
+ */
+.tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+  gap: 8px;
+}
 
 .tool {
-  flex: 1;
+  min-width: 0;               /* darf schmaler werden als seine Beschriftung */
   height: 56px;
   border: 1px solid var(--border);
   border-radius: 9px;
@@ -183,7 +200,11 @@ body.portal.collapsed #sidebar { margin-right: -400px; }
   justify-content: center;
   gap: 1px;
 }
-.tool span { font-size: .68rem; font-weight: 600; color: var(--text-dim); }
+.tool span {
+  font-size: .68rem; font-weight: 600; color: var(--text-dim);
+  max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .tool:active { background: var(--accent); color: #000; }
 .tool:active span { color: #000; }
 .tool.on { border-color: var(--accent); color: var(--accent); }
