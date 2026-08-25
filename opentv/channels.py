@@ -31,7 +31,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .config import app_dir
@@ -96,6 +96,18 @@ class Channel:
     favourite: bool = False
     hidden: bool = False
     order: int = 0
+
+    #: Wann dieser Sender zum Favoriten wurde. Leer heisst: schon immer.
+    #:
+    #: Ohne diesen Zeitpunkt stuenden die Favoriten in der Reihenfolge der
+    #: Senderliste, und ein frisch gemerkter Sender taucht dann irgendwo in
+    #: der Mitte auf - man sucht ihn, obwohl man ihn gerade selbst
+    #: hinzugefuegt hat. Mit dem Zeitpunkt haengt er sich hinten an, dort,
+    #: wo man ihn erwartet.
+    #:
+    #: Aeltere Eintraege haben keinen; ein leerer Wert sortiert vor jedem
+    #: Zeitstempel, ihre bisherige Reihenfolge bleibt damit unveraendert.
+    favourite_since: str = ""
 
     #: Kennung in den Programmdaten, von Hand gesetzt.
     #:
@@ -236,7 +248,15 @@ class ChannelStore:
         kanaele = self.sorted_channels(include_hidden)
 
         gruppen: dict[str, list[dict]] = {}
-        favoriten = [k.as_dict() for k in kanaele if k.favourite]
+
+        # Favoriten nach dem Zeitpunkt ihrer Aufnahme, aelteste zuerst - der
+        # zuletzt gemerkte Sender steht damit unten. Eintraege ohne
+        # Zeitpunkt stammen aus der Zeit davor; der leere Wert sortiert vor
+        # jedem Zeitstempel, sie behalten ihre bisherige Reihenfolge.
+        favoriten = [k.as_dict() for k in sorted(
+            (k for k in kanaele if k.favourite),
+            key=lambda k: (k.favourite_since, k.group.lower(), k.order,
+                           k.name.lower()))]
         for kanal in kanaele:
             if kanal.favourite:
                 continue
@@ -265,7 +285,18 @@ class ChannelStore:
         kanal = self.find(name)
         if kanal is None:
             return False
-        setattr(kanal, feld, bool(wert))
+        wert = bool(wert)
+
+        if feld == "favourite":
+            # Nur beim Wechsel stempeln. Wer zweimal auf denselben Favoriten
+            # tippt, soll ihn nicht ans Ende schieben - erst das Aufheben und
+            # neu Merken tut das, und das ist dann auch so gemeint.
+            if wert and not kanal.favourite:
+                kanal.favourite_since = datetime.now(timezone.utc).isoformat()
+            elif not wert:
+                kanal.favourite_since = ""
+
+        setattr(kanal, feld, wert)
         self.save()
         return True
 
