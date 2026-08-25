@@ -314,7 +314,9 @@ def create_app(config: Config,
             kennung, guete = EPG.zuordnen(kanal.name, kanal.tvg_id, kanal.epg_id)
             if not kennung:
                 continue
-            sendungen = EPG.jetzt_und_danach(kennung, 2)
+            stunden = flask.request.args.get("hours", type=float)
+            sendungen = (EPG.fenster(kennung, min(stunden, 12.0)) if stunden
+                         else EPG.jetzt_und_danach(kennung, 2))
             if not sendungen:
                 continue
             ergebnis[kanal.name] = {"source": kennung, "quality": guete,

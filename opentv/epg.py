@@ -280,6 +280,30 @@ class EpgStore:
 
     # --- Abfrage ------------------------------------------------------------
 
+    def fenster(self, kennung: str, stunden: float = 4.0) -> list[dict]:
+        """Alles, was in den naechsten Stunden laeuft oder anfaengt.
+
+        Fuer die Programmuebersicht: dort steht nicht "jetzt und danach",
+        sondern ein Zeitstrahl. Die laufende Sendung gehoert dazu, auch wenn
+        sie vor einer Stunde begonnen hat - sonst faengt die Uebersicht mit
+        einer Luecke an.
+        """
+        with self._lock:
+            liste = self._sendungen.get(kennung) or []
+        if not liste:
+            return []
+
+        jetzt = datetime.now(timezone.utc)
+        ende_fenster = jetzt + timedelta(hours=stunden)
+        ergebnis = []
+        for beginn, ende, daten in liste:
+            if ende <= jetzt:
+                continue
+            if beginn >= ende_fenster:
+                break
+            ergebnis.append(_aufbereiten(beginn, ende, daten, jetzt))
+        return ergebnis
+
     def jetzt_und_danach(self, kennung: str, anzahl: int = 2) -> list[dict]:
         """Die laufende Sendung und die naechsten."""
         with self._lock:
@@ -292,16 +316,7 @@ class EpgStore:
         for beginn, ende, daten in liste:
             if ende <= jetzt:
                 continue
-            eintrag = dict(daten)
-            eintrag["start"] = beginn.isoformat()
-            eintrag["stop"] = ende.isoformat()
-            eintrag["running"] = beginn <= jetzt < ende
-            dauer = (ende - beginn).total_seconds()
-            eintrag["minutes"] = int(dauer / 60)
-            if eintrag["running"] and dauer > 0:
-                eintrag["progress"] = round(
-                    (jetzt - beginn).total_seconds() / dauer, 3)
-            ergebnis.append(eintrag)
+            ergebnis.append(_aufbereiten(beginn, ende, daten, jetzt))
             if len(ergebnis) >= anzahl:
                 break
         return ergebnis
@@ -337,6 +352,20 @@ def _familie_suchen(haupt: str, kennungen: dict, namen: dict) -> str:
         if treffer:
             return treffer
     return namen.get(_norm(haupt), "")
+
+
+def _aufbereiten(beginn: datetime, ende: datetime, daten: dict,
+                 jetzt: datetime) -> dict:
+    """Eine Sendung so beschreiben, wie die Oberflaeche sie braucht."""
+    eintrag = dict(daten)
+    eintrag["start"] = beginn.isoformat()
+    eintrag["stop"] = ende.isoformat()
+    eintrag["running"] = beginn <= jetzt < ende
+    dauer = (ende - beginn).total_seconds()
+    eintrag["minutes"] = int(dauer / 60)
+    if eintrag["running"] and dauer > 0:
+        eintrag["progress"] = round((jetzt - beginn).total_seconds() / dauer, 3)
+    return eintrag
 
 
 def _namensvarianten(name: str):

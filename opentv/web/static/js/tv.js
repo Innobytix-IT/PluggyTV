@@ -478,6 +478,15 @@
     up()   { setSidebar(true); step(-1); },
     down() { setSidebar(true); step(+1); },
     ok()   { enter(); },
+
+    /** Programmuebersicht auf- und zuklappen - die Programmtaste. */
+    guide() {
+      if (Uebersicht.offen) Uebersicht.schliessen();
+      else Uebersicht.oeffnen();
+    },
+
+    /** Was laeuft gerade? Holt die Einblendung zurueck, die von selbst geht. */
+    info() { Programm.kurzZeigen(); },
     stop() {
       if (hls) { hls.destroy(); hls = null; }
       video.removeAttribute("src"); video.load();
@@ -622,6 +631,7 @@
   const Programm = {
     daten: {},          // Sendername -> { programmes: [...], quality }
     timer: null,
+    blendTimer: null,
 
     /** Alle zwei Minuten neu: der Fortschrittsbalken soll wandern. */
     start() {
@@ -637,7 +647,8 @@
         this.daten = inhalt.epg || {};
       } catch (err) { return; }   // Server weg - beim naechsten Mal
       renderChannels();
-      this.zeigeLaufende();
+      this.zeigeLaufende(true);   // nur auffrischen, nicht aufpoppen
+      Uebersicht.auffrischen();
     },
 
     fuer(name) { return this.daten[name] || null; },
@@ -668,11 +679,23 @@
              `${escape(laeuft.title || "")}${etwa}</span>${balken}`;
     },
 
-    /** Einblendung ueber dem Bild fuer den laufenden Sender. */
-    zeigeLaufende() {
+    /** Einblendung ueber dem Bild fuer den laufenden Sender.
+     *
+     * Sie verschwindet nach ein paar Sekunden von selbst - so, wie es ein
+     * Fernseher macht. Dauerhaft stehenzubleiben war der Fehler der ersten
+     * Fassung: was staendig da ist, liest niemand mehr, es steht nur im Bild
+     * herum.
+     *
+     * `nurAuffrischen` heisst: den Inhalt erneuern, falls sie gerade sichtbar
+     * ist, aber nicht von selbst aufpoppen. Sonst kaeme sie alle zwei Minuten
+     * mit den neuen Daten zurueck, ohne dass jemand etwas getan haette.
+     */
+    zeigeLaufende(nurAuffrischen) {
       const feld = $("#epgnow");
+      if (nurAuffrischen && !feld.classList.contains("show")) return;
+
       const laeuft = current ? this.jetzt(current) : null;
-      if (!laeuft) { feld.classList.remove("show"); feld.innerHTML = ""; return; }
+      if (!laeuft) { this.verbergen(); feld.innerHTML = ""; return; }
 
       const folgt = this.danach(current);
       const anteil = Math.round((laeuft.progress || 0) * 100);
@@ -685,6 +708,206 @@
         (folgt ? `<div class="zeile">danach ${uhrzeit(folgt.start)} ` +
                  `${escape(folgt.title || "")}</div>` : "");
       feld.classList.add("show");
+
+      clearTimeout(this.blendTimer);
+      if (!nurAuffrischen) {
+        this.blendTimer = setTimeout(() => this.verbergen(), EINBLENDUNG_MS);
+      }
+    },
+
+    verbergen() {
+      clearTimeout(this.blendTimer);
+      $("#epgnow").classList.remove("show");
+    },
+
+    /** Von Hand hervorholen - der Info-Knopf eines Fernsehers. */
+    kurzZeigen() { this.zeigeLaufende(false); },
+  };
+
+
+  /* --- Programmuebersicht --------------------------------------------------
+   *
+   * Die Seite, die ein Fernseher zeigt, wenn man die Programmtaste drueckt:
+   * Sender untereinander, Zeit nach rechts, ein Strich fuer den Augenblick.
+   *
+   * Gezeichnet wird mit absoluten Positionen statt mit einer Tabelle. Eine
+   * Sendung dauert 5 Minuten oder 3 Stunden; in gleich breiten Spalten waere
+   * beides gleich gross, und man saehe nicht, was gerade laeuft und was den
+   * Abend fuellt.
+   */
+  const Uebersicht = {
+    STUNDEN: 4,                 // wie weit nach vorn geschaut wird
+
+    //: Massstab des Zeitstrahls.
+    //:
+    //: 340 statt der ersten 240: bei Nachrichtensendern wie Welt folgen
+    //: Beitraege von fuenf Minuten aufeinander, und die waren als
+    //: 20-Pixel-Streifen nicht mehr zu lesen. Jetzt sind es 28 Pixel je
+    //: fuenf Minuten - immer noch schmal, aber der Titel passt an.
+    PX_JE_STUNDE: 340,
+
+    //: Ab dieser Breite passt nur noch der Titel, darunter gar nichts mehr.
+    SCHMAL_PX: 96,
+    WINZIG_PX: 42,
+
+    //: Zwischen diesen Werten laesst sich der Massstab verstellen.
+    STUFEN: [180, 240, 340, 480, 680, 960],
+    daten: null,
+    beginn: null,
+    timer: null,
+
+    get offen() { return $("#guide").classList.contains("open"); },
+
+    /** Massstab aendern. Die Wahl bleibt erhalten - wer einmal breiter
+     *  eingestellt hat, will das beim naechsten Mal auch. */
+    massstab(richtung) {
+      const i = this.STUFEN.indexOf(this.PX_JE_STUNDE);
+      const neu = this.STUFEN[Math.min(this.STUFEN.length - 1,
+                                       Math.max(0, (i < 0 ? 2 : i) + richtung))];
+      if (neu === this.PX_JE_STUNDE) return;
+      this.PX_JE_STUNDE = neu;
+      store("opentv.guideZoom", neu);
+      this.zeichnen();
+    },
+
+    async oeffnen() {
+      const gemerkt = load("opentv.guideZoom", 0);
+      if (this.STUFEN.includes(gemerkt)) this.PX_JE_STUNDE = gemerkt;
+      $("#guide").classList.add("open");
+      $("#guide-liste").innerHTML =
+        '<div id="guide-leer">Programm wird geladen\u2026</div>';
+      await this.laden();
+      this.zeichnen();
+      clearInterval(this.timer);
+      this.timer = setInterval(() => this.jetztLinie(), 30000);
+    },
+
+    schliessen() {
+      $("#guide").classList.remove("open");
+      clearInterval(this.timer);
+      this.timer = null;
+    },
+
+    async laden() {
+      try {
+        const antwort = await fetch(`/api/epg?hours=${this.STUNDEN}`,
+                                    { credentials: "same-origin" });
+        this.daten = (await antwort.json()).epg || {};
+      } catch (err) { this.daten = {}; }
+    },
+
+    /** Nach einem Datenabruf im Hintergrund: nur neu zeichnen, wenn offen. */
+    auffrischen() { if (this.offen) this.laden().then(() => this.zeichnen()); },
+
+    zeichnen() {
+      const liste = $("#guide-liste");
+      const namen = channels.filter((c) => this.daten && this.daten[c.name]);
+      if (!namen.length) {
+        liste.innerHTML = '<div id="guide-leer">Keine Programmdaten vorhanden.</div>';
+        $("#guide-zeiten").innerHTML = "";
+        return;
+      }
+
+      // Der Zeitstrahl faengt zur vollen halben Stunde vor jetzt an - so
+      // liegen die Beschriftungen auf runden Zeiten.
+      const jetzt = new Date();
+      this.beginn = new Date(jetzt);
+      this.beginn.setMinutes(jetzt.getMinutes() < 30 ? 0 : 30, 0, 0);
+
+      const breite = this.STUNDEN * this.PX_JE_STUNDE;
+      this.kopfText = `${namen.length} Sender \u00b7 ${uhrzeit(this.beginn)} bis ` +
+        `${uhrzeit(new Date(this.beginn.getTime() + this.STUNDEN * 3600000))}`;
+      $("#guide-info").textContent = this.kopfText;
+
+      const zeiten = $("#guide-zeiten");
+      zeiten.innerHTML = "";
+      for (let i = 0; i <= this.STUNDEN * 2; i++) {
+        const wann = new Date(this.beginn.getTime() + i * 1800000);
+        const marke = document.createElement("span");
+        marke.style.left = (i * this.PX_JE_STUNDE / 2) + "px";
+        marke.textContent = uhrzeit(wann);
+        zeiten.appendChild(marke);
+      }
+
+      liste.innerHTML = "";
+      namen.forEach((kanal) => {
+        const eintrag = this.daten[kanal.name];
+        const zeile = document.createElement("div");
+        zeile.className = "grow" + (kanal.name === current ? " playing" : "");
+
+        const name = document.createElement("div");
+        name.className = "gname";
+        name.innerHTML = `${escape(kanal.name)}` +
+          (eintrag.quality === "hauptsender"
+            ? "<small>Programm des Hauptsenders</small>" : "");
+        name.addEventListener("click", () => {
+          this.schliessen();
+          play(kanal.name, kanal.url);
+        });
+        zeile.appendChild(name);
+
+        const spur = document.createElement("div");
+        spur.className = "gspur";
+        spur.style.width = breite + "px";
+        (eintrag.programmes || []).forEach((sendung) => {
+          const knopf = this.block(kanal, sendung, breite);
+          if (knopf) spur.appendChild(knopf);
+        });
+        zeile.appendChild(spur);
+        liste.appendChild(zeile);
+      });
+
+      // Wie viele Bloecke sind zu kurz fuer eine Beschriftung? Das ist der
+      // Hinweis darauf, dass der Massstab verstellbar ist - sonst sucht man
+      // den Fehler bei den Daten.
+      const stumm = liste.querySelectorAll(".gitem.winzig").length;
+      $("#guide-info").textContent = this.kopfText +
+        (stumm ? ` \u00b7 ${stumm} zu kurz zum Beschriften \u2013 mit + breiter` : "");
+
+      this.jetztLinie();
+    },
+
+    block(kanal, sendung, breite) {
+      const von = new Date(sendung.start).getTime();
+      const bis = new Date(sendung.stop).getTime();
+      const null_ = this.beginn.getTime();
+      const links = ((von - null_) / 3600000) * this.PX_JE_STUNDE;
+      const weit = ((bis - von) / 3600000) * this.PX_JE_STUNDE;
+      if (links + weit <= 0 || links >= breite) return null;
+
+      const sichtbar = Math.max(14, Math.min(weit + Math.min(0, links),
+                                             breite - Math.max(0, links)));
+      const knopf = document.createElement("button");
+      knopf.className = "gitem" + (sendung.running ? " jetzt" : "")
+        + (sichtbar < this.WINZIG_PX ? " winzig"
+           : sichtbar < this.SCHMAL_PX ? " schmal" : "");
+      knopf.style.left = Math.max(0, links) + "px";
+      knopf.style.width = sichtbar + "px";
+      knopf.innerHTML = `<b>${escape(sendung.title || "")}</b>` +
+        `<small>${uhrzeit(sendung.start)}\u2013${uhrzeit(sendung.stop)}` +
+        `${sendung.category ? " \u00b7 " + escape(sendung.category) : ""}</small>`;
+      knopf.title = (sendung.title || "") +
+        (sendung.desc ? "\n\n" + sendung.desc : "");
+      knopf.addEventListener("click", () => {
+        this.schliessen();
+        play(kanal.name, kanal.url);
+      });
+      return knopf;
+    },
+
+    /** Der senkrechte Strich fuer den Augenblick. */
+    jetztLinie() {
+      const alt = $("#guide-jetzt");
+      if (alt) alt.remove();
+      if (!this.beginn) return;
+      const versatz = (Date.now() - this.beginn.getTime()) / 3600000
+                      * this.PX_JE_STUNDE;
+      if (versatz < 0 || versatz > this.STUNDEN * this.PX_JE_STUNDE) return;
+
+      const strich = document.createElement("div");
+      strich.id = "guide-jetzt";
+      strich.style.left = `calc(var(--namensbreite) + ${versatz}px)`;
+      $("#guide-liste").appendChild(strich);
     },
   };
 
@@ -824,6 +1047,13 @@
    * Sender aus. Jetzt gehoert die ganze Zeile dem Umschalten, alles andere
    * kommt beim langen Druecken.
    */
+
+  /** Wie lange die Einblendung ueber dem Bild stehenbleibt.
+   *
+   * Sechs Sekunden: lang genug, um Titel, Zeit und Folgesendung zu lesen,
+   * kurz genug, um nicht im Weg zu stehen. Fernseher liegen zwischen fuenf
+   * und acht. */
+  const EINBLENDUNG_MS = 6000;
 
   const HALTEDAUER = 500;     // ms, bis das Menue kommt
   const WACKELN = 12;         // px, die der Finger dabei abweichen darf
@@ -1128,6 +1358,10 @@
   });
 
   $("#filter").addEventListener("input", renderChannels);
+  $("#btn-guide").addEventListener("click", () => Uebersicht.oeffnen());
+  $("#guide-zu").addEventListener("click", () => Uebersicht.schliessen());
+  $("#guide-enger").addEventListener("click", () => Uebersicht.massstab(-1));
+  $("#guide-weiter").addEventListener("click", () => Uebersicht.massstab(+1));
   $("#btn-scan").addEventListener("click", startScan);
   $("#btn-subs").addEventListener("click", () => Subtitles.toggle());
   $("#btn-showhidden").addEventListener("click", (e) => {
@@ -1214,6 +1448,12 @@
     // Steht ein Dialog offen, gehoeren die Tasten ihm. Sonst schaltete die
     // Pfeiltaste hinter dem Zeilenmenue weiter und man aendert die Kennung
     // eines ganz anderen Senders.
+    if (e.key === "Escape" && Uebersicht.offen) {
+      e.preventDefault();
+      Uebersicht.schliessen();
+      return;
+    }
+
     const offen = document.querySelector(".sheet.open");
     if (offen) {
       if (e.key === "Escape") {
@@ -1228,6 +1468,8 @@
       case "f": case "F": actions.fullscreen(); break;
       case "m": case "M": actions.mute(); break;
       case "s": case "S": Subtitles.toggle(); break;     // der CC-Knopf
+      case "g": case "G": actions.guide(); break;       // Programmuebersicht
+      case "i": case "I": actions.info(); break;        // Was laeuft gerade?
       case "ArrowDown": e.preventDefault(); step(+1); break;
       case "ArrowUp":   e.preventDefault(); step(-1); break;
       case "Enter":     e.preventDefault(); enter(); break;

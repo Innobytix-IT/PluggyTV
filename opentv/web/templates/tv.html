@@ -57,6 +57,9 @@
       <input type="search" id="filter" placeholder="Sender suchen&hellip;"
              autocomplete="off" autocapitalize="off" spellcheck="false">
       <div class="tools">
+        <button class="tool" id="btn-guide" title="Programm&uuml;bersicht">
+          &#128197;<span>Programm</span>
+        </button>
         <button class="tool" id="btn-scan" title="Alle Sender pr&uuml;fen">
           &#128260;<span>Pr&uuml;fen</span>
         </button>
@@ -111,6 +114,22 @@
         <button class="btn" id="row-cancel">Schlie&szlig;en</button>
       </div>
     </div>
+  </div>
+
+  <!-- Programmuebersicht: eine Seite ueber allem, wie beim Fernseher. -->
+  <div id="guide">
+    <div id="guide-kopf">
+      <h2>Programm</h2>
+      <span class="info" id="guide-info"></span>
+      <!-- Massstab. Bei Nachrichtensendern folgen Beitraege von fuenf
+           Minuten aufeinander; wie breit die sein muessen, um lesbar zu
+           sein, haengt vom Schirm ab und nicht von meiner Meinung. -->
+      <button class="btn guide-zoom" id="guide-enger" title="Mehr Zeit zeigen">&minus;</button>
+      <button class="btn guide-zoom" id="guide-weiter" title="Breiter zeigen">+</button>
+      <button class="btn" id="guide-zu">Schlie&szlig;en</button>
+    </div>
+    <div id="guide-zeiten"></div>
+    <div id="guide-liste"></div>
   </div>
 
   <div id="toast"></div>

@@ -545,6 +545,43 @@ fehlenden Sender ab, ihre Daten sind aber nicht abrufbar, sondern muessten
 mit dem Sammler von iptv-org erst erzeugt werden.
 
 
+### Programmuebersicht wie beim Fernseher
+
+Zwei Wuensche aus dem Betrieb, beide berechtigt.
+
+**Die Einblendung blieb stehen.** Was staendig im Bild ist, liest niemand
+mehr - es steht nur herum. Sie verschwindet jetzt nach sechs Sekunden von
+selbst und kommt beim Umschalten oder mit der Taste **i** zurueck. Der
+regelmaessige Datenabruf frischt sie nur auf, wenn sie gerade sichtbar ist;
+sonst poppte sie alle zwei Minuten unaufgefordert auf.
+
+**Und es fehlte die Programmtaste.** Der Knopf *Programm* im Portal, die
+Taste **g** und eine Taste auf der Fernbedienung oeffnen eine Seite ueber
+allem: Sender untereinander, Zeit nach rechts, ein Strich fuer den
+Augenblick, die laufende Sendung hervorgehoben. Ein Tippen schaltet um und
+schliesst. Escape schliesst ebenfalls.
+
+Gezeichnet wird mit absoluten Positionen statt in gleich breiten Spalten -
+eine Sendung dauert fuenf Minuten oder drei Stunden, und in einer Tabelle
+saehe beides gleich gross aus.
+
+**Der Anwender fand sofort die Schwachstelle**: "manche Eintraege kann man
+nicht lesen". Bei Nachrichtensendern folgen Beitraege von fuenf Minuten
+aufeinander, die als 20-Pixel-Streifen nur noch "W..." zeigten. Dazu wurde
+die zweite Zeile unten abgeschnitten, und der Hintergrund war zu 95 Prozent
+durchsichtig, sodass die Senderliste durchschien.
+
+Behoben: hoehere Zeilen, beide Textzeilen einzeilig mit Auslassung,
+undurchsichtiger Hintergrund - und vor allem ein **verstellbarer Massstab**.
+Statt eine Breite fuer alle festzulegen, gibt es zwei Knoepfe. Gemessen: bei
+340 Pixeln je Stunde bleiben 44 Bloecke ohne Beschriftung, bei 680 nur noch
+sieben. Die Kopfzeile nennt die Zahl, sonst sucht man den Fehler bei den
+Daten statt beim Massstab. Die Wahl bleibt gespeichert.
+
+Was zu kurz zum Beschriften ist, bleibt leer statt "W..." zu zeigen - der
+Titel steht im Tooltip, und antippen schaltet trotzdem um.
+
+
 ---
 
 ## Automatisierte Tests

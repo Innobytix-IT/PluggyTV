@@ -450,3 +450,123 @@ body.collapsed #epgnow { bottom: 20px; }
             width: 96px; height: 40px; border-radius: 10px 10px 0 0;
             border: 1px solid var(--border); border-bottom: 0; }
 }
+
+
+/* --- Programmuebersicht ---------------------------------------------------
+ *
+ * Eine Seite ueber allem, wie die Programmzeitschrift eines Fernsehers:
+ * Sender untereinander, Zeit nach rechts, die laufende Sendung markiert.
+ */
+
+#guide {
+  position: fixed;
+  inset: 0;
+  background: var(--bg, #0b0b0b);
+  display: none;
+  flex-direction: column;
+  z-index: 300;
+}
+#guide.open { display: flex; }
+
+#guide-kopf {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+#guide-kopf h2 { margin: 0; font-size: 1.2rem; color: var(--accent); }
+#guide-kopf .info { color: var(--text-dim); font-size: .82rem; flex: 1; }
+#guide-kopf .btn { flex: 0 0 auto; width: 120px; height: 46px; }
+#guide-kopf .guide-zoom { width: 52px; font-size: 1.3rem; }
+
+/* Der Zeitstrahl oben. Klebt beim Blaettern stehen, sonst weiss man nach
+   drei Sendern nicht mehr, welche Uhrzeit welche Spalte ist. */
+#guide-zeiten {
+  flex: 0 0 auto;
+  position: relative;
+  height: 28px;
+  margin-left: var(--namensbreite);
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+}
+#guide-zeiten span {
+  position: absolute;
+  top: 6px;
+  font-size: .74rem;
+  color: var(--text-dim);
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
+  line-height: 1;
+}
+
+#guide-liste {
+  flex: 1 1 auto;
+  overflow: auto;
+  position: relative;
+}
+
+/* Eine Zeile je Sender: Name links, Sendungen rechts. */
+.grow {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid #ffffff10;
+  min-height: 70px;
+}
+.gname {
+  flex: 0 0 var(--namensbreite);
+  position: sticky; left: 0;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  padding: 8px 10px;
+  font-size: .9rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  z-index: 1;
+  cursor: pointer;
+}
+.gname small { display: block; color: var(--text-dim); font-size: .7rem; }
+.grow.playing .gname { color: var(--accent); font-weight: 700; }
+
+.gspur { position: relative; flex: 1 1 auto; }
+
+.gitem {
+  position: absolute; top: 4px; bottom: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  overflow: hidden;
+  font-size: .8rem;
+  line-height: 1.25;
+  cursor: pointer;
+  color: var(--text);
+  text-align: left;
+}
+.gitem:active { background: var(--surface); }
+.gitem b { font-weight: 600; display: block; margin-bottom: 3px;
+           overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gitem small { display: block; color: var(--text-dim); font-size: .7rem;
+               overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Schmale Bloecke: was nicht hineinpasst, wird weggelassen statt
+   abgeschnitten. Eine Zeile "W..." sagt niemandem etwas; ein leerer Block in
+   Sendungsfarbe wenigstens, dass dort etwas laeuft. Der vollstaendige Titel
+   steht im Tooltip und beim Antippen. */
+.gitem.schmal { padding: 6px 4px; }
+.gitem.schmal small { display: none; }
+.gitem.winzig { padding: 0; }
+.gitem.winzig b, .gitem.winzig small { display: none; }
+.gitem.jetzt { border-color: var(--accent); background: #00bcd41f; }
+
+/* Senkrechte Linie fuer den Augenblick. Ohne sie muss man die Uhrzeit oben
+   mit den Bloecken vergleichen, statt einfach hinzusehen. */
+#guide-jetzt {
+  position: absolute; top: 0; bottom: 0;
+  width: 2px; background: var(--warn);
+  pointer-events: none; z-index: 2;
+}
+
+#guide-leer { padding: 30px; color: var(--text-dim); }
+
+/* Auf schmalen Schirmen weniger Platz fuer die Namen. */
+#guide { --namensbreite: 170px; }
+@media (max-width: 760px) { #guide { --namensbreite: 108px; } }
