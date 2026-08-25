@@ -499,6 +499,9 @@
     /** Was laeuft gerade? Holt die Einblendung zurueck, die von selbst geht. */
     info() { Programm.kurzZeigen(); },
 
+    /** Verbindungsdaten ein- und ausblenden. */
+    pairing() { Kopplung.umschalten(); },
+
     /** Aufnahmenliste auf- und zuklappen. */
     recordings() {
       if ($("#recs").classList.contains("open")) Aufnahmen.schliessen();
@@ -1327,6 +1330,111 @@
     },
   };
 
+
+  /* --- Kopplung ---------------------------------------------------------------
+   *
+   * Adresse, QR-Code und PIN auf dem Fernseher statt im Terminal. An der Wand
+   * gibt es keine Konsole; wer dort einschaltet, sieht einen Bildschirm.
+   *
+   * Zwei Regeln bestimmen, wann das Fenster kommt und wann es geht:
+   *
+   *   Es kommt nur, wenn es etwas zu tun gibt - also wenn keine
+   *   Fernbedienung verbunden ist und auch kein Bild laeuft. Nach einem
+   *   Neuladen mitten im Fernsehen darf es das Programm nicht zudecken.
+   *
+   *   Es geht in dem Moment, in dem sich die erste Fernbedienung meldet.
+   *   Nicht nach einer Zeitschaltung - die haette das Fenster auch dann
+   *   weggenommen, wenn es gerade nicht klappt. Erst die Verbindung selbst
+   *   belegt, dass die Kopplung gelungen ist.
+   */
+  //: Merker: hier wurde schon einmal gekoppelt oder die Anzeige weggetippt.
+  const ERLEDIGT = "opentv.gekoppelt";
+
+  const Kopplung = {
+    offen: false,
+    vonHand: false,          // selbst geoeffnet? Dann nicht ungefragt zumachen
+
+    async holen() {
+      try {
+        const antwort = await fetch("/api/pairing", { credentials: "same-origin" });
+        if (!antwort.ok) return null;
+        return await antwort.json();
+      } catch (err) { return null; }
+    },
+
+    async zeigen(vonHand) {
+      const daten = await this.holen();
+      if (!daten) { if (vonHand) toast("Verbindungsdaten nicht abrufbar"); return; }
+      this.fuellen(daten);
+      this.vonHand = Boolean(vonHand);
+      this.offen = true;
+      $("#pair").classList.add("open");
+    },
+
+    fuellen(daten) {
+      const feld = $("#pair-qr");
+      feld.innerHTML = daten.qr || "";
+      feld.classList.toggle("leer", !daten.qr);
+
+      $("#pair-adr").textContent = (daten.addresses || [])[0] || "";
+      // Der feste Name steht daneben, nicht anstelle der Adresse: Android
+      // loest .local-Namen bis heute nicht auf, und genau dort wird
+      // gescannt. Siehe discovery.py.
+      $("#pair-name").textContent = daten.name ? `oder ${daten.name}` : "";
+
+      // Die PIN gibt der Server nur an das Geraet selbst heraus. Ist das
+      // Portal von einem anderen Rechner geoeffnet, steht hier nichts -
+      // dann waere eine leere Zeile mit der Ueberschrift "PIN" irrefuehrend.
+      const hatPin = Boolean(daten.pin);
+      $("#pair-pinzeile").style.display = hatPin ? "" : "none";
+      if (hatPin) $("#pair-pin").textContent = daten.pin;
+    },
+
+    schliessen() {
+      // Von selbst gekommen und weggetippt heisst: verstanden, danke.
+      if (this.offen && !this.vonHand) store(ERLEDIGT, true);
+      this.offen = false;
+      this.vonHand = false;
+      $("#pair").classList.remove("open");
+    },
+
+    umschalten() {
+      if (this.offen) this.schliessen(); else this.zeigen(true);
+    },
+
+    /** Der Server meldet, wie viele Fernbedienungen verbunden sind. */
+    gekoppelt(anzahl) {
+      if (!anzahl) return;
+      store(ERLEDIGT, true);           // ab jetzt nicht mehr ungefragt
+      if (!this.offen) return;
+      if (this.vonHand) return;        // wer nachgeschlagen hat, liest zu Ende
+      this.schliessen();
+      toast("Fernbedienung verbunden");
+    },
+
+    /** Beim Laden der Seite - einmalig, solange noch nie gekoppelt wurde.
+     *
+     * Nicht an "es laeuft nichts" geknuepft: das Portal startet immer sofort
+     * einen Sender (siehe unten im Startteil), dieser Fall traete also nie
+     * ein. Die Anzeige legt sich deshalb ueber das laufende Bild - einmal,
+     * beim ersten Mal, so wie ein Fernseher beim Auspacken.
+     *
+     * Danach nie wieder von selbst. Wer taeglich per Hand am Surface
+     * umschaltet und gar kein Handy verbindet, soll nicht bei jedem
+     * Neuladen einen Kopplungsbildschirm wegwischen muessen; der Knopf in
+     * der Werkzeugleiste und die Taste P holen ihn jederzeit zurueck.
+     */
+    async beimStart() {
+      if (load(ERLEDIGT, false)) return;
+      const daten = await this.holen();
+      if (!daten) return;
+      if (daten.remotes > 0) { store(ERLEDIGT, true); return; }
+      this.fuellen(daten);
+      this.offen = true;
+      $("#pair").classList.add("open");
+    },
+  };
+
   /** Uhrzeit aus einer ISO-Angabe, in Ortszeit. */
   function uhrzeit(iso) {
     try {
@@ -1663,6 +1771,7 @@
         if (msg.t === "play") play(msg.name, msg.url);
         else if (msg.t === "scan") scanProgress(msg);
         else if (msg.t === "channels") loadChannels();
+        else if (msg.t === "paired") Kopplung.gekoppelt(msg.remotes);
         else if (actions[msg.t]) actions[msg.t]();
       };
 
@@ -1765,6 +1874,7 @@
   StockWache.start();
   Programm.start();
   Aufnahmen.punktWache();
+  Kopplung.beimStart();
 
   if (load("opentv.collapsed", false)) document.body.classList.add("collapsed");
   if (load("opentv.nohandle", false)) document.body.classList.add("nohandle");
@@ -1776,6 +1886,12 @@
   });
 
   $("#filter").addEventListener("input", renderChannels);
+  $("#btn-pair").addEventListener("click", () => Kopplung.umschalten());
+  $("#pair-zu").addEventListener("click", () => Kopplung.schliessen());
+  $("#pair").addEventListener("click", (e) => {
+    if (e.target.id === "pair") Kopplung.schliessen();
+  });
+
   $("#btn-guide").addEventListener("click", () => Uebersicht.oeffnen());
   $("#guide-zu").addEventListener("click", () => Uebersicht.schliessen());
   $("#btn-rec").addEventListener("click", () => Aufnahmen.oeffnen());
@@ -1923,7 +2039,8 @@
     if (offen) {
       if (e.key === "Escape") {
         e.preventDefault();
-        offen.classList.remove("open");
+        if (offen.id === "pair") Kopplung.schliessen();
+        else offen.classList.remove("open");
       }
       return;
     }
@@ -1936,6 +2053,7 @@
       case "g": case "G": actions.guide(); break;       // Programmuebersicht
       case "i": case "I": actions.info(); break;        // Was laeuft gerade?
       case "r": case "R": actions.record(); break;      // sofort mitschneiden
+      case "p": case "P": actions.pairing(); break;     // Handy verbinden
       case "ArrowDown": e.preventDefault(); step(+1); break;
       case "ArrowUp":   e.preventDefault(); step(-1); break;
       case "Enter":     e.preventDefault(); enter(); break;

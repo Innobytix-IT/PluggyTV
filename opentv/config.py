@@ -78,6 +78,13 @@ class UiConfig:
 
     floating_button: bool = True
 
+    #: Das TV-Portal beim Start von selbst im Browser oeffnen.
+    #:
+    #: Fuer das Surface an der Wand der Normalfall: dort ist der Bildschirm
+    #: das Geraet, und niemand oeffnet dort von Hand eine Adresse. Zum
+    #: Entwickeln stoert es - dafuer gibt es --no-open.
+    open_portal: bool = True
+
     #: Oben LINKS, nicht rechts. Rechts liegt im TV-Portal die Senderliste -
     #: eine 320 Pixel breite Leiste -, der Knopf saesse sonst mitten darauf.
     button_position: str = "top-left"    # top-left, top-right, bottom-left, bottom-right

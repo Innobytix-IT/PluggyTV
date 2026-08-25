@@ -67,6 +67,9 @@
         <button class="tool" id="btn-rec" title="Aufnahmen">
           &#9210;<span>Aufnahmen</span>
         </button>
+        <button class="tool" id="btn-pair" title="Handy verbinden">
+          &#128241;<span>Verbinden</span>
+        </button>
         <button class="tool" id="btn-guide" title="Programm&uuml;bersicht">
           &#128197;<span>Programm</span>
         </button>
@@ -90,6 +93,36 @@
 
     <div id="summary"></div>
   </aside>
+
+  <!-- Kopplung: alles, was zum Verbinden eines Handys noetig ist.
+       Auf dem Bildschirm, nicht im Terminal - an der Wand gibt es keins.
+       Traegt die Klasse "sheet", damit Escape und die Regeln fuers Oeffnen
+       dieselben sind wie bei den uebrigen Dialogen; die Anordnung wird in
+       tv.css ueberschrieben, weil das hier aus drei Metern gelesen wird. -->
+  <div id="pair" class="sheet">
+    <div class="pair-inner">
+      <button id="pair-zu" title="Schlie&szlig;en">&times;</button>
+      <h1>Handy verbinden</h1>
+
+      <div class="pair-body">
+        <div id="pair-qr"></div>
+
+        <ol class="pair-schritte">
+          <li>
+            <span>QR-Code scannen &ndash; oder im Browser eingeben:</span>
+            <div class="pair-adr" id="pair-adr">&hellip;</div>
+            <div class="pair-name" id="pair-name"></div>
+          </li>
+          <li id="pair-pinzeile">
+            <span>Dort die PIN eingeben:</span>
+            <div class="pair-pin" id="pair-pin">&hellip;</div>
+          </li>
+        </ol>
+      </div>
+
+      <div id="pair-warte"><span class="punkt"></span>wartet auf die Fernbedienung&hellip;</div>
+    </div>
+  </div>
 
   <!-- Import-Dialog -->
   <div id="import-sheet" class="sheet">

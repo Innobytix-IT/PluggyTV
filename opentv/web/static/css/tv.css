@@ -675,3 +675,106 @@ body.nohandle #recdot { display: none; }
 .del-knoepfe .btn { height: 54px; font-size: 1rem; }
 #del-was { color: var(--text-dim); }
 #del-was b { color: var(--text); }
+
+
+/* --- Kopplungsanzeige -------------------------------------------------------
+ *
+ * Anders als die uebrigen Dialoge nicht von unten hereingeschoben, sondern
+ * mittig: dieses Fenster wird nicht mit dem Daumen bedient, sondern aus
+ * einigen Metern Entfernung abgelesen und mit der Handykamera gescannt.
+ * Deshalb auch der weisse Grund unter dem QR-Code - Kameras erkennen ihn
+ * dunkel-auf-hell deutlich zuverlaessiger.
+ */
+#pair.sheet { align-items: center; }
+
+.pair-inner {
+  position: relative;
+  background: var(--panel, #1b1b1b);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 34px 40px 26px;
+  max-width: 900px;
+  max-height: 92vh;
+  overflow-y: auto;
+  margin: 16px;
+}
+.pair-inner h1 {
+  margin: 0 0 26px;
+  font-size: 1.9rem;
+  color: var(--accent);
+}
+
+#pair-zu {
+  position: absolute; top: 12px; right: 16px;
+  width: 44px; height: 44px;
+  background: none; border: none;
+  color: var(--text-dim); font-size: 2rem; line-height: 1;
+  cursor: pointer;
+}
+#pair-zu:hover { color: var(--text); }
+
+.pair-body { display: flex; gap: 36px; align-items: center; }
+
+#pair-qr {
+  flex: 0 0 auto;
+  width: 260px; height: 260px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 10px;
+}
+#pair-qr svg { width: 100%; height: 100%; display: block; }
+#pair-qr.leer {           /* ohne das Paket qrcode bleibt hier nichts uebrig */
+  display: none;
+}
+
+.pair-schritte {
+  margin: 0; padding: 0 0 0 26px;
+  font-size: 1.05rem; color: var(--text-dim);
+  line-height: 1.5;
+}
+.pair-schritte li { margin-bottom: 22px; }
+.pair-schritte li:last-child { margin-bottom: 0; }
+.pair-schritte li::marker { color: var(--accent); font-weight: 700; }
+
+/* Adresse und PIN sind das, was wirklich abgetippt wird - entsprechend
+   gross, und mit Ziffern gleicher Breite, damit man beim Ablesen nicht
+   verrutscht. */
+.pair-adr {
+  color: var(--text);
+  font-size: 1.7rem;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+.pair-name { color: var(--text-dim); font-size: 1.05rem; margin-top: 4px; }
+.pair-pin {
+  color: var(--accent);
+  font-size: 3rem;
+  font-weight: 700;
+  letter-spacing: .22em;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+#pair-warte {
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 26px;
+  color: var(--text-dim); font-size: .95rem;
+}
+#pair-warte .punkt {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--accent);
+  animation: pairpuls 1.6s ease-in-out infinite;
+}
+@keyframes pairpuls { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
+
+/* Auf schmalen Fenstern untereinander - etwa wenn das Portal doch einmal
+   auf einem Handy geoeffnet wird. */
+@media (max-width: 760px) {
+  .pair-body { flex-direction: column; gap: 20px; align-items: flex-start; }
+  #pair-qr { width: 200px; height: 200px; align-self: center; }
+  .pair-inner { padding: 26px 20px 20px; }
+  .pair-inner h1 { font-size: 1.4rem; margin-bottom: 18px; }
+  .pair-adr { font-size: 1.25rem; }
+  .pair-pin { font-size: 2.2rem; }
+}

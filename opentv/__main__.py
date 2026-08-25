@@ -27,30 +27,14 @@ log = logging.getLogger("opentv")
 
 
 def local_addresses(port: int) -> list[str]:
-    """Adressen ermitteln, unter denen der Dienst im Netz erreichbar ist."""
-    addresses: list[str] = []
+    """Adressen, unter denen der Dienst im Netz erreichbar ist.
 
-    # Der zuverlaessigste Weg, die im LAN benutzte Adresse zu finden: einen
-    # UDP-Socket "verbinden" (es fliessen dabei keine Daten) und nachsehen,
-    # welche Quelladresse das Betriebssystem dafuer waehlt.
-    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        probe.connect(("10.255.255.255", 1))
-        addresses.append(probe.getsockname()[0])
-    except OSError:
-        pass
-    finally:
-        probe.close()
+    Liegt in pairing.py, weil die Portalseite dieselbe Auskunft braucht - der
+    QR-Code auf dem Fernseher zeigt genau diese Adresse.
+    """
+    from .pairing import adressen
 
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            address = info[4][0]
-            if address not in addresses and not address.startswith("127."):
-                addresses.append(address)
-    except socket.gaierror:
-        pass
-
-    return [f"http://{a}:{port}" for a in addresses] or [f"http://localhost:{port}"]
+    return adressen(port)
 
 
 def enable_utf8_console() -> None:
@@ -200,6 +184,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--backend", choices=["auto", "dxgi", "mss"],
                         help="Aufnahmeverfahren erzwingen")
     parser.add_argument("--no-qr", action="store_true", help="Keinen QR-Code anzeigen")
+    parser.add_argument("--no-open", action="store_true",
+                        help="Das TV-Portal nicht von selbst oeffnen")
     parser.add_argument("--no-button", action="store_true",
                         help="Ohne schwebenden Umschaltknopf starten")
     parser.add_argument("--verbose", "-v", action="store_true", help="Ausfuehrliche Meldungen")
@@ -287,6 +273,8 @@ def main(argv: list[str] | None = None) -> int:
         config.capture.backend = args.backend
     if args.no_button:
         config.ui.floating_button = False
+    if args.no_open:
+        config.ui.open_portal = False
     config.validate()
 
     # Erst jetzt importieren: das zieht Flask und die Aufnahme nach, und bei
@@ -318,6 +306,12 @@ def main(argv: list[str] | None = None) -> int:
         else:
             ansage = None
             log.info("Fester Name nicht moeglich: %s", meldung)
+
+    # Auch die Portalseite zeigt den Namen an - aber nur, wenn er wirklich
+    # angekuendigt werden konnte.
+    from .pairing import setze_namen
+
+    setze_namen(fester_name)
 
     # Programmdaten im Hintergrund holen. Der Start wartet nicht darauf -
     # Fernsehen geht auch ohne Programmzeitschrift, und bei schlechter
@@ -367,6 +361,8 @@ def main(argv: list[str] | None = None) -> int:
     time.sleep(0.8)
     if fehler:
         return report_start_failure(fehler[0], config, capture, watcher)
+
+    open_portal(config)
 
     button = start_button(config, display, watcher)
 
@@ -418,6 +414,42 @@ def main(argv: list[str] | None = None) -> int:
     if fehler:
         return report_start_failure(fehler[0], config, capture, watcher)
     return 0
+
+
+def open_portal(config) -> None:
+    """Das TV-Portal im Standardbrowser oeffnen.
+
+    Ueber 127.0.0.1, nicht ueber die Adresse im LAN. Das ist kein
+    Schoenheitsfehler, sondern der Unterschied zwischen "laeuft sofort" und
+    "fragt nach der PIN": Anfragen vom Geraet selbst duerfen ohne Anmeldung
+    durch (siehe allow_without_pin in security.py), Anfragen von der eigenen
+    LAN-Adresse nicht - fuer den Server sind das zwei verschiedene Absender.
+    Der Fernseher wuerde sonst nach dem Hochfahren eine PIN-Maske zeigen.
+
+    In einem eigenen Thread, weil das Starten eines Browsers eine gute
+    Sekunde dauern kann und der Umschaltknopf so lange nicht warten soll.
+    """
+    if not config.ui.open_portal:
+        return
+
+    ziel = f"http://127.0.0.1:{config.server.port}/tv"
+
+    def oeffnen():
+        import webbrowser
+
+        try:
+            if webbrowser.open(ziel, new=1):
+                log.info("TV-Portal geoeffnet: %s", ziel)
+            else:
+                # Kommt auf einem Rechner ohne Bildschirm vor, etwa einem
+                # Linux-Server ohne DISPLAY. Kein Fehler - nur eben nichts
+                # zu oeffnen.
+                log.info("Kein Browser gefunden - Portal von Hand: %s", ziel)
+        except Exception as exc:      # noqa: BLE001 - darf den Start nie stoppen
+            log.info("TV-Portal liess sich nicht oeffnen (%s): %s",
+                     type(exc).__name__, ziel)
+
+    threading.Thread(target=oeffnen, name="portal-oeffnen", daemon=True).start()
 
 
 def start_button(config, display, watcher):

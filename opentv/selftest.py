@@ -351,7 +351,7 @@ PFLICHTINHALTE = {
     "/static/js/tv.js": (30000, [
         "function play(", "const actions = {", "function warteAufPlatz",
         "async function meldeWiedergabe", "function versionsWache",
-        "const Programm = {",
+        "const Programm = {", "const Kopplung = {",
     ]),
     "/static/js/remote.js": (25000, [
         "function versionsWache", "ersatzTaste", "function wiederholStart",
@@ -359,7 +359,7 @@ PFLICHTINHALTE = {
     ]),
     "/static/css/app.css": (8000, [".btn", ".appact", ".sheet"]),
     "/static/css/tv.css": (8000, [".chan", "body.nohandle", "#linkstate.ok",
-                                  ".cnow", "#epgnow"]),
+                                  ".cnow", "#epgnow", "#pair.sheet"]),
     "/static/vendor/hls.min.js": (300000, ["Hls"]),
 }
 
@@ -367,7 +367,7 @@ PFLICHTINHALTE = {
 SEITEN_INHALTE = {
     "/": (['data-tv="up"', 'data-app="esc"', 'id="apps-open"', "data-repeat"],),
     "/tv": (['name="referrer"', "no-referrer", 'name="opentv-assets"',
-             'id="channel-list"', 'id="epgnow"'],),
+             'id="channel-list"', 'id="epgnow"', 'id="pair-qr"'],),
 }
 
 
@@ -421,9 +421,61 @@ def check_web(config) -> Section:
         else:
             s.add(OK, name, f"vollstaendig ({len(text)} Zeichen)")
 
-    # 3. Knoepfe gegen ihre Gegenstelle
+    # 3. Kopplungsdaten - die stehen auf dem Fernseher, nicht im Terminal
+    _check_kopplung(s, hole)
+
+    # 4. Knoepfe gegen ihre Gegenstelle
     _check_knoepfe(s, hole)
     return s
+
+
+def _check_kopplung(s: Section, hole) -> None:
+    """Kommen Adresse, QR-Code und PIN wirklich an?
+
+    Der QR-Code haengt am Paket qrcode. Fehlt es, faellt das sonst erst am
+    Fernseher auf - dort steht dann eine Adresse zum Abtippen, wo ein Code
+    zum Scannen sein sollte.
+    """
+    import json as _json
+
+    code, text = hole("/api/pairing")
+    if code == 404:
+        # Kein Fehler in den Dateien, sondern ein aelterer Server: Aenderungen
+        # am Python-Teil kommen erst nach einem Neustart an, waehrend die
+        # Dateien der Oberflaeche bei jeder Anfrage frisch von der Platte
+        # gelesen werden. Als Fehler gemeldet wuerde man an der falschen
+        # Stelle suchen.
+        s.add(WARN, "Kopplungsdaten", "der laufende Server kennt sie noch nicht",
+              "Neustart noetig - die Oberflaeche ist neuer als der Dienst")
+        return
+    if code != 200:
+        s.add(FAIL, "Kopplungsdaten", f"HTTP {code}",
+              "Ohne sie zeigt der Fernseher keine Verbindungsdaten")
+        return
+    try:
+        daten = _json.loads(text)
+    except ValueError:
+        s.add(FAIL, "Kopplungsdaten", "keine gueltige Antwort")
+        return
+
+    adressen = daten.get("addresses") or []
+    if adressen:
+        s.add(OK, "Adresse fuer das Handy", adressen[0]
+              + (f"  (auch {daten['name']})" if daten.get("name") else ""))
+    else:
+        s.add(WARN, "Adresse fuer das Handy", "keine gefunden")
+
+    if daten.get("qr"):
+        s.add(OK, "QR-Code", f"{len(daten['qr'])} Zeichen SVG")
+    else:
+        s.add(WARN, "QR-Code", "wird nicht erzeugt",
+              "Paket qrcode fehlt - die Adresse muss abgetippt werden")
+
+    if daten.get("pin"):
+        s.add(OK, "PIN auf dem Bildschirm", f"{len(daten['pin'])} Stellen")
+    else:
+        s.add(WARN, "PIN auf dem Bildschirm", "wird nicht mitgeliefert",
+              "Nur das Geraet selbst bekommt sie - trust_local pruefen")
 
 
 def _web_zugang(config, s: Section):

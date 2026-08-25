@@ -488,6 +488,23 @@ def create_app(config: Config,
         """Damit eine offene Seite merkt, dass sie veraltet ist."""
         return flask.jsonify(assets=asset_version())
 
+    @app.get("/api/pairing")
+    @require_session
+    def api_pairing():
+        """Adresse, QR-Code und PIN fuer die Einblendung auf dem Fernseher.
+
+        Die PIN nur an das Geraet selbst. Ein angemeldetes Handy braucht sie
+        nicht - es ist ja schon drin -, und wer eine Sitzung erbeutet hat,
+        soll daraus nicht auch noch den Dauerschluessel lesen koennen.
+        """
+        from .pairing import kopplung
+
+        lokal = security.allow_without_pin(flask.request.remote_addr or "")
+        daten = kopplung(config, mit_pin=lokal)
+        with remotes_lock:
+            daten["remotes"] = len(remotes)
+        return flask.jsonify(daten)
+
     @app.get("/api/channels")
     @require_session
     def api_channels():
@@ -669,11 +686,19 @@ def create_app(config: Config,
         connection = _Connection(ws, capture, backend, tv, config, display)
         with remotes_lock:
             remotes.add(connection)
+            anzahl = len(remotes)
+        # Der Portalseite Bescheid geben: sie blendet die Kopplungsanzeige
+        # aus, sobald wirklich jemand verbunden ist. Erst dieser Moment
+        # belegt, dass die Kopplung geklappt hat - eine Zeitschaltung wuerde
+        # die Anzeige auch dann wegnehmen, wenn es gerade nicht klappt.
+        tv.broadcast({"t": "paired", "remotes": anzahl})
         try:
             connection.run()
         finally:
             with remotes_lock:
                 remotes.discard(connection)
+                anzahl = len(remotes)
+            tv.broadcast({"t": "paired", "remotes": anzahl})
 
     # --- WebSocket der Portalseite ------------------------------------------
 
