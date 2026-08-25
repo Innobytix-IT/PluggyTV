@@ -124,6 +124,27 @@ class AppsConfig:
 
 
 @dataclass
+class RecordingConfig:
+    """Aufnahmen: wohin und mit wie viel Puffer."""
+
+    #: Ordner fuer die Mitschnitte. Leer heisst: neben der Anwendung.
+    #:
+    #: Bewusst frei waehlbar. Aufnahmen brauchen Platz - rund 1,3 GB je
+    #: Stunde -, und wo der ist, weiss nur der Anwender. Auf diesem Rechner
+    #: etwa hat C: noch 9 GB frei und D: 355; eine fest eingebaute Wahl waere
+    #: hier schon falsch gewesen.
+    folder: str = ""
+
+    #: Vor- und Nachlauf in Minuten.
+    #:
+    #: Sendungen fangen selten auf die Sekunde an, und das Ende verschiebt
+    #: sich noch oefter. Lieber ein paar Minuten zu viel als die letzten des
+    #: Films zu verpassen.
+    pre_minutes: int = 2
+    post_minutes: int = 5
+
+
+@dataclass
 class ServerConfig:
     """Netzwerkeinstellungen."""
 
@@ -149,6 +170,7 @@ class Config:
     display: DisplayConfig = field(default_factory=DisplayConfig)
     ui: UiConfig = field(default_factory=UiConfig)
     apps: AppsConfig = field(default_factory=AppsConfig)
+    recording: RecordingConfig = field(default_factory=RecordingConfig)
 
     # --- Laden und Speichern -------------------------------------------------
 
@@ -171,6 +193,8 @@ class Config:
             display=DisplayConfig(**_known(DisplayConfig, raw.get("display", {}))),
             ui=UiConfig(**_known(UiConfig, raw.get("ui", {}))),
             apps=_apps_aus(raw.get("apps", {})),
+            recording=RecordingConfig(
+                **_known(RecordingConfig, raw.get("recording", {}))),
         )
 
         # Erster Start: PIN erzeugen und Datei schreiben.

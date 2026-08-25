@@ -25,6 +25,7 @@ import json
 import logging
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 import flask
@@ -34,8 +35,9 @@ from . import inputs
 from . import apps
 from . import channels
 from . import epg as epg_modul
+from . import recorder as recorder_modul
 from .capture import ScreenCapture
-from .config import Config
+from .config import Config, app_dir
 from .display import DisplayController, Mode
 from .security import (COOKIE_NAME, SecurityManager, client_address,
                        require_origin, require_session, same_origin)
@@ -45,6 +47,26 @@ log = logging.getLogger(__name__)
 
 #: Zwischengespeicherte Kennung samt Zeitpunkt der letzten Ermittlung.
 _asset_stand: tuple[str, float] = ("", 0.0)
+
+
+def _ordner_waehlen(start: str) -> tuple[str, str]:
+    """Dateidialog des Systems oeffnen. Gibt (Pfad, Fehler) zurueck."""
+    try:
+        import tkinter
+        from tkinter import filedialog
+    except ImportError:
+        return "", "Ohne tkinter gibt es keinen Dialog - Pfad bitte eintippen"
+
+    try:
+        wurzel = tkinter.Tk()
+        wurzel.withdraw()
+        wurzel.attributes("-topmost", True)
+        gewaehlt = filedialog.askdirectory(
+            title="Ordner fuer Aufnahmen", initialdir=start or None)
+        wurzel.destroy()
+    except Exception as exc:      # pragma: no cover - haengt am Fenstersystem
+        return "", f"Dialog nicht moeglich: {exc}"
+    return gewaehlt or "", ""
 
 
 def asset_version() -> str:
@@ -117,6 +139,18 @@ APPS = apps.AppLauncher()
 #: dieselben, und 130000 Sendungen mehrfach im Speicher zu halten waere Unfug.
 EPG = epg_modul.EpgStore()
 
+#: Der Aufnehmer. Wird beim Erzeugen der Anwendung eingerichtet, weil er den
+#: Ordner aus der Konfiguration braucht.
+RECORDER: recorder_modul.Recorder | None = None
+
+
+def aufnahmeordner(config: Config) -> Path:
+    """Wohin aufgenommen wird - aus der Konfiguration oder daneben."""
+    gewaehlt = (config.recording.folder or "").strip()
+    if gewaehlt:
+        return Path(gewaehlt).expanduser()
+    return app_dir() / "Aufnahmen"
+
 HOTKEYS = {
     "taskmanager": ("ctrl", "shift", "esc"),
     "copy": ("ctrl", "c"),
@@ -172,6 +206,17 @@ def create_app(config: Config,
                                     Mode(config.display.normal_mode))
     security = SecurityManager(config.security)
     tv = TvService()
+
+    # Aufnehmer einrichten. Er braucht den Ordner aus der Konfiguration und
+    # muss vor der ersten Anfrage stehen - eine Aufnahme, die scheitert, weil
+    # niemand ihn angelegt hat, waere ein alberner Fehler.
+    global RECORDER
+    if RECORDER is None:
+        RECORDER = recorder_modul.Recorder(
+            aufnahmeordner(config),
+            vorlauf=config.recording.pre_minutes,
+            nachlauf=config.recording.post_minutes)
+        RECORDER.starten()
 
     app.extensions["security"] = security
 
@@ -292,6 +337,98 @@ def create_app(config: Config,
                      for e in config.apps.entries],
             state=APPS.status(),
         )
+
+    @app.get("/api/recordings")
+    @require_session
+    def api_recordings():
+        """Was aufgenommen wurde, was laeuft und was vorgemerkt ist."""
+        return flask.jsonify(RECORDER.status())
+
+    @app.post("/api/recordings")
+    @require_origin
+    @require_session
+    def api_record_start():
+        """Aufnahme starten oder vormerken.
+
+        Ohne Zeitangaben faengt sie sofort an und laeuft, bis jemand sie
+        beendet. Mit "start" und "stop" wird sie vorgemerkt - dann kommen
+        Vor- und Nachlauf dazu.
+        """
+        daten = flask.request.get_json(silent=True) or {}
+        kanal = tv.store.find(str(daten.get("channel", "")))
+        if kanal is None:
+            return flask.jsonify(ok=False, error="Unbekannter Sender"), 404
+
+        titel = str(daten.get("title") or kanal.name)
+        beginn, ende = daten.get("start"), daten.get("stop")
+
+        if beginn and ende:
+            try:
+                von = datetime.fromisoformat(str(beginn))
+                bis = datetime.fromisoformat(str(ende))
+            except ValueError:
+                return flask.jsonify(ok=False, error="Zeitangabe unlesbar"), 400
+            auftrag, fehler = RECORDER.planen(kanal.name, kanal.url, titel, von, bis)
+        else:
+            auftrag, fehler = RECORDER.sofort(kanal.name, kanal.url, titel)
+
+        if auftrag is None:
+            return flask.jsonify(ok=False, error=fehler)
+        return flask.jsonify(ok=True, job=auftrag.as_dict())
+
+    @app.post("/api/recordings/stop")
+    @require_origin
+    @require_session
+    def api_record_stop():
+        daten = flask.request.get_json(silent=True) or {}
+        ok, meldung = RECORDER.stoppen(str(daten.get("id", "")))
+        return flask.jsonify(ok=ok, error=meldung)
+
+    @app.post("/api/recordings/delete")
+    @require_origin
+    @require_session
+    def api_record_delete():
+        """Eintrag streichen; die Datei nur auf ausdruecklichen Wunsch."""
+        daten = flask.request.get_json(silent=True) or {}
+        ok, meldung = RECORDER.entfernen(str(daten.get("id", "")),
+                                         bool(daten.get("file")))
+        return flask.jsonify(ok=ok, error=meldung)
+
+    @app.post("/api/recordings/folder")
+    @require_origin
+    @require_session
+    def api_record_folder():
+        """Den Aufnahmeordner wechseln - und die Wahl behalten."""
+        daten = flask.request.get_json(silent=True) or {}
+        pfad = str(daten.get("folder", "")).strip()
+        if not pfad:
+            return flask.jsonify(ok=False, error="Kein Pfad angegeben"), 400
+
+        ok, meldung = RECORDER.ordner_wechseln(pfad)
+        if not ok:
+            return flask.jsonify(ok=False, error=meldung)
+
+        config.recording.folder = str(RECORDER.ordner)
+        config.save()
+        return flask.jsonify(ok=True, folder=str(RECORDER.ordner))
+
+    @app.post("/api/recordings/browse")
+    @require_origin
+    @require_session
+    def api_record_browse():
+        """Einen Ordner mit dem Dateidialog des Betriebssystems waehlen.
+
+        Der Dialog erscheint auf dem Geraet, auf dem OpenTV laeuft - also auf
+        dem Fernseher. Das ist Absicht: einen Pfad dieses Rechners kann ein
+        Browser auf dem Handy gar nicht kennen, und abtippen will ihn
+        niemand.
+        """
+        gewaehlt, fehler = _ordner_waehlen(str(RECORDER.ordner))
+        if fehler:
+            return flask.jsonify(ok=False, error=fehler)
+        if not gewaehlt:
+            return flask.jsonify(ok=False, error="", cancelled=True)
+        return flask.jsonify(ok=True, folder=gewaehlt)
 
     @app.get("/api/epg")
     @require_session

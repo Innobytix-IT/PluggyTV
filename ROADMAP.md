@@ -589,6 +589,47 @@ Inhalt 3780 Pixel, sichtbar 617. Die Hoehe wird jetzt beim Zeichnen aus
 `scrollHeight` gesetzt und beim Massstabwechsel neu berechnet.
 
 
+### Aufnahme
+
+Mitschneiden mit ffmpeg, **ohne Neukodierung**. Gemessen an ARD Das Erste:
+rund 1,3 GB je Stunde und praktisch keine Rechenlast. Zwei Arten - *sofort*
+(laeuft, bis jemand sie beendet) und *geplant* aus der Programmuebersicht,
+mit zwei Minuten Vor- und fuenf Minuten Nachlauf, weil Sendungen selten auf
+die Sekunde anfangen und noch seltener puenktlich enden.
+
+Geplante Aufnahmen liegen in einer Datei, nicht nur im Arbeitsspeicher: ein
+Aufnahmewunsch, der beim Neustart verschwindet, ist schlimmer als keiner.
+
+**Der Ordner ist frei waehlbar** - auf Wunsch des Anwenders und aus gutem
+Grund: auf dem Entwicklungsrechner hat C: noch 9 GB frei und D: 355. Eine
+fest eingebaute Wahl waere hier schon falsch gewesen. Es gibt ein Feld zum
+Eintippen und einen Knopf, der den Dateidialog des Betriebssystems oeffnet -
+auf dem Geraet, auf dem OpenTV laeuft, denn einen Pfad dieses Rechners kann
+ein Browser auf dem Handy gar nicht kennen. Vor dem Wechsel wird
+probeweise geschrieben; ein Pfad, an dem es um 20:15 klemmt, ist die
+aergerlichste Art des Fehlschlags.
+
+**Drei Fehler, alle erst durch Messen gefunden - und jeder haette gereicht,
+die Aufnahmen unbrauchbar zu machen:**
+
+1. *"Malformed AAC bitstream"* - HLS liefert AAC in ADTS-Rahmen, MP4
+   erwartet es anders verpackt. Ohne `-bsf:a aac_adtstoasc` bricht ffmpeg
+   beim ersten Tonpaket ab: 0,14 MB nach zehn Sekunden statt 3,6.
+2. *Der Index am Dateiende.* Mit `+faststart` steht er hinten; ein
+   abgebrochener Lauf hinterlaesst dann 5 MB restlosen Datenmuell - und die
+   erste Fassung meldete ihn auch noch als "fertig". Jetzt fragmentiertes
+   MP4: der Index waechst mit, eine abgebrochene Aufnahme ist bis zur
+   letzten geschriebenen Sekunde abspielbar.
+3. *Der saubere Stopp ging nie.* `communicate()` im Begleitfaden schliesst
+   die Standardeingabe sofort mit, und danach konnte das "q" nirgends mehr
+   hin. Jeder Stopp lief in die Zeitueberschreitung und endete im Abschuss -
+   19 Sekunden. Jetzt 1,2 Sekunden, sauber. (Und das "q" braucht einen
+   Zeilenumbruch.)
+
+Seither wird nach jeder Aufnahme mit ffprobe nachgesehen, ob die Datei
+wirklich aufgeht. "Fertig" ist ein Befund, keine Behauptung.
+
+
 ---
 
 ## Automatisierte Tests

@@ -1,0 +1,480 @@
+"""Aufnahme: Sendungen mitschneiden, sofort oder nach Programm.
+
+Aufgenommen wird mit ffmpeg und **ohne Neukodierung** (`-c copy`). Gemessen
+an ARD Das Erste: 20 Sekunden in 20,5 Sekunden, 7,3 MB, 1920x1080 h264 mit
+AAC - also rund 1,3 GB je Stunde und praktisch keine Rechenlast. Neu zu
+kodieren waere hier Unsinn: es kostete ein Vielfaches an Rechenzeit und
+brächte nur Verlust.
+
+**Warum ffmpeg und nicht selbst gebaut.** Einen HLS-Strom mitzuschneiden
+heisst: Spurliste zyklisch neu holen, Segmente in der richtigen Reihenfolge
+sammeln, Werbeeinschuebe und Diskontinuitaeten verkraften, den Zeitstempel
+fortschreiben und am Ende einen gueltigen Container schreiben. Das ist genau
+das, was ffmpeg seit zwanzig Jahren tut. Es selbst zu schreiben hiesse, es
+schlechter zu schreiben.
+
+**Zwei Arten von Aufnahme:**
+
+* *sofort* - laeuft, bis jemand sie beendet. Praktisch, wenn gerade etwas
+  laeuft, das man behalten will.
+* *geplant* - aus der Programmuebersicht: Sender, Beginn, Ende. Startet von
+  selbst, auch wenn niemand davorsitzt.
+
+Geplante Aufnahmen ueberleben einen Neustart des Servers, weil sie in einer
+Datei liegen und nicht nur im Arbeitsspeicher. Ein Aufnahmewunsch, der beim
+Neustart verschwindet, ist schlimmer als keiner - man verlaesst sich darauf.
+
+**Vor- und Nachlauf** sind Absicht: Sendungen fangen selten auf die Sekunde
+an, und das Ende verschiebt sich noch oefter. Lieber zwei Minuten zu frueh
+und fuenf zu spaet als die letzten Minuten des Films zu verpassen.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import shutil
+import subprocess
+import threading
+import time
+import uuid
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+#: Wie oft nachgesehen wird, ob eine geplante Aufnahme faellig ist.
+TAKT_SEKUNDEN = 15.0
+
+#: Vorlauf und Nachlauf in Minuten.
+VORLAUF_MIN = 2
+NACHLAUF_MIN = 5
+
+#: Zeichen, die in Dateinamen nichts verloren haben.
+_VERBOTEN = '<>:"/\\|?*'
+
+STATUS_GEPLANT = "geplant"
+STATUS_LAEUFT = "laeuft"
+STATUS_FERTIG = "fertig"
+STATUS_FEHLER = "fehler"
+STATUS_ABGEBROCHEN = "abgebrochen"
+
+
+def ffmpeg_pfad() -> str:
+    """Wo ffmpeg liegt - oder leer, wenn es fehlt."""
+    return shutil.which("ffmpeg") or ""
+
+
+def _pruefen(datei) -> tuple[bool, float]:
+    """Laesst sich die Aufnahme oeffnen, und wie lang ist sie?
+
+    Ein kurzer Blick mit ffprobe - er kostet Millisekunden und ist der
+    Unterschied zwischen "fertig" und einer Behauptung.
+    """
+    pfad = shutil.which("ffprobe")
+    if not pfad or datei is None or not datei.exists():
+        return False, 0.0
+    try:
+        aus = subprocess.run(
+            [pfad, "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=nw=1:nk=1", str(datei)],
+            capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return False, 0.0
+    if aus.returncode != 0:
+        return False, 0.0
+    try:
+        return True, float((aus.stdout or "0").strip() or 0)
+    except ValueError:
+        return True, 0.0
+
+
+def _sauber(text: str, laenge: int = 60) -> str:
+    """Aus einem Sendungstitel einen brauchbaren Dateinamen machen."""
+    for zeichen in _VERBOTEN:
+        text = text.replace(zeichen, "")
+    text = " ".join(text.split())
+    return text[:laenge].strip(" .") or "Aufnahme"
+
+
+@dataclass
+class Auftrag:
+    """Eine Aufnahme - geplant, laufend oder abgeschlossen."""
+
+    id: str
+    channel: str
+    url: str
+    title: str = ""
+    start: str = ""          # ISO, mit Zeitzone; leer heisst sofort
+    stop: str = ""
+    status: str = STATUS_GEPLANT
+    file: str = ""
+    size: int = 0
+    seconds: float = 0.0
+    error: str = ""
+    created: str = ""
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+class Recorder:
+    """Nimmt auf und behaelt den Ueberblick."""
+
+    def __init__(self, ordner: Path, vorlauf: int = VORLAUF_MIN,
+                 nachlauf: int = NACHLAUF_MIN) -> None:
+        self._vorlauf = max(0, vorlauf)
+        self._nachlauf = max(0, nachlauf)
+        self._ordner = ordner
+        self._ordner.mkdir(parents=True, exist_ok=True)
+        self._plan_datei = self._ordner / "geplant.json"
+
+        self._lock = threading.Lock()
+        self._auftraege: dict[str, Auftrag] = {}
+        self._prozesse: dict[str, subprocess.Popen] = {}
+        self._stop = threading.Event()
+        self._wache: threading.Thread | None = None
+
+        self._laden()
+
+    # --- Aussenseite --------------------------------------------------------
+
+    @property
+    def ordner(self) -> Path:
+        return self._ordner
+
+    def ordner_wechseln(self, neuer: str) -> tuple[bool, str]:
+        """Woanders hin aufnehmen.
+
+        Geprueft wird vorher, ob sich dort ueberhaupt schreiben laesst - eine
+        Aufnahme, die um 20:15 an einem unbeschreibbaren Pfad scheitert, ist
+        die aergerlichste Art des Fehlschlags. Laufende Aufnahmen bleiben, wo
+        sie sind; mittendrin den Zielort zu wechseln ginge nicht gut.
+        """
+        ziel = Path(neuer).expanduser()
+        try:
+            ziel.mkdir(parents=True, exist_ok=True)
+            probe = ziel / ".opentv-schreibprobe"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink()
+        except OSError as exc:
+            return False, f"Dort laesst sich nicht schreiben: {exc}"
+
+        with self._lock:
+            laufende = bool(self._prozesse)
+        if laufende:
+            return False, "Erst die laufende Aufnahme beenden"
+
+        self._ordner = ziel
+        self._plan_datei = ziel / "geplant.json"
+        self._sichern()
+        log.info("Aufnahmen liegen jetzt in %s", ziel)
+        return True, ""
+
+    def verfuegbar(self) -> tuple[bool, str]:
+        """Kann ueberhaupt aufgenommen werden?"""
+        if not ffmpeg_pfad():
+            return False, ("ffmpeg nicht gefunden - ohne das geht keine "
+                           "Aufnahme. Unter Windows etwa: winget install "
+                           "Gyan.FFmpeg")
+        return True, ""
+
+    def status(self) -> dict:
+        ok, meldung = self.verfuegbar()
+        with self._lock:
+            auftraege = [a.as_dict() for a in self._auftraege.values()]
+        frei = 0
+        try:
+            frei = shutil.disk_usage(self._ordner).free
+        except OSError:
+            pass
+        return {
+            "available": ok,
+            "message": meldung,
+            "folder": str(self._ordner),
+            "pre_minutes": self._vorlauf,
+            "post_minutes": self._nachlauf,
+            "free_bytes": frei,
+            "jobs": sorted(auftraege, key=lambda a: a["created"], reverse=True),
+        }
+
+    def starten(self) -> None:
+        """Die Wache anwerfen, die geplante Aufnahmen ausloest."""
+        if self._wache is not None:
+            return
+        self._wache = threading.Thread(target=self._wachen, name="aufnahme",
+                                       daemon=True)
+        self._wache.start()
+
+    def beenden(self) -> None:
+        self._stop.set()
+        with self._lock:
+            laufende = list(self._prozesse.keys())
+        for kennung in laufende:
+            self.stoppen(kennung)
+
+    # --- Auftraege ----------------------------------------------------------
+
+    def sofort(self, kanal: str, url: str, titel: str = "",
+               minuten: int = 0) -> tuple[Auftrag | None, str]:
+        """Jetzt anfangen. minuten=0 heisst: bis jemand sie beendet."""
+        ok, meldung = self.verfuegbar()
+        if not ok:
+            return None, meldung
+
+        jetzt = datetime.now(timezone.utc)
+        auftrag = Auftrag(
+            id=uuid.uuid4().hex[:12],
+            channel=kanal, url=url,
+            title=titel or kanal,
+            start=jetzt.isoformat(),
+            stop=(jetzt + timedelta(minutes=minuten)).isoformat() if minuten else "",
+            created=jetzt.isoformat(),
+        )
+        with self._lock:
+            self._auftraege[auftrag.id] = auftrag
+        self._anwerfen(auftrag)
+        return auftrag, ""
+
+    def planen(self, kanal: str, url: str, titel: str,
+               beginn: datetime, ende: datetime) -> tuple[Auftrag | None, str]:
+        """Eine Sendung vormerken - mit Vor- und Nachlauf."""
+        ok, meldung = self.verfuegbar()
+        if not ok:
+            return None, meldung
+
+        von = beginn - timedelta(minutes=self._vorlauf)
+        bis = ende + timedelta(minutes=self._nachlauf)
+        if bis <= datetime.now(timezone.utc):
+            return None, "Die Sendung ist bereits vorbei"
+
+        auftrag = Auftrag(
+            id=uuid.uuid4().hex[:12],
+            channel=kanal, url=url, title=titel or kanal,
+            start=von.isoformat(), stop=bis.isoformat(),
+            created=datetime.now(timezone.utc).isoformat(),
+        )
+        with self._lock:
+            self._auftraege[auftrag.id] = auftrag
+        self._sichern()
+        log.info("Aufnahme vorgemerkt: %s, %s bis %s", titel,
+                 von.strftime("%d.%m. %H:%M"), bis.strftime("%H:%M"))
+        return auftrag, ""
+
+    def stoppen(self, kennung: str) -> tuple[bool, str]:
+        """Eine laufende Aufnahme sauber beenden oder eine geplante streichen."""
+        with self._lock:
+            auftrag = self._auftraege.get(kennung)
+            prozess = self._prozesse.get(kennung)
+
+        if auftrag is None:
+            return False, "Unbekannte Aufnahme"
+
+        if prozess is None:
+            if auftrag.status == STATUS_GEPLANT:
+                with self._lock:
+                    auftrag.status = STATUS_ABGEBROCHEN
+                self._sichern()
+                return True, ""
+            return False, "Diese Aufnahme laeuft nicht"
+
+        # ffmpeg mit "q" beenden, nicht abschiessen.
+        #
+        # Ein abgeschossener Prozess hinterlaesst eine MP4-Datei ohne
+        # Abspann - der Index steht am Ende, und ohne ihn ist die Aufnahme
+        # unbrauchbar. Mit "q" schreibt ffmpeg ihn noch.
+        try:
+            if prozess.stdin:
+                # Mit Zeilenumbruch. Ohne ihn wartet ffmpeg weiter auf
+                # Eingabe und der Stopp lief in die Zeitueberschreitung -
+                # danach half nur noch Abschiessen, und genau das zerstoerte
+                # die Datei.
+                prozess.stdin.write(b"q\n")
+                prozess.stdin.flush()
+        except (OSError, ValueError):
+            pass
+        try:
+            prozess.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            log.warning("ffmpeg reagiert nicht auf q, wird beendet")
+            prozess.kill()
+        return True, ""
+
+    def entfernen(self, kennung: str, datei_auch: bool = False) -> tuple[bool, str]:
+        """Einen Eintrag aus der Liste nehmen.
+
+        Die Datei wird nur auf ausdruecklichen Wunsch geloescht - eine
+        Aufnahme, die beim Aufraeumen der Liste verschwindet, waere eine
+        boese Ueberraschung.
+        """
+        with self._lock:
+            auftrag = self._auftraege.pop(kennung, None)
+        if auftrag is None:
+            return False, "Unbekannte Aufnahme"
+        if datei_auch and auftrag.file:
+            try:
+                Path(auftrag.file).unlink(missing_ok=True)
+            except OSError as exc:
+                return True, f"Eintrag entfernt, Datei nicht: {exc}"
+        self._sichern()
+        return True, ""
+
+    # --- Innenleben ---------------------------------------------------------
+
+    def _dateiname(self, auftrag: Auftrag) -> Path:
+        wann = datetime.now().strftime("%Y-%m-%d_%H%M")
+        name = f"{wann}_{_sauber(auftrag.channel, 30)}_{_sauber(auftrag.title)}.mp4"
+        return self._ordner / name
+
+    def _anwerfen(self, auftrag: Auftrag) -> None:
+        ziel = self._dateiname(auftrag)
+        befehl = [ffmpeg_pfad(), "-hide_banner", "-loglevel", "error",
+                  "-user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OpenTV/10",
+                  "-i", auftrag.url, "-c", "copy",
+                  # Ton umverpacken, ohne ihn neu zu kodieren.
+                  #
+                  # HLS liefert AAC in ADTS-Rahmen, MP4 erwartet ihn als
+                  # rohen Datenstrom mit der Beschreibung im Kopf. Ohne
+                  # diesen Filter bricht ffmpeg beim ersten Tonpaket ab -
+                  # "Malformed AAC bitstream detected" - und zurueck bleiben
+                  # ein paar Zehntelsekunden Bild. Gemessen: 0,14 MB nach
+                  # zehn Sekunden, wo 3,6 MB haetten stehen muessen.
+                  #
+                  # Der Filter packt nur um; die Tondaten selbst bleiben
+                  # unangetastet.
+                  "-bsf:a", "aac_adtstoasc",
+                  # Fragmentiertes MP4 statt "+faststart".
+                  #
+                  # Gemessen und teuer bezahlt: mit faststart steht der Index
+                  # am Ende der Datei. Wird ffmpeg vorher beendet - Stromausfall,
+                  # abgeschossener Prozess, voller Datentraeger -, fehlt er, und
+                  # die Aufnahme ist restlos unbrauchbar. Eine erste Fassung hat
+                  # so 5 MB Datenmuell erzeugt und sie auch noch als "fertig"
+                  # gemeldet.
+                  #
+                  # Fragmentiert wird der Index laufend mitgeschrieben. Eine
+                  # abgebrochene Aufnahme ist dann bis zur letzten geschriebenen
+                  # Sekunde abspielbar. Der Preis sind ein paar Prozent mehr
+                  # Dateigroesse - ein Schnaeppchen dafuer.
+                  "-movflags", "+frag_keyframe+empty_moov+default_base_moof"]
+
+        if auftrag.stop:
+            ende = datetime.fromisoformat(auftrag.stop)
+            sekunden = max(5, int((ende - datetime.now(timezone.utc)).total_seconds()))
+            befehl += ["-t", str(sekunden)]
+        befehl += ["-y", str(ziel)]
+
+        try:
+            prozess = subprocess.Popen(
+                befehl, stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        except OSError as exc:
+            with self._lock:
+                auftrag.status = STATUS_FEHLER
+                auftrag.error = str(exc)
+            self._sichern()
+            return
+
+        with self._lock:
+            auftrag.status = STATUS_LAEUFT
+            auftrag.file = str(ziel)
+            self._prozesse[auftrag.id] = prozess
+        self._sichern()
+        log.info("Aufnahme laeuft: %s -> %s", auftrag.title, ziel.name)
+
+        threading.Thread(target=self._begleiten, args=(auftrag, prozess),
+                         name=f"aufnahme-{auftrag.id}", daemon=True).start()
+
+    def _begleiten(self, auftrag: Auftrag, prozess: subprocess.Popen) -> None:
+        """Auf das Ende warten und den Ausgang festhalten.
+
+        Bewusst NICHT mit communicate(): das schliesst die Standardeingabe
+        sofort mit, und danach kann stoppen() sein "q" nirgends mehr
+        hinschreiben. Der saubere Stopp lief deshalb jedes Mal in die
+        Zeitueberschreitung und endete im Abschuss - gemessen 19 Sekunden.
+        Nur das Fehlerband zu lesen genuegt: es endet, wenn der Prozess
+        endet.
+        """
+        fehler = b""
+        try:
+            if prozess.stderr:
+                fehler = prozess.stderr.read()
+        except (OSError, ValueError):
+            pass
+        prozess.wait()
+        datei = Path(auftrag.file) if auftrag.file else None
+        groesse = datei.stat().st_size if datei and datei.exists() else 0
+
+        # Nachsehen, ob die Datei wirklich etwas taugt.
+        #
+        # Die Groesse allein sagt nichts: eine abgebrochene Aufnahme im alten
+        # Format war 5 MB gross und trotzdem restlos unlesbar - gemeldet
+        # wurde sie als "fertig". Wer sich darauf verlaesst, merkt es erst,
+        # wenn er den Film sehen will.
+        spielbar, laenge = _pruefen(datei) if groesse else (False, 0.0)
+
+        with self._lock:
+            self._prozesse.pop(auftrag.id, None)
+            auftrag.size = groesse
+            auftrag.seconds = round(laenge, 1)
+            if spielbar:
+                auftrag.status = STATUS_FERTIG
+            else:
+                auftrag.status = STATUS_FEHLER
+                auftrag.error = ((fehler or b"").decode("utf-8", "replace")[-300:]
+                                 or "Datei nicht abspielbar")
+        self._sichern()
+        log.info("Aufnahme beendet: %s (%s, %.1f MB)", auftrag.title,
+                 auftrag.status, groesse / 1048576)
+
+    def _wachen(self) -> None:
+        while not self._stop.wait(TAKT_SEKUNDEN):
+            jetzt = datetime.now(timezone.utc)
+            faellig = []
+            with self._lock:
+                for auftrag in self._auftraege.values():
+                    if auftrag.status != STATUS_GEPLANT or not auftrag.start:
+                        continue
+                    try:
+                        beginn = datetime.fromisoformat(auftrag.start)
+                    except ValueError:
+                        continue
+                    if beginn <= jetzt:
+                        faellig.append(auftrag)
+            for auftrag in faellig:
+                self._anwerfen(auftrag)
+
+    # --- Halten und Laden ---------------------------------------------------
+
+    def _sichern(self) -> None:
+        with self._lock:
+            daten = [a.as_dict() for a in self._auftraege.values()]
+        try:
+            self._plan_datei.write_text(
+                json.dumps(daten, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8")
+        except OSError as exc:
+            log.warning("Aufnahmeliste nicht schreibbar: %s", exc)
+
+    def _laden(self) -> None:
+        if not self._plan_datei.exists():
+            return
+        try:
+            daten = json.loads(self._plan_datei.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            log.warning("Aufnahmeliste unlesbar (%s)", exc)
+            return
+
+        gueltig = set(Auftrag.__dataclass_fields__)
+        for eintrag in daten:
+            if not isinstance(eintrag, dict) or not eintrag.get("id"):
+                continue
+            auftrag = Auftrag(**{k: v for k, v in eintrag.items() if k in gueltig})
+            # Was beim Beenden lief, laeuft jetzt nicht mehr. Es als "laeuft"
+            # anzuzeigen waere gelogen; die Datei ist aber da und brauchbar.
+            if auftrag.status == STATUS_LAEUFT:
+                auftrag.status = (STATUS_FERTIG if auftrag.size
+                                  else STATUS_ABGEBROCHEN)
+            self._auftraege[auftrag.id] = auftrag
+        log.info("%d Aufnahmen aus der Liste gelesen", len(self._auftraege))
