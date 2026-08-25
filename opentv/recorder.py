@@ -464,6 +464,9 @@ class Recorder:
         prozess.wait()
         datei = Path(auftrag.file) if auftrag.file else None
         groesse = datei.stat().st_size if datei and datei.exists() else 0
+        log.info("Aufnahme %s: ffmpeg endete mit %s, Datei %s, %d Byte",
+                 auftrag.id, prozess.returncode,
+                 "vorhanden" if datei and datei.exists() else "FEHLT", groesse)
 
         # Fertige Aufnahme neu verpacken.
         #
@@ -497,8 +500,18 @@ class Recorder:
                 auftrag.status = STATUS_FERTIG
             else:
                 auftrag.status = STATUS_FEHLER
-                auftrag.error = ((fehler or b"").decode("utf-8", "replace")[-300:]
-                                 or "Datei nicht abspielbar")
+                # Der haeufigste Grund ist kein Fehler, sondern Ungeduld: ein
+                # HLS-Sender braucht mehrere Sekunden, bis die ersten Daten
+                # fliessen. Gemessen: aus zwoelf Sekunden Aufnahme wurden drei
+                # bis acht Sekunden Material. Wer vorher stoppt, hat eine
+                # leere Datei - und "Datei nicht abspielbar" schickt einen
+                # dann auf die falsche Faehrte.
+                auftrag.error = (
+                    "Beendet, bevor der Sender Daten geliefert hat - "
+                    "HLS braucht ein paar Sekunden Vorlauf"
+                    if not groesse else
+                    ((fehler or b"").decode("utf-8", "replace")[-300:]
+                     or "Datei nicht abspielbar"))
         self._sichern()
         log.info("Aufnahme beendet: %s (%s, %.1f MB)", auftrag.title,
                  auftrag.status, groesse / 1048576)

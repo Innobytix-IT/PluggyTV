@@ -663,3 +663,15 @@ body.collapsed #epgnow { bottom: 20px; }
 /* Im ganz freien Bild ist auch dieser Punkt zu viel - dort soll nichts
    stehen. Er kommt zurueck, sobald der Griff wieder da ist. */
 body.nohandle #recdot { display: none; }
+
+
+/* --- Rueckfrage vor dem Entfernen ------------------------------------------
+ *
+ * Untereinander statt nebeneinander: die drei Wege sind unterschiedlich
+ * folgenreich, und nebeneinander sehen sie gleich gross aus. Abbrechen steht
+ * oben und ist hervorgehoben - wer unsicher ist, trifft den harmlosesten.
+ */
+.del-knoepfe { display: flex; flex-direction: column; gap: 10px; }
+.del-knoepfe .btn { height: 54px; font-size: 1rem; }
+#del-was { color: var(--text-dim); }
+#del-was b { color: var(--text); }

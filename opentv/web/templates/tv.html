@@ -184,6 +184,21 @@
     </div>
   </div>
 
+  <!-- Rueckfrage vor dem Entfernen.
+       Ein confirm() des Browsers kann nur ja und nein; hier braucht es drei
+       Ausgaenge, und "Abbrechen" muss wirklich abbrechen. -->
+  <div id="del" class="sheet">
+    <div class="sheet-inner">
+      <h2 id="del-kopf">Aufnahme entfernen?</h2>
+      <p id="del-was"></p>
+      <div class="del-knoepfe">
+        <button class="btn btn-ok" id="del-nein">Abbrechen</button>
+        <button class="btn" id="del-liste">Nur aus der Liste nehmen</button>
+        <button class="btn btn-danger" id="del-datei">Auch die Datei l&ouml;schen</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast"></div>
   <script src="{{ url_for('static', filename='vendor/hls.min.js') }}"></script>
   <script src="{{ url_for('static', filename='js/tv.js') }}"></script>

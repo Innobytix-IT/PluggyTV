@@ -647,9 +647,22 @@ Ausgeliefert wird ausserdem nur, was in der Auftragsliste steht, nie ein
 beliebiger Pfad - sonst waere die Schnittstelle ein Fenster ins ganze
 Dateisystem.
 
-Beim Entfernen wird ausdruecklich gefragt, ob die Datei mitsoll. Der
-Standard ist Nein: eine Aufnahme, die beim Aufraeumen der Liste verschwindet,
-waere eine boese Ueberraschung.
+**Beim Entfernen wird gefragt - richtig gefragt.** Die erste Fassung war
+schlechter, als sie aussah: ein `confirm()` fragte nur, ob die Datei mitsoll,
+und auf "Abbrechen" verschwand der Eintrag trotzdem. Es gab also gar kein
+"doch nicht"; der Knopf war unwiderruflich, ohne es zu sagen. Der Anwender
+hat genau danach gefragt.
+
+Jetzt gibt es drei Wege, untereinander statt nebeneinander - sie sind
+unterschiedlich folgenreich, und nebeneinander saehen sie gleich gross aus:
+**Abbrechen** (hervorgehoben, oben), **Nur aus der Liste nehmen**,
+**Auch die Datei loeschen** (rot). Gibt es keine Datei, fehlt der dritte
+Knopf; er waere eine leere Drohung. Bei laufenden und vorgemerkten Aufnahmen
+heisst der Kopf "Aufnahme abbrechen?" und die Aufnahme wird vorher beendet.
+
+Geprueft an einer eigenen Testaufnahme: Abbrechen laesst alle drei Eintraege
+stehen, "Nur aus der Liste" nimmt den Eintrag und laesst die Datei liegen -
+nachgemessen auf der Platte -, "Auch die Datei" raeumt beides weg.
 
 Ein Anzeigefehler kam beim Durchspielen heraus: eine Aufnahme von 26
 Sekunden stand als "0 Min." in der Liste und sah aus, als sei nichts

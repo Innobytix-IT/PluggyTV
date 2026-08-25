@@ -961,6 +961,7 @@
     stand: null,
     timer: null,
     gezeichnet: null,
+    zuLoeschen: null,
 
     /** Nachsehen, ob etwas mitgeschnitten wird, und den Punkt setzen.
      *
@@ -1120,12 +1121,43 @@
       await this.senden("/api/recordings/stop", { id: a.id });
     },
 
-    async entfernen(a) {
-      const auch = a.file && a.status === "fertig"
-        ? confirm(`"${a.title}" auch von der Festplatte l\u00f6schen?\n\n` +
-                  `Abbrechen nimmt den Eintrag nur aus der Liste, die Datei bleibt.`)
-        : false;
-      await this.senden("/api/recordings/delete", { id: a.id, file: auch });
+    /** Vor dem Entfernen fragen - mit drei Ausgaengen.
+     *
+     * Vorher fragte ein confirm() nur, ob die Datei mitsoll; auf "Abbrechen"
+     * verschwand der Eintrag trotzdem aus der Liste. Es gab also gar kein
+     * "doch nicht" - der Knopf war unwiderruflich, ohne es zu sagen.
+     */
+    entfernen(a) {
+      this.zuLoeschen = a;
+      const laeuftNoch = a.status === "laeuft" || a.status === "geplant";
+      const hatDatei = Boolean(a.file) && a.size > 0;
+
+      $("#del-kopf").textContent = laeuftNoch
+        ? "Aufnahme abbrechen?" : "Aufnahme entfernen?";
+      $("#del-was").innerHTML =
+        `<b>${escape(a.title || a.channel)}</b><br>${escape(a.channel)}` +
+        (hatDatei ? ` \u00b7 ${groesse(a.size)}` : "") +
+        (a.seconds ? ` \u00b7 ${laenge(a.seconds)}` : "") +
+        (laeuftNoch ? "<br><br>Die Aufnahme wird beendet."
+                    : hatDatei ? "" : "<br><br>Zu diesem Eintrag gibt es keine Datei.");
+
+      // Ohne Datei gibt es nichts zu loeschen - dann waere der Knopf eine
+      // leere Drohung.
+      $("#del-datei").style.display = hatDatei ? "" : "none";
+      $("#del").classList.add("open");
+    },
+
+    async wirklichEntfernen(mitDatei) {
+      const a = this.zuLoeschen;
+      $("#del").classList.remove("open");
+      if (!a) return;
+      this.zuLoeschen = null;
+      if (a.status === "laeuft" || a.status === "geplant") {
+        await this.senden("/api/recordings/stop", { id: a.id });
+      }
+      await this.senden("/api/recordings/delete", { id: a.id, file: mitDatei });
+      toast(mitDatei ? "Aufnahme und Datei gel\u00f6scht"
+                     : "Aus der Liste genommen, Datei bleibt");
     },
 
     async senden(pfad, daten) {
@@ -1678,6 +1710,19 @@
     Aufnahmen.schliessen();
     Aufnahmen.punktPruefen();
   });
+  $("#del-nein").addEventListener("click", () => {
+    $("#del").classList.remove("open");
+    Aufnahmen.zuLoeschen = null;
+  });
+  $("#del-liste").addEventListener("click", () => Aufnahmen.wirklichEntfernen(false));
+  $("#del-datei").addEventListener("click", () => Aufnahmen.wirklichEntfernen(true));
+  $("#del").addEventListener("click", (e) => {
+    if (e.target.id === "del") {
+      $("#del").classList.remove("open");
+      Aufnahmen.zuLoeschen = null;
+    }
+  });
+
   $("#recdot").addEventListener("click", () => Aufnahmen.oeffnen());
   $("#recs-zu").addEventListener("click", () => Aufnahmen.schliessen());
   $("#recs-waehlen").addEventListener("click", () => Aufnahmen.ordnerWaehlen());

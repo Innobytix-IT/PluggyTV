@@ -380,11 +380,11 @@
       "order": 29,
       "epg_id": "",
       "resolve_first": false,
-      "status": "ok",
+      "status": "dead",
       "resolution": "1920x1080",
       "latency_ms": 189,
-      "checked": "2026-08-23T19:08:25",
-      "error": ""
+      "checked": "2026-08-25T16:07:46",
+      "error": "liefert kein Bild"
     },
     {
       "name": "ARD ONE",
