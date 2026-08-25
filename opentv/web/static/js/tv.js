@@ -306,7 +306,18 @@
       // (EXT-X-PART), es braechte also nichts. Puffergroesse beim Standard
       // belassen - Welt etwa arbeitet mit 11 Sekunden langen Segmenten, da
       // ist ein knapp gesetzter Puffer riskant.
-      hls = new Hls({ backBufferLength: 60 });
+      hls = new Hls({
+        backBufferLength: 60,
+
+        // Loecher im Puffer ueberspringen duerfen.
+        //
+        // Gemessen bei ZDF: der Abspielkopf stand auf 9776,0, der Puffer
+        // begann erst bei 9778,0 - zwei Sekunden davor, also im Nichts. Das
+        // Videoelement meldete "laeuft", zeigte aber schwarz und blieb
+        // stumm, weil es zu dieser Stelle kein einziges Bild gab. Der
+        // Standardwert von 0,1 Sekunden ist fuer solche Luecken zu knapp.
+        maxBufferHole: 2,
+      });
       hls.loadSource(url);
       hls.attachMedia(video);
 
@@ -1251,6 +1262,71 @@
     return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(bytes / 1048576)} MB`;
   }
 
+
+  /* --- Wache gegen einen stehenden Abspielkopf -------------------------------
+   *
+   * hls.js hat eine eigene Erkennung fuer solche Faelle, und meistens greift
+   * sie. Bei ZDF griff sie nicht: der Kopf stand zwei Sekunden vor dem
+   * Puffer, das Element meldete "laeuft", und es blieb bei schwarzem Bild
+   * ohne Ton - achtzehn Sekunden lang, ohne dass sich etwas ruehrte.
+   *
+   * Deshalb dieser Rueckfall. Er greift nur, wenn drei Dinge zugleich
+   * zutreffen: es soll laufen, es gibt Daten im Puffer, und die Zeit steht
+   * trotzdem. Dann wird in den Puffer gesprungen. Ein Sprung von zwei
+   * Sekunden faellt niemandem auf; ein schwarzes Bild schon.
+   */
+  const StockWache = {
+    LETZTE_CHANCE_S: 3,       // so lange darf die Zeit stehen
+    letzteZeit: -1,
+    steht: 0,
+    timer: null,
+
+    start() {
+      clearInterval(this.timer);
+      this.timer = setInterval(() => this.pruefen(), 1000);
+    },
+
+    pruefen() {
+      if (video.paused || video.seeking || !video.buffered.length) {
+        this.letzteZeit = video.currentTime;
+        this.steht = 0;
+        return;
+      }
+
+      if (Math.abs(video.currentTime - this.letzteZeit) > 0.05) {
+        this.letzteZeit = video.currentTime;
+        this.steht = 0;
+        return;
+      }
+
+      this.steht += 1;
+      if (this.steht < this.LETZTE_CHANCE_S) return;
+
+      // Gibt es weiter vorn Daten? Dann liegt der Kopf in einem Loch.
+      const ziel = this.naechsterPuffer(video.currentTime);
+      if (ziel === null) { this.steht = 0; return; }
+
+      console.warn(`OpenTV: Abspielkopf steht bei ${video.currentTime.toFixed(1)}, `
+                   + `springe auf ${ziel.toFixed(1)}`);
+      video.currentTime = ziel;
+      this.steht = 0;
+      this.letzteZeit = ziel;
+    },
+
+    /** Anfang des naechsten Pufferbereichs hinter der aktuellen Stelle. */
+    naechsterPuffer(jetzt) {
+      for (let i = 0; i < video.buffered.length; i++) {
+        const von = video.buffered.start(i);
+        const bis = video.buffered.end(i);
+        if (bis <= jetzt) continue;
+        // Schon mittendrin? Dann liegt es nicht am Loch.
+        if (von <= jetzt) return null;
+        return von + 0.1;
+      }
+      return null;
+    },
+  };
+
   /** Uhrzeit aus einer ISO-Angabe, in Ortszeit. */
   function uhrzeit(iso) {
     try {
@@ -1686,6 +1762,7 @@
   // Beim Portal mit Ansage: es laeuft ein Bild, und das bricht kurz ab. Der
   // zuletzt gesehene Sender startet danach von selbst wieder.
   versionsWache(() => overlay(current || "TV", "Neue Fassung – wird geladen"));
+  StockWache.start();
   Programm.start();
   Aufnahmen.punktWache();
 
