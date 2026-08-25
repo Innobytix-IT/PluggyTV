@@ -629,6 +629,37 @@ die Aufnahmen unbrauchbar zu machen:**
 Seither wird nach jeder Aufnahme mit ffprobe nachgesehen, ob die Datei
 wirklich aufgeht. "Fertig" ist ein Befund, keine Behauptung.
 
+**Die Bedienung.** Ein Tippen auf eine Sendung in der Uebersicht oeffnet
+jetzt ein Detailfeld statt sofort umzuschalten: Titel, Sender, Zeit,
+Kategorie und die **Beschreibung**, die vorher nur im Tooltip stand - den
+auf einem Touchscreen niemand sieht. Von dort aus "Einschalten" oder
+"Aufnehmen"; bei einer laufenden Sendung heisst der Knopf ehrlich "Ab jetzt
+aufnehmen", denn der Anfang ist weg.
+
+Der Knopf *Aufnahmen* zeigt die Liste: Zustand, Groesse, Laenge, dazu
+Ansehen, Beenden und Entfernen. Wiedergabe laeuft ueber denselben Abspieler
+wie das Fernsehen, nur ohne hls.js - eine MP4-Datei kann der Browser selbst.
+Ausgeliefert wird mit Bereichsanfragen, sonst muesste er zwei Gigabyte von
+vorn laden, um die letzte Viertelstunde zu sehen. Geprueft: Sprung von 0 auf
+22 Sekunden mitten in der Wiedergabe.
+
+Ausgeliefert wird ausserdem nur, was in der Auftragsliste steht, nie ein
+beliebiger Pfad - sonst waere die Schnittstelle ein Fenster ins ganze
+Dateisystem.
+
+Beim Entfernen wird ausdruecklich gefragt, ob die Datei mitsoll. Der
+Standard ist Nein: eine Aufnahme, die beim Aufraeumen der Liste verschwindet,
+waere eine boese Ueberraschung.
+
+Ein Anzeigefehler kam beim Durchspielen heraus: eine Aufnahme von 26
+Sekunden stand als "0 Min." in der Liste und sah aus, als sei nichts
+aufgenommen worden. Unter einer Minute werden jetzt Sekunden angezeigt.
+
+Noch nicht am Geraet erprobt ist der **Dateidialog** zur Ordnerwahl - er
+oeffnet ein Fenster auf dem Fernseher, und das laesst sich nicht nebenbei
+ausloesen, ohne dort ein Fenster stehenzulassen. Das Eintippen des Pfades
+ist geprueft.
+
 
 ---
 

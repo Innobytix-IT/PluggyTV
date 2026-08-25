@@ -487,6 +487,18 @@
 
     /** Was laeuft gerade? Holt die Einblendung zurueck, die von selbst geht. */
     info() { Programm.kurzZeigen(); },
+
+    /** Aufnahmenliste auf- und zuklappen. */
+    recordings() {
+      if ($("#recs").classList.contains("open")) Aufnahmen.schliessen();
+      else Aufnahmen.oeffnen();
+    },
+
+    /** Den laufenden Sender ab sofort mitschneiden. */
+    record() {
+      if (!current) { toast("Es laeuft kein Sender"); return; }
+      Aufnahmen.aufnehmen(current, Programm.jetzt(current));
+    },
     stop() {
       if (hls) { hls.destroy(); hls = null; }
       video.removeAttribute("src"); video.load();
@@ -888,10 +900,7 @@
         `${sendung.category ? " \u00b7 " + escape(sendung.category) : ""}</small>`;
       knopf.title = (sendung.title || "") +
         (sendung.desc ? "\n\n" + sendung.desc : "");
-      knopf.addEventListener("click", () => {
-        this.schliessen();
-        play(kanal.name, kanal.url);
-      });
+      knopf.addEventListener("click", () => Detail.zeigen(kanal, sendung));
       return knopf;
     },
 
@@ -913,6 +922,245 @@
       liste.appendChild(strich);
     },
   };
+
+
+  /* --- Sendungsdetails -----------------------------------------------------
+   *
+   * Was ein Block in der Uebersicht ist, und was man damit tun kann.
+   * Vorher schaltete ein Tippen sofort um - praktisch, aber dann gab es
+   * keinen Ort fuer "aufnehmen", und die Beschreibung stand nur im Tooltip,
+   * den auf einem Touchscreen niemand sieht.
+   */
+  const Detail = {
+    sendung: null,
+    kanal: null,
+
+    zeigen(kanal, sendung) {
+      this.kanal = kanal;
+      this.sendung = sendung;
+      $("#detail-titel").textContent = sendung.title || kanal.name;
+      $("#detail-wann").textContent =
+        `${kanal.name} \u00b7 ${datumZeit(sendung.start)}\u2013${uhrzeit(sendung.stop)}` +
+        (sendung.category ? ` \u00b7 ${sendung.category}` : "") +
+        (sendung.minutes ? ` \u00b7 ${sendung.minutes} Min.` : "");
+      $("#detail-text").textContent = sendung.desc || "Keine Beschreibung vorhanden.";
+
+      // Was laeuft, kann man nicht mehr vormerken - nur noch sofort
+      // mitschneiden, und dann fehlt der Anfang.
+      $("#detail-rec").textContent = sendung.running
+        ? "\u23fa Ab jetzt aufnehmen" : "\u23fa Aufnehmen";
+      $("#detail").classList.add("open");
+    },
+
+    schliessen() { $("#detail").classList.remove("open"); },
+  };
+
+  /* --- Aufnahmen ------------------------------------------------------------ */
+
+  const Aufnahmen = {
+    stand: null,
+    timer: null,
+
+    async oeffnen() {
+      $("#recs").classList.add("open");
+      await this.laden();
+      // Waehrend etwas laeuft, waechst die Datei - also nachfuehren.
+      clearInterval(this.timer);
+      this.timer = setInterval(() => this.laden(), 5000);
+    },
+
+    schliessen() {
+      $("#recs").classList.remove("open");
+      clearInterval(this.timer);
+      this.timer = null;
+    },
+
+    async laden() {
+      try {
+        const antwort = await fetch("/api/recordings", { credentials: "same-origin" });
+        this.stand = await antwort.json();
+      } catch (err) { return; }
+      this.zeichnen();
+    },
+
+    zeichnen() {
+      const st = this.stand || {};
+      const feld = $("#recs-liste");
+      $("#recs-pfad").value = st.folder || "";
+      $("#recs-platz").textContent = st.available
+        ? `${groesse(st.free_bytes)} frei \u00b7 Vorlauf ${st.pre_minutes} Min., ` +
+          `Nachlauf ${st.post_minutes} Min. \u00b7 rund 1,3 GB je Stunde`
+        : st.message || "";
+
+      const auftraege = st.jobs || [];
+      if (!auftraege.length) {
+        feld.innerHTML = '<div id="recs-leer">Noch keine Aufnahmen. ' +
+          'In der Programm\u00fcbersicht eine Sendung antippen und ' +
+          '"Aufnehmen" w\u00e4hlen.</div>';
+        return;
+      }
+
+      feld.innerHTML = "";
+      auftraege.forEach((a) => feld.appendChild(this.zeile(a)));
+    },
+
+    zeile(a) {
+      const z = document.createElement("div");
+      z.className = "rec";
+
+      const was = document.createElement("div");
+      was.className = "was";
+      const wann = a.start ? datumZeit(a.start) : "";
+      const groessen = a.size ? ` \u00b7 ${groesse(a.size)}` : "";
+      const dauer = a.seconds ? ` \u00b7 ${laenge(a.seconds)}` : "";
+      was.innerHTML = `<b>${escape(a.title || a.channel)}</b>` +
+        `<small>${escape(a.channel)} \u00b7 ${wann}${dauer}${groessen}` +
+        `${a.error ? " \u00b7 " + escape(a.error.split("\n")[0].slice(0, 60)) : ""}</small>`;
+      z.appendChild(was);
+
+      const zustand = document.createElement("span");
+      zustand.className = "zustand " + a.status;
+      zustand.textContent = { laeuft: "nimmt auf", geplant: "vorgemerkt",
+                              fertig: "fertig", fehler: "Fehler",
+                              abgebrochen: "abgebrochen" }[a.status] || a.status;
+      z.appendChild(zustand);
+
+      if (a.status === "fertig") {
+        z.appendChild(this.knopf("\u25b6", "Ansehen", () => this.ansehen(a)));
+      }
+      if (a.status === "laeuft" || a.status === "geplant") {
+        z.appendChild(this.knopf("\u23f9", "Beenden", () => this.stoppen(a)));
+      }
+      z.appendChild(this.knopf("\u{1f5d1}", "Aus der Liste nehmen",
+                               () => this.entfernen(a)));
+      return z;
+    },
+
+    knopf(zeichen, titel, tun) {
+      const b = document.createElement("button");
+      b.textContent = zeichen;
+      b.title = titel;
+      b.addEventListener("click", tun);
+      return b;
+    },
+
+    /** Eine Aufnahme im Portal abspielen.
+     *
+     * Ueber denselben Abspieler wie das Fernsehen, nur ohne hls.js - eine
+     * MP4-Datei kann der Browser selbst. */
+    ansehen(a) {
+      this.schliessen();
+      if (hls) { hls.destroy(); hls = null; }
+      generation += 1;
+      current = "";
+      markPlaying("");
+      $("#idle").style.display = "none";
+      video.src = `/recordings/${a.id}`;
+      video.play().catch(() => {});
+      overlay(a.title || a.channel, "Aufnahme");
+    },
+
+    async stoppen(a) {
+      await this.senden("/api/recordings/stop", { id: a.id });
+    },
+
+    async entfernen(a) {
+      const auch = a.file && a.status === "fertig"
+        ? confirm(`"${a.title}" auch von der Festplatte l\u00f6schen?\n\n` +
+                  `Abbrechen nimmt den Eintrag nur aus der Liste, die Datei bleibt.`)
+        : false;
+      await this.senden("/api/recordings/delete", { id: a.id, file: auch });
+    },
+
+    async senden(pfad, daten) {
+      try {
+        const antwort = await fetch(pfad, {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(daten),
+        });
+        const inhalt = await antwort.json();
+        if (!inhalt.ok && inhalt.error) toast(inhalt.error);
+      } catch (err) { toast("Ging nicht"); }
+      await this.laden();
+    },
+
+    /** Aufnehmen - sofort oder vorgemerkt. */
+    async aufnehmen(kanalName, sendung) {
+      const daten = { channel: kanalName };
+      if (sendung) {
+        daten.title = sendung.title;
+        if (!sendung.running) { daten.start = sendung.start; daten.stop = sendung.stop; }
+      }
+      try {
+        const antwort = await fetch("/api/recordings", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(daten),
+        });
+        const inhalt = await antwort.json();
+        if (!inhalt.ok) { toast(inhalt.error || "Aufnahme nicht moeglich"); return; }
+        toast(daten.start ? `${daten.title} vorgemerkt`
+                          : `Aufnahme laeuft: ${daten.title || kanalName}`);
+      } catch (err) { toast("Aufnahme nicht moeglich"); }
+    },
+
+    /** Ordner setzen - von Hand eingetippt. */
+    async ordnerSetzen() {
+      const pfad = $("#recs-pfad").value.trim();
+      if (!pfad) return;
+      const inhalt = await this.senden("/api/recordings/folder", { folder: pfad });
+      await this.laden();
+      toast(this.stand && this.stand.folder === pfad
+            ? "Ordner gewechselt" : "Ordner nicht gewechselt");
+    },
+
+    /** Ordner mit dem Dialog des Betriebssystems waehlen. */
+    async ordnerWaehlen() {
+      toast("Dialog \u00f6ffnet sich am Fernseher\u2026");
+      try {
+        const antwort = await fetch("/api/recordings/browse", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" }, body: "{}",
+        });
+        const inhalt = await antwort.json();
+        if (inhalt.cancelled) return;
+        if (!inhalt.ok) { toast(inhalt.error || "Dialog nicht moeglich"); return; }
+        $("#recs-pfad").value = inhalt.folder;
+        await this.ordnerSetzen();
+      } catch (err) { toast("Dialog nicht moeglich"); }
+    },
+  };
+
+  /** Datum und Uhrzeit, kurz. */
+  function datumZeit(iso) {
+    try {
+      const d = new Date(iso);
+      const heute = new Date();
+      const gleich = d.toDateString() === heute.toDateString();
+      return (gleich ? "" : d.toLocaleDateString("de-DE",
+                { day: "2-digit", month: "2-digit" }) + " ") + uhrzeit(d);
+    } catch (err) { return ""; }
+  }
+
+  /** Laenge lesbar machen.
+   *
+   * Nicht auf ganze Minuten runden: eine Aufnahme von 35 Sekunden stand
+   * sonst als "0 Min." in der Liste und sah aus, als sei nichts
+   * aufgenommen worden. */
+  function laenge(sekunden) {
+    if (sekunden < 60) return `${Math.round(sekunden)} Sek.`;
+    const min = Math.floor(sekunden / 60);
+    if (min < 60) return `${min} Min.`;
+    return `${Math.floor(min / 60)} Std. ${String(min % 60).padStart(2, "0")} Min.`;
+  }
+
+  /** Bytes lesbar machen. */
+  function groesse(bytes) {
+    if (!bytes) return "0 MB";
+    const gb = bytes / 1073741824;
+    return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(bytes / 1048576)} MB`;
+  }
 
   /** Uhrzeit aus einer ISO-Angabe, in Ortszeit. */
   function uhrzeit(iso) {
@@ -1363,6 +1611,28 @@
   $("#filter").addEventListener("input", renderChannels);
   $("#btn-guide").addEventListener("click", () => Uebersicht.oeffnen());
   $("#guide-zu").addEventListener("click", () => Uebersicht.schliessen());
+  $("#btn-rec").addEventListener("click", () => Aufnahmen.oeffnen());
+  $("#recs-zu").addEventListener("click", () => Aufnahmen.schliessen());
+  $("#recs-waehlen").addEventListener("click", () => Aufnahmen.ordnerWaehlen());
+  $("#recs-uebernehmen").addEventListener("click", () => Aufnahmen.ordnerSetzen());
+  $("#recs").addEventListener("click", (e) => {
+    if (e.target.id === "recs") Aufnahmen.schliessen();
+  });
+
+  $("#detail-zu").addEventListener("click", () => Detail.schliessen());
+  $("#detail").addEventListener("click", (e) => {
+    if (e.target.id === "detail") Detail.schliessen();
+  });
+  $("#detail-an").addEventListener("click", () => {
+    Detail.schliessen();
+    Uebersicht.schliessen();
+    if (Detail.kanal) play(Detail.kanal.name, Detail.kanal.url);
+  });
+  $("#detail-rec").addEventListener("click", () => {
+    if (Detail.kanal) Aufnahmen.aufnehmen(Detail.kanal.name, Detail.sendung);
+    Detail.schliessen();
+  });
+
   $("#guide-enger").addEventListener("click", () => Uebersicht.massstab(-1));
   $("#guide-weiter").addEventListener("click", () => Uebersicht.massstab(+1));
   $("#btn-scan").addEventListener("click", startScan);

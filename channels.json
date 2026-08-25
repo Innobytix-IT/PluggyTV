@@ -572,11 +572,11 @@
       "order": 41,
       "epg_id": "",
       "resolve_first": false,
-      "status": "dead",
+      "status": "ok",
       "resolution": "",
       "latency_ms": 8002,
-      "checked": "2026-08-23T19:08:33",
-      "error": "timed out"
+      "checked": "2026-08-25T15:14:21",
+      "error": ""
     },
     {
       "name": "NRWision",

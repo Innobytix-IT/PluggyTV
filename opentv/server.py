@@ -430,6 +430,29 @@ def create_app(config: Config,
             return flask.jsonify(ok=False, error="", cancelled=True)
         return flask.jsonify(ok=True, folder=gewaehlt)
 
+    @app.get("/recordings/<kennung>")
+    @require_session
+    def recording_file(kennung: str):
+        """Eine Aufnahme ausliefern.
+
+        Mit `conditional=True`, damit der Browser springen kann: ohne
+        Bereichsanfragen muesste er eine zwei Gigabyte grosse Datei von vorn
+        laden, nur um die letzte Viertelstunde zu sehen.
+
+        Ausgeliefert wird nur, was in der Auftragsliste steht - nicht ein
+        beliebiger Pfad. Sonst waere das hier ein Fenster in das ganze
+        Dateisystem.
+        """
+        eintrag = next((a for a in RECORDER.status()["jobs"]
+                        if a["id"] == kennung), None)
+        if eintrag is None or not eintrag.get("file"):
+            return flask.jsonify(error="Unbekannte Aufnahme"), 404
+
+        datei = Path(eintrag["file"])
+        if not datei.exists():
+            return flask.jsonify(error="Datei nicht mehr vorhanden"), 404
+        return flask.send_file(datei, mimetype="video/mp4", conditional=True)
+
     @app.get("/api/epg")
     @require_session
     def api_epg():

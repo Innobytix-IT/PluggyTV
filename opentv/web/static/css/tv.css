@@ -576,3 +576,55 @@ body.collapsed #epgnow { bottom: 20px; }
 /* Auf schmalen Schirmen weniger Platz fuer die Namen. */
 #guide { --namensbreite: 170px; }
 @media (max-width: 760px) { #guide { --namensbreite: 108px; } }
+
+
+/* --- Sendungsdetails und Aufnahmen ---------------------------------------- */
+
+#detail-wann { color: var(--text-dim); font-size: .85rem; margin-bottom: 10px; }
+#detail-text {
+  max-height: 34vh; overflow-y: auto;
+  white-space: pre-wrap;
+  font-size: .9rem; line-height: 1.5;
+}
+#detail .sheet-buttons .btn { flex: 1; }
+
+/* Eine Aufnahme in der Liste. Fingerhoch, damit sie am Fernseher zu treffen
+   ist - dort wird mit dem Daumen bedient, nicht mit der Maus. */
+.rec {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px; margin-bottom: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  min-height: 62px;
+}
+.rec .was { flex: 1; min-width: 0; }
+.rec .was b { display: block; font-weight: 600;
+              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec .was small { display: block; color: var(--text-dim); font-size: .75rem;
+                  margin-top: 3px; }
+.rec .zustand { flex: 0 0 auto; font-size: .74rem; padding: 3px 8px;
+                border-radius: 20px; border: 1px solid var(--border); }
+.rec .zustand.laeuft  { color: #000; background: var(--danger); border-color: var(--danger); }
+.rec .zustand.geplant { color: var(--warn); border-color: var(--warn); }
+.rec .zustand.fehler  { color: #ff8a80; border-color: #ff8a80; }
+.rec button { flex: 0 0 auto; width: 46px; height: 46px; font-size: 1.1rem;
+              background: var(--surface); color: var(--text);
+              border: 1px solid var(--border); border-radius: 8px;
+              cursor: pointer; }
+.rec button:active { background: var(--panel); }
+
+#recs-liste { max-height: 46vh; overflow-y: auto; margin-bottom: 16px; }
+#recs-leer { color: var(--text-dim); padding: 16px 4px; }
+
+#recs-ordner { border-top: 1px solid var(--border); padding-top: 14px; }
+#recs-ordner label { display: block; color: var(--text-dim); font-size: .82rem;
+                     margin-bottom: 6px; }
+.recs-pfadzeile { display: flex; gap: 8px; }
+.recs-pfadzeile input { flex: 1; min-width: 0; margin-bottom: 0;
+                        font-family: ui-monospace, monospace; font-size: .82rem; }
+.recs-pfadzeile .btn { flex: 0 0 auto; width: auto; padding: 0 14px; height: 48px; }
+#recs-platz { color: var(--text-dim); font-size: .78rem; margin-top: 8px; }
+
+/* Ein Punkt am laufenden Sender, wenn er gerade mitgeschnitten wird. */
+.chan .cmark.recht { color: var(--danger); }

@@ -57,6 +57,9 @@
       <input type="search" id="filter" placeholder="Sender suchen&hellip;"
              autocomplete="off" autocapitalize="off" spellcheck="false">
       <div class="tools">
+        <button class="tool" id="btn-rec" title="Aufnahmen">
+          &#9210;<span>Aufnahmen</span>
+        </button>
         <button class="tool" id="btn-guide" title="Programm&uuml;bersicht">
           &#128197;<span>Programm</span>
         </button>
@@ -130,6 +133,42 @@
     </div>
     <div id="guide-zeiten"></div>
     <div id="guide-liste"></div>
+  </div>
+
+  <!-- Was eine Sendung ist, und was man mit ihr tun kann. -->
+  <div id="detail" class="sheet">
+    <div class="sheet-inner">
+      <h2 id="detail-titel">Sendung</h2>
+      <div id="detail-wann"></div>
+      <p id="detail-text"></p>
+      <div class="sheet-buttons">
+        <button class="btn" id="detail-zu">Schlie&szlig;en</button>
+        <button class="btn" id="detail-rec">&#9210; Aufnehmen</button>
+        <button class="btn btn-ok" id="detail-an">Einschalten</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Aufnahmen: Liste, Wiedergabe und der Ordner. -->
+  <div id="recs" class="sheet">
+    <div class="sheet-inner">
+      <h2>Aufnahmen</h2>
+      <div id="recs-liste"></div>
+
+      <div id="recs-ordner">
+        <label for="recs-pfad">Aufnahmen werden hier abgelegt:</label>
+        <div class="recs-pfadzeile">
+          <input type="text" id="recs-pfad" spellcheck="false" autocomplete="off">
+          <button class="btn" id="recs-waehlen">Durchsuchen&hellip;</button>
+          <button class="btn" id="recs-uebernehmen">&Uuml;bernehmen</button>
+        </div>
+        <div id="recs-platz"></div>
+      </div>
+
+      <div class="sheet-buttons">
+        <button class="btn" id="recs-zu">Schlie&szlig;en</button>
+      </div>
+    </div>
   </div>
 
   <div id="toast"></div>
