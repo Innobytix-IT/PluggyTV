@@ -628,3 +628,6 @@ body.collapsed #epgnow { bottom: 20px; }
 
 /* Ein Punkt am laufenden Sender, wenn er gerade mitgeschnitten wird. */
 .chan .cmark.recht { color: var(--danger); }
+
+#rec-jetzt { width: 100%; height: 54px; margin-bottom: 14px; }
+#rec-jetzt[disabled] { opacity: .4; cursor: default; }

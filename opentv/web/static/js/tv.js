@@ -986,6 +986,17 @@
     zeichnen() {
       const st = this.stand || {};
       const feld = $("#recs-liste");
+      // Der Knopf traegt den Sendernamen, damit klar ist, was aufgenommen
+      // wird - "Aufnehmen" allein laesst offen, wovon.
+      const jetzt = $("#rec-jetzt");
+      const laeuftSchon = (st.jobs || []).some(
+        (a) => a.status === "laeuft" && a.channel === current);
+      jetzt.disabled = !current || laeuftSchon;
+      jetzt.textContent = !current
+        ? "⏺ Kein Sender aktiv"
+        : laeuftSchon ? `⏺ ${current} wird bereits aufgenommen`
+                      : `⏺ ${current} jetzt aufnehmen`;
+
       $("#recs-pfad").value = st.folder || "";
       $("#recs-platz").textContent = st.available
         ? `${groesse(st.free_bytes)} frei \u00b7 Vorlauf ${st.pre_minutes} Min., ` +
@@ -1612,6 +1623,10 @@
   $("#btn-guide").addEventListener("click", () => Uebersicht.oeffnen());
   $("#guide-zu").addEventListener("click", () => Uebersicht.schliessen());
   $("#btn-rec").addEventListener("click", () => Aufnahmen.oeffnen());
+  $("#rec-jetzt").addEventListener("click", async () => {
+    await Aufnahmen.aufnehmen(current, Programm.jetzt(current));
+    await Aufnahmen.laden();
+  });
   $("#recs-zu").addEventListener("click", () => Aufnahmen.schliessen());
   $("#recs-waehlen").addEventListener("click", () => Aufnahmen.ordnerWaehlen());
   $("#recs-uebernehmen").addEventListener("click", () => Aufnahmen.ordnerSetzen());
@@ -1743,6 +1758,7 @@
       case "s": case "S": Subtitles.toggle(); break;     // der CC-Knopf
       case "g": case "G": actions.guide(); break;       // Programmuebersicht
       case "i": case "I": actions.info(); break;        // Was laeuft gerade?
+      case "r": case "R": actions.record(); break;      // sofort mitschneiden
       case "ArrowDown": e.preventDefault(); step(+1); break;
       case "ArrowUp":   e.preventDefault(); step(-1); break;
       case "Enter":     e.preventDefault(); enter(); break;
