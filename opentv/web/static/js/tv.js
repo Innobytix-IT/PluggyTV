@@ -1384,6 +1384,7 @@
   const Kopplung = {
     offen: false,
     vonHand: false,          // selbst geoeffnet? Dann nicht ungefragt zumachen
+    hilfeTimer: null,
 
     async holen() {
       try {
@@ -1399,6 +1400,7 @@
       this.fuellen(daten);
       this.vonHand = Boolean(vonHand);
       this.offen = true;
+      this.hilfeSpaeter(daten);
       $("#pair").classList.add("open");
     },
 
@@ -1426,7 +1428,45 @@
       if (this.offen && !this.vonHand) store(ERLEDIGT, true);
       this.offen = false;
       this.vonHand = false;
+      clearTimeout(this.hilfeTimer);
+      $("#pair-hilfe").classList.remove("zeigen");
       $("#pair").classList.remove("open");
+    },
+
+    /** Nach einer Weile ohne Verbindung die Fehlersuche anbieten.
+     *
+     * Ungefragt stuende dort dauerhaft eine Anleitung fuer einen Fehler,
+     * den es meistens gar nicht gibt - und die schoene, ruhige Anzeige
+     * waere eine Warnungssammlung. Wer aber eine halbe Minute vergeblich
+     * wartet, hat ein Problem und soll es benannt bekommen.
+     */
+    hilfeSpaeter(daten) {
+      clearTimeout(this.hilfeTimer);
+      $("#pair-hilfe").classList.remove("zeigen");
+      this.hilfeTimer = setTimeout(() => {
+        $("#pair-fw").innerHTML = this.firewallSatz(daten && daten.firewall);
+        $("#pair-hilfe").classList.add("zeigen");
+      }, 25000);
+    },
+
+    /** Was der Rechner ueber seine eigene Firewall sagen kann.
+     *
+     * Der wertvollste Fall ist der freundliche: steht die Freigabe, ist die
+     * Firewall als Ursache raus, und man sucht nicht laenger an der
+     * falschen Stelle.
+     */
+    firewallSatz(f) {
+      if (!f || !f.geprueft) return "";
+      if (f.offen && f.portregel) {
+        return `Firewall: <span class="gut">Port ist freigegeben</span> ` +
+               `(${escape(f.was)}) &ndash; daran liegt es also nicht.`;
+      }
+      if (f.offen) {
+        return `Firewall: ${escape(f.was)}.`;
+      }
+      return "<b>Firewall:</b> keine Regel gefunden, die eingehende " +
+             "Verbindungen durchlässt. Am Fernseher fällt das nicht auf " +
+             "&ndash; nur das Handy bleibt draußen.";
     },
 
     umschalten() {
@@ -1462,6 +1502,7 @@
       if (daten.remotes > 0) { store(ERLEDIGT, true); return; }
       this.fuellen(daten);
       this.offen = true;
+      this.hilfeSpaeter(daten);
       $("#pair").classList.add("open");
     },
   };

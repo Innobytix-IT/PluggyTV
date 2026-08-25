@@ -150,6 +150,11 @@
             <span>QR-Code scannen &ndash; oder im Browser eingeben:</span>
             <div class="pair-adr" id="pair-adr">&hellip;</div>
             <div class="pair-name" id="pair-name"></div>
+            <!-- Der mit Abstand haeufigste Grund, warum es nicht klappt:
+                 das Handy bleibt im Mobilfunknetz, und die Adresse dort
+                 fuehrt nirgendwohin. Ein Satz, immer sichtbar. -->
+            <div class="pair-wlan">Ihr Handy muss sich im selben WLAN befinden
+              wie dieses IP-TV-Ger&auml;t &ndash; nicht im Mobilfunknetz.</div>
           </li>
           <li id="pair-pinzeile">
             <span>Dort die PIN eingeben:</span>
@@ -159,6 +164,20 @@
       </div>
 
       <div id="pair-warte"><span class="punkt"></span>wartet auf die Fernbedienung&hellip;</div>
+
+      <!-- Kommt erst, wenn das Warten laenger dauert. Ungefragt stuende hier
+           eine Fehlersuche fuer einen Fehler, den es meistens nicht gibt. -->
+      <div id="pair-hilfe">
+        <b>Es meldet sich nichts?</b>
+        <ul>
+          <li>Ist Ihr Handy im selben WLAN wie dieses Ger&auml;t &ndash; und nicht
+            im Mobilfunknetz?</li>
+          <li>Manche Netze trennen ihre Ger&auml;te voneinander
+            (&bdquo;Ger&auml;teisolation&ldquo;, &uuml;blich bei Gastzug&auml;ngen
+            und in Hotels). Dann kommt das Handy auch im richtigen WLAN nicht durch.</li>
+          <li id="pair-fw"></li>
+        </ul>
+      </div>
     </div>
   </div>
 

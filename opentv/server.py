@@ -499,10 +499,16 @@ def create_app(config: Config,
         """
         from .pairing import kopplung
 
+        from .firewall import bericht
+
         lokal = security.allow_without_pin(flask.request.remote_addr or "")
         daten = kopplung(config, mit_pin=lokal)
         with remotes_lock:
             daten["remotes"] = len(remotes)
+        # Der Firewallbefund beschreibt diesen Rechner - er geht denselben
+        # Weg wie die PIN und bleibt beim Geraet selbst.
+        if lokal:
+            daten["firewall"] = bericht()
         return flask.jsonify(daten)
 
     @app.get("/api/channels")

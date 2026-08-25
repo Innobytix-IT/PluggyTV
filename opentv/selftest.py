@@ -321,7 +321,44 @@ def check_network(config) -> Section:
         s.add(INFO, f"Port {port}", "belegt - vermutlich laeuft OpenTV bereits")
     else:
         s.add(OK, f"Port {port}", "frei")
+
+    _check_firewall(s, port)
     return s
+
+
+def _check_firewall(s: Section, port: int) -> None:
+    """Kommt das Handy ueberhaupt durch?
+
+    Der haeufigste Fehlerfall beim ersten Verbinden sieht nach einem Fehler
+    von OpenTV aus: auf dem Fernseher laeuft alles, das Handy bekommt
+    nichts. Von den drei ueblichen Ursachen - Handy im Mobilfunk statt im
+    WLAN, Geraeteisolation im Router, Firewall - ist nur die letzte von hier
+    aus pruefbar. Also wird sie geprueft und die anderen beiden benannt.
+    """
+    from .firewall import pruefen
+
+    b = pruefen(port)
+    if not b.get("geprueft"):
+        s.add(INFO, "Firewall", b.get("grund", "nicht geprueft"))
+        return
+
+    if b.get("netz"):
+        art = {"Public": "oeffentlich", "Private": "privat"}.get(
+            b.get("kategorie", ""), b.get("kategorie", ""))
+        s.add(INFO, "Aktuelles Netz", f"{b['netz']} ({art})")
+
+    if b.get("portregel"):
+        s.add(OK, "Firewall", b["was"])
+    elif b.get("offen"):
+        s.add(WARN, "Firewall", b["was"],
+              "Besser eine Portregel: " + b["befehl"])
+    else:
+        s.add(WARN, "Firewall", f"keine Regel gefunden, die Port {port} durchlaesst",
+              "Am Fernseher faellt das nicht auf - nur das Handy bleibt "
+              "draussen. Als Administrator: " + b["befehl"])
+
+    s.add(INFO, "Nicht pruefbar von hier",
+          "Handy im selben WLAN? Trennt der Router seine Geraete voneinander?")
 
 
 def _port_in_use(port: int) -> bool:

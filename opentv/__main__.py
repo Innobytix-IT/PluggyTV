@@ -320,6 +320,13 @@ def main(argv: list[str] | None = None) -> int:
 
     EPG.laden_im_hintergrund()
 
+    # Und nachsehen, ob das Handy ueberhaupt durchkommen kann. Dauert rund
+    # acht Sekunden, laeuft deshalb nebenher - gebraucht wird der Befund
+    # erst, wenn jemand auf die Kopplungsanzeige sieht.
+    from . import firewall
+
+    firewall.im_hintergrund(config.server.port)
+
     urls = local_addresses(config.server.port)
     print_banner(config, urls, show_qr=not args.no_qr, name=fester_name)
 
@@ -362,7 +369,7 @@ def main(argv: list[str] | None = None) -> int:
     if fehler:
         return report_start_failure(fehler[0], config, capture, watcher)
 
-    open_portal(config)
+    open_portal(config, tv)
 
     button = start_button(config, display, watcher)
 
@@ -416,7 +423,7 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def open_portal(config) -> None:
+def open_portal(config, tv) -> None:
     """Das TV-Portal im Standardbrowser oeffnen.
 
     Ueber 127.0.0.1, nicht ueber die Adresse im LAN. Das ist kein
@@ -425,6 +432,18 @@ def open_portal(config) -> None:
     durch (siehe allow_without_pin in security.py), Anfragen von der eigenen
     LAN-Adresse nicht - fuer den Server sind das zwei verschiedene Absender.
     Der Fernseher wuerde sonst nach dem Hochfahren eine PIN-Maske zeigen.
+
+    Vorher wird abgewartet, ob sich eine bereits offene Portalseite von
+    selbst zurueckmeldet. Ohne das legt jeder Neustart ein weiteres Fenster
+    obendrauf - gemessen nach dem ersten Einbau: zwei vorhandene Seiten
+    kamen nach vier Sekunden zurueck, und danach ging trotzdem ein drittes
+    auf. Drei Portale heissen drei Bildstroeme und drei Tonspuren
+    gleichzeitig.
+
+    Sechs Sekunden, weil die Portalseite ihre Wiederverbindung mit
+    wachsenden Abstaenden bis zu fuenf Sekunden versucht (siehe
+    scheduleRetry in tv.js). Beim allerersten Start wartet niemand darauf -
+    da ist der Rechner ohnehin noch mit Hochfahren beschaeftigt.
 
     In einem eigenen Thread, weil das Starten eines Browsers eine gute
     Sekunde dauern kann und der Umschaltknopf so lange nicht warten soll.
@@ -436,6 +455,14 @@ def open_portal(config) -> None:
 
     def oeffnen():
         import webbrowser
+
+        frist = time.monotonic() + 6.0
+        while time.monotonic() < frist:
+            if tv.display_count:
+                log.info("Portal ist schon offen (%d Seite(n)) - kein zweites Fenster",
+                         tv.display_count)
+                return
+            time.sleep(0.25)
 
         try:
             if webbrowser.open(ziel, new=1):

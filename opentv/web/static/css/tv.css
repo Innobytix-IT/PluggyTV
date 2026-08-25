@@ -787,3 +787,35 @@ body.nohandle #recdot { display: none; }
   .pair-adr { font-size: 1.25rem; }
   .pair-pin { font-size: 2.2rem; }
 }
+
+
+/* --- Hinweise auf der Kopplungsanzeige -------------------------------------- */
+
+.pair-wlan {
+  margin-top: 10px;
+  color: var(--text-dim);
+  font-size: .92rem;
+  line-height: 1.4;
+  max-width: 34em;
+}
+
+/* Erscheint erst nach einer Weile Warten - siehe Kopplung.hilfeSpaeter. */
+#pair-hilfe {
+  display: none;
+  margin-top: 18px;
+  padding: 14px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  color: var(--text-dim);
+  font-size: .92rem;
+  line-height: 1.5;
+  max-width: 40em;
+}
+#pair-hilfe.zeigen { display: block; }
+#pair-hilfe b { color: var(--text); }
+#pair-hilfe ul { margin: 8px 0 0; padding-left: 20px; }
+#pair-hilfe li { margin-bottom: 6px; }
+#pair-hilfe li:empty { display: none; }
+#pair-hilfe .gut { color: var(--ok, #7bd88f); }
