@@ -960,6 +960,36 @@
   const Aufnahmen = {
     stand: null,
     timer: null,
+    gezeichnet: null,
+
+    /** Nachsehen, ob etwas mitgeschnitten wird, und den Punkt setzen.
+     *
+     * Laeuft dauernd im Hintergrund, auch wenn die Liste zu ist - sonst
+     * wuesste man nach dem Schliessen nicht mehr, ob die Aufnahme noch
+     * laeuft.
+     */
+    async punktPruefen() {
+      let jobs = [];
+      try {
+        const antwort = await fetch("/api/recordings", { credentials: "same-origin" });
+        jobs = (await antwort.json()).jobs || [];
+      } catch (err) { return; }
+
+      const laufende = jobs.filter((a) => a.status === "laeuft");
+      const punkt = $("#recdot");
+      punkt.classList.toggle("show", laufende.length > 0);
+      if (laufende.length) {
+        $("#recdot-text").textContent = laufende.length === 1
+          ? laufende[0].channel : `${laufende.length} Aufnahmen`;
+      }
+    },
+
+    /** Regelmaessig nachsehen - eine geplante Aufnahme faengt von selbst an,
+     *  und dann soll der Punkt auch von selbst erscheinen. */
+    punktWache() {
+      this.punktPruefen();
+      setInterval(() => this.punktPruefen(), 20000);
+    },
 
     async oeffnen() {
       $("#recs").classList.add("open");
@@ -986,6 +1016,21 @@
     zeichnen() {
       const st = this.stand || {};
       const feld = $("#recs-liste");
+
+      // Nur neu zeichnen, wenn sich wirklich etwas geaendert hat.
+      //
+      // Vorher wurde die Liste alle fuenf Sekunden vollstaendig neu gebaut -
+      // und dabei flogen die Knoepfe weg. Wer im falschen Augenblick auf
+      // "Beenden" tippte, traf einen Knopf, den es nicht mehr gab, und nichts
+      // passierte. Beim Durchspielen genau so aufgetreten: Aufnahme gestoppt,
+      // Aufnahme lief weiter.
+      //
+      // Die Groesse waechst waehrend der Aufnahme staendig; sie darf deshalb
+      // nicht in den Vergleich, sonst waere er wertlos.
+      const kennung = JSON.stringify((st.jobs || []).map(
+        (a) => [a.id, a.status, Math.round(a.seconds || 0)]));
+      if (kennung === this.gezeichnet && feld.children.length) return;
+      this.gezeichnet = kennung;
       // Der Knopf traegt den Sendernamen, damit klar ist, was aufgenommen
       // wird - "Aufnehmen" allein laesst offen, wovon.
       const jetzt = $("#rec-jetzt");
@@ -1094,6 +1139,7 @@
         if (!inhalt.ok && inhalt.error) toast(inhalt.error);
       } catch (err) { toast("Ging nicht"); }
       await this.laden();
+      await this.punktPruefen();
     },
 
     /** Aufnehmen - sofort oder vorgemerkt. */
@@ -1609,6 +1655,7 @@
   // zuletzt gesehene Sender startet danach von selbst wieder.
   versionsWache(() => overlay(current || "TV", "Neue Fassung – wird geladen"));
   Programm.start();
+  Aufnahmen.punktWache();
 
   if (load("opentv.collapsed", false)) document.body.classList.add("collapsed");
   if (load("opentv.nohandle", false)) document.body.classList.add("nohandle");
@@ -1625,8 +1672,13 @@
   $("#btn-rec").addEventListener("click", () => Aufnahmen.oeffnen());
   $("#rec-jetzt").addEventListener("click", async () => {
     await Aufnahmen.aufnehmen(current, Programm.jetzt(current));
-    await Aufnahmen.laden();
+    // Aus dem Weg gehen: wer auf Aufnahme drueckt, will weitersehen, nicht
+    // eine Liste anstarren. Der rote Punkt oben links bleibt als Beleg,
+    // dass es laeuft, und fuehrt zurueck.
+    Aufnahmen.schliessen();
+    Aufnahmen.punktPruefen();
   });
+  $("#recdot").addEventListener("click", () => Aufnahmen.oeffnen());
   $("#recs-zu").addEventListener("click", () => Aufnahmen.schliessen());
   $("#recs-waehlen").addEventListener("click", () => Aufnahmen.ordnerWaehlen());
   $("#recs-uebernehmen").addEventListener("click", () => Aufnahmen.ordnerSetzen());
@@ -1644,7 +1696,10 @@
     if (Detail.kanal) play(Detail.kanal.name, Detail.kanal.url);
   });
   $("#detail-rec").addEventListener("click", () => {
-    if (Detail.kanal) Aufnahmen.aufnehmen(Detail.kanal.name, Detail.sendung);
+    if (Detail.kanal) {
+      Aufnahmen.aufnehmen(Detail.kanal.name, Detail.sendung)
+        .then(() => Aufnahmen.punktPruefen());
+    }
     Detail.schliessen();
   });
 

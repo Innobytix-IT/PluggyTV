@@ -661,6 +661,37 @@ ausloesen, ohne dort ein Fenster stehenzulassen. Das Eintippen des Pfades
 ist geprueft.
 
 
+### Aufnehmen und trotzdem weitersehen
+
+Die Frage des Anwenders traf einen wunden Punkt: *"wie kann ich die Aufnahme
+weiter laufen lassen und dabei das eigentliche Bild wieder in den Vordergrund
+holen?"* Die Antwort war bis dahin "mit Escape" - und das ist keine.
+
+Jetzt schliesst sich das Aufnahmefenster **von selbst**, sobald eine Aufnahme
+startet. Wer auf Aufnahme drueckt, will weitersehen, nicht eine Liste
+anstarren.
+
+Dass sie laeuft, zeigt ein **roter Punkt oben links** im Bild, gegenueber der
+Verbindungsanzeige - mit dem Sendernamen, oder "3 Aufnahmen", wenn mehrere
+laufen. Er pulsiert langsam, wie an einem Aufnahmegeraet. Ein Tippen darauf
+fuehrt zurueck zur Liste; das ist zugleich die Antwort auf die zweite Frage.
+In der dritten Vollbildstufe, wo auch der Griff verschwindet, bleibt er weg -
+dort soll nichts stehen.
+
+**Zwei Fehler kamen beim Durchspielen heraus:**
+
+*Der Stopp ging ins Leere.* Die Liste zeichnete sich alle fuenf Sekunden
+vollstaendig neu und warf dabei ihre Knoepfe weg. Wer im falschen Augenblick
+auf "Beenden" tippte, traf einen Knopf, den es nicht mehr gab - Aufnahme
+gestoppt, Aufnahme lief weiter. Jetzt wird nur neu gezeichnet, wenn sich
+wirklich etwas geaendert hat. Die Dateigroesse darf dabei nicht in den
+Vergleich, sonst waere er wertlos: sie waechst ja staendig.
+
+*Laufende Aufnahmen zeigten "0 MB".* Die Groesse wurde erst am Ende
+festgehalten, waehrend der Aufnahme stand da eine Null, als schriebe nichts.
+Jetzt wird die Datei bei jeder Abfrage nachgemessen.
+
+
 ---
 
 ## Automatisierte Tests

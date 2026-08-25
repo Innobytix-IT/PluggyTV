@@ -184,6 +184,19 @@ class Recorder:
         ok, meldung = self.verfuegbar()
         with self._lock:
             auftraege = [a.as_dict() for a in self._auftraege.values()]
+
+        # Bei laufenden Aufnahmen die Datei nachmessen.
+        #
+        # Die gemerkte Groesse wird erst am Ende gesetzt; waehrend der
+        # Aufnahme stand deshalb "0 MB" in der Liste, als schriebe da nichts.
+        # Ein Blick auf die Datei kostet nichts und zeigt, dass es waechst.
+        for eintrag in auftraege:
+            if eintrag["status"] != STATUS_LAEUFT or not eintrag["file"]:
+                continue
+            try:
+                eintrag["size"] = Path(eintrag["file"]).stat().st_size
+            except OSError:
+                pass
         frei = 0
         try:
             frei = shutil.disk_usage(self._ordner).free
