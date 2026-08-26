@@ -361,6 +361,41 @@
         // stumm, weil es zu dieser Stelle kein einziges Bild gab. Der
         // Standardwert von 0,1 Sekunden ist fuer solche Luecken zu knapp.
         maxBufferHole: 2,
+
+        /* --- Abstand zur Live-Kante ------------------------------------
+         *
+         * Der wichtigste Wert fuer langsame Sender, und der Grund ist
+         * gemessen. Bei RiC sah der Netzverkehr so aus:
+         *
+         *     Spurliste  200   131 ms
+         *     Segment      0  6000 ms   abgebrochen
+         *     Spurliste  200   164 ms
+         *     Segment      0  6062 ms   abgebrochen
+         *     Segment      0  7541 ms   abgebrochen
+         *
+         * Die Listen kamen tadellos an, die Segmente wurden von hls.js
+         * selbst abgebrochen. Mit dem Standardwert 3 zielt es auf eine
+         * Stelle drei Segmente hinter der Live-Kante. Braucht ein Segment
+         * laenger zum Laden, als es lang ist, rueckt die Kante waehrend des
+         * Ladens davon - das ladende Segment gilt als veraltet, wird
+         * verworfen, es wird nach vorn gesprungen, und das Spiel beginnt
+         * von vorn. In 26 Sekunden wurde so kein einziges Segment fertig.
+         *
+         * Mit acht Segmenten Abstand hat ein Ladevorgang Zeit, fertig zu
+         * werden. Der Preis ist ein spaeteres Bild - bei sechs Sekunden
+         * langen Segmenten knapp eine Minute hinter der Live-Kante. Fuer
+         * ein Fernsehportal ist das ein guter Tausch: eine Minute Verzug
+         * bemerkt niemand, staendiges Stocken schon.
+         */
+        liveSyncDurationCount: 8,
+
+        // Aufholen, indem etwas schneller abgespielt wird, statt zu
+        // springen. Fuenf Prozent hoert man nicht, ein Sprung sieht man.
+        maxLiveSyncPlaybackRate: 1.05,
+
+        // Ein Segment darf lange brauchen, bevor aufgegeben wird. Gemessen
+        // hat eines 19,4 Sekunden gebraucht und war dann vollstaendig da.
+        fragLoadingMaxRetry: 6,
       });
       hls.loadSource(url);
       hls.attachMedia(video);
