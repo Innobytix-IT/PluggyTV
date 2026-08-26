@@ -603,6 +603,34 @@ def _probe(url: str, geduldig: bool = False) -> tuple[str, str, float, str]:
     return STATUS_OK, aufloesung, dauer, ""
 
 
+#: Ab welchem Alter des juengsten Segments genauer hingesehen wird.
+#:
+#: Grosszuegig gegen ungenau gehende Uhren: zwei Minuten Abweichung
+#: zwischen hier und dem Sender sind moeglich, zwei Stunden nicht.
+STILLSTAND_ALTER = 120.0
+
+
+def _juengstes_segment(playlist: str) -> float | None:
+    """Wie alt ist das neueste Segment in Sekunden? None ohne Datumsangabe.
+
+    Viele Sender schreiben zu jedem Segment ein EXT-X-PROGRAM-DATE-TIME.
+    Das ist die billigste Auskunft ueberhaupt: ohne zweite Abfrage und ohne
+    Warten steht da, wann zuletzt etwas gesendet wurde. Bei DELUXE DANCE
+    stand dort "2026-08-25T23:06:44Z" - einundzwanzig Stunden alt.
+    """
+    zeiten = re.findall(r"EXT-X-PROGRAM-DATE-TIME:\s*(\S+)", playlist)
+    if not zeiten:
+        return None
+    try:
+        letzte = zeiten[-1].replace("Z", "+00:00")
+        wann = datetime.fromisoformat(letzte)
+    except ValueError:
+        return None
+    if wann.tzinfo is None:
+        wann = wann.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - wann).total_seconds()
+
+
 #: Grenzen fuer die Pause zwischen zwei Blicken auf dieselbe Spurliste.
 #:
 #: Gewartet wird nach der Segmentlaenge des Senders, nicht nach einer festen
@@ -639,6 +667,13 @@ def _steht_still(url: str, playlist: str) -> bool:
     Aufzeichnung und darf stehen; alles andere muss sich bewegen.
     """
     if "#EXT-X-ENDLIST" in playlist:
+        return False
+
+    # Erst der billige Weg: sagt der Sender selbst, wann er zuletzt gesendet
+    # hat? Dann braucht es weder Warten noch eine zweite Abfrage - und ein
+    # gesunder Sender ist sofort durch.
+    alter = _juengstes_segment(playlist)
+    if alter is not None and alter < STILLSTAND_ALTER:
         return False
 
     # Die Pause richtet sich nach der Segmentlaenge des Senders.
