@@ -317,6 +317,10 @@ body.suche #btn-more { color: var(--text); border-color: var(--border); }
 .cmeta .hd { color: var(--ok); font-weight: 700; }
 .cmeta .bad { color: #ff8a80; }
 
+/* "kann ruckeln" - eine Vorwarnung, kein Urteil. Deshalb gelb und nicht rot;
+   rot ist in dieser Zeile fuer "nicht erreichbar" vergeben. */
+.cmeta .warn { color: var(--warn); }
+
 /* --- Programm ------------------------------------------------------------- */
 
 /* Was gerade laeuft, unter dem Sendernamen. Eine Zeile, abgeschnitten -

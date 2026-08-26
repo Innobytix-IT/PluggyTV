@@ -30,6 +30,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urljoin
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -129,6 +130,14 @@ class Channel:
     status: str = STATUS_UNKNOWN
     resolution: str = ""
     latency_ms: int = 0
+
+    #: Sekunden Programm je Sekunde Ladezeit; 0 = nicht gemessen.
+    #:
+    #: Die Antwortzeit daneben sagt darueber nichts - sie misst, wie
+    #: schnell der Server ANTWORTET, nicht wie schnell er LIEFERT.
+    #: Bibel TV antwortete in 430 Millisekunden und stockte trotzdem 62
+    #: Prozent der Zeit.
+    tempo: float = 0.0
     checked: str = ""
     error: str = ""
 
@@ -410,14 +419,16 @@ class ChannelStore:
                 for lauf in concurrent.futures.as_completed(laeufe):
                     kanal = laeufe[lauf]
                     try:
-                        status, resolution, latenz, fehler = lauf.result()
+                        status, resolution, latenz, fehler, tempo = lauf.result()
                     except Exception as exc:      # pragma: no cover
-                        status, resolution, latenz, fehler = STATUS_DEAD, "", 0, str(exc)
+                        status, resolution, latenz, fehler, tempo = (
+                            STATUS_DEAD, "", 0, str(exc), 0.0)
 
                     kanal.status = status
                     kanal.resolution = resolution
                     kanal.latency_ms = int(latenz)
                     kanal.error = fehler
+                    kanal.tempo = tempo
                     kanal.checked = datetime.now().isoformat(timespec="seconds")
 
                     self._scan_done += 1
@@ -518,7 +529,7 @@ class ChannelStore:
 
 # --- Hilfsfunktionen --------------------------------------------------------
 
-def _probe(url: str, geduldig: bool = False) -> tuple[str, str, float, str]:
+def _probe(url: str, geduldig: bool = False) -> tuple[str, str, float, str, float]:
     """Einen Sender pruefen - die Master-Playlist UND eine Variante dahinter.
 
     Gibt (Status, beste Aufloesung, Dauer in ms, Fehlertext) zurueck.
@@ -556,18 +567,18 @@ def _probe(url: str, geduldig: bool = False) -> tuple[str, str, float, str]:
                     medien = ""
                 if "#EXTINF" in medien:
                     return (STATUS_OK, best_resolution(master),
-                            (time.perf_counter() - begonnen) * 1000, "")
+                            (time.perf_counter() - begonnen) * 1000, "", 0.0)
             return (STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000,
-                    "Sitzungsplaetze belegt")
-        return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, f"HTTP {exc.code}"
+                    "Sitzungsplaetze belegt", 0.0)
+        return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, f"HTTP {exc.code}", 0.0
     except urllib.error.URLError as exc:
-        return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, f"{exc.reason}"
+        return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, f"{exc.reason}", 0.0
     except Exception as exc:
-        return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, type(exc).__name__
+        return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, type(exc).__name__, 0.0
 
     if not roh.lstrip().startswith("#EXTM3U"):
         return (STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000,
-                "Keine gueltige Playlist")
+                "Keine gueltige Playlist", 0.0)
 
     aufloesung = best_resolution(roh)
     zeilen = roh.splitlines()
@@ -581,26 +592,135 @@ def _probe(url: str, geduldig: bool = False) -> tuple[str, str, float, str]:
             break
 
     if variante is None:
-        return STATUS_OK, aufloesung, (time.perf_counter() - begonnen) * 1000, ""
+        # Manche Sender liefern gleich die Spurliste statt einer Auswahl -
+        # sixx etwa. Auch die kann und soll gemessen werden.
+        tempo = _tempo_messen(url) if "#EXTINF" in roh else 0.0
+        return (STATUS_OK, aufloesung, (time.perf_counter() - begonnen) * 1000,
+                "", tempo)
 
     try:
         medien = hole(variante, 8192)
     except urllib.error.HTTPError as exc:
         return (STATUS_DEAD, aufloesung, (time.perf_counter() - begonnen) * 1000,
-                f"Stream fehlt (HTTP {exc.code})")
+                f"Stream fehlt (HTTP {exc.code})", 0.0)
     except Exception as exc:
         return (STATUS_DEAD, aufloesung, (time.perf_counter() - begonnen) * 1000,
-                f"Stream nicht abrufbar ({type(exc).__name__})")
+                f"Stream nicht abrufbar ({type(exc).__name__})", 0.0)
 
     dauer = (time.perf_counter() - begonnen) * 1000
     if "#EXTINF" not in medien:
-        return STATUS_DEAD, aufloesung, dauer, "Stream ohne Segmente"
+        return STATUS_DEAD, aufloesung, dauer, "Stream ohne Segmente", 0.0
 
     if _steht_still(variante, medien):
         return (STATUS_DEAD, aufloesung, (time.perf_counter() - begonnen) * 1000,
-                "Sender steht still - kein neues Segment")
+                "Sender steht still - kein neues Segment", 0.0)
 
-    return STATUS_OK, aufloesung, dauer, ""
+    return STATUS_OK, aufloesung, dauer, "", _tempo_messen(variante)
+
+
+#: Wie viele Sender gleichzeitig ihr Tempo messen duerfen.
+#:
+#: Nicht zwoelf wie beim uebrigen Prueflauf, und das ist teuer gelernt: eine
+#: Tempomessung, die parallel zu elf anderen laeuft, misst die geteilte
+#: Leitung und nicht den Sender. Bei drei gleichzeitigen Abrufen bleibt auf
+#: einer gewoehnlichen Leitung genug Luft, dass jeder sein wahres Tempo
+#: zeigt. Der Prueflauf dauert dadurch laenger - dafuer stimmt die Zahl.
+TEMPO_GLEICHZEITIG = threading.Semaphore(3)
+
+#: Ab wann ein Sender als fluessig gilt.
+#:
+#: Unter 1,0 kommt weniger Programm an, als abgespielt wird - da ist
+#: Stocken unvermeidlich. Zwischen 1,0 und 1,8 reicht es im Ruhezustand,
+#: aber jede Stoerung schlaegt durch.
+#:
+#: Nicht bei 1,0, obwohl dort rechnerisch die Grenze laege. Wer gerade eben
+#: mithaelt, hat keine Luft: jede Schwankung schlaegt sofort durch. Gemessen
+#: an der Wirklichkeit - RiC kam auf 1,16 und stockte im Zwei-Minuten-Test
+#: 78 Prozent der Zeit, Bibel TV auf 1,52 bei 62 Prozent. Erst ab etwa dem
+#: Zweieinhalbfachen lief es ruhig.
+TEMPO_FLUESSIG = 2.5
+TEMPO_KNAPP = 1.5
+
+
+def _tempo_messen(spurliste: str) -> float:
+    """Tempo messen - und im Zweifel ein zweites Mal.
+
+    Eine einzelne Probe ueber vier Sekunden Programm ist unruhig: ARD kam
+    kurz nacheinander auf 8,8 und auf 2,7. Fuer eine Zahl im Bericht ginge
+    das noch, fuer ein Etikett in der Senderliste nicht - ein Sender, der
+    knapp ueber der Grenze liegt, bekaeme mal so und mal so seinen Stempel.
+
+    Sieht die erste Probe gut aus, bleibt es dabei. Sieht sie schlecht aus,
+    wird noch einmal gemessen und der bessere Wert genommen. Angeklagt wird
+    also nur, wer zweimal zu langsam war.
+    """
+    erste = _tempo_probe(spurliste)
+    if erste >= TEMPO_FLUESSIG or erste == 0.0:
+        return erste
+    return max(erste, _tempo_probe(spurliste))
+
+
+def _tempo_probe(spurliste: str) -> float:
+    """Wie viele Sekunden Programm kommen je Sekunde Ladezeit an?
+
+    Die Antwortzeit, die der Prueflauf daneben notiert, sagt darueber
+    nichts: sie misst, wie schnell der Server ANTWORTET, nicht wie schnell
+    er LIEFERT. Bibel TV antwortete in 430 Millisekunden und stockte
+    trotzdem 62 Prozent der Zeit.
+
+    Geladen werden die zwei neuesten Segmente; ihre Laenge steht in der
+    Spurliste. Brauchen zwoelf Sekunden Programm achtzehn Sekunden zum
+    Laden, kommt 0,67 heraus - und der Sender wird ruckeln, an welchem
+    Abspieler auch immer.
+
+    Zwei Segmente und nicht eines, weil ein einzelnes zu unruhig ist: bei
+    Dokusat kamen kurz nacheinander 0,66 und 1,97 heraus. Auf einer solchen
+    Zahl darf kein Urteil stehen.
+
+    Null heisst "nicht gemessen". Lieber nichts sagen als etwas Falsches.
+    """
+    # Die Liste wird hier eigens geholt, und zwar vollstaendig. Der
+    # Prueflauf liest nur die ersten acht Kilobyte - das genuegt, um zu
+    # sehen, ob Segmente drinstehen, aber ARD hat 63 davon, und das letzte
+    # lag ausserhalb. Gemessen wurde deshalb genau nichts: Tempo 0,0 fuer
+    # einen Sender, der tadellos laeuft.
+    try:
+        req = urllib.request.Request(spurliste, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=SCAN_TIMEOUT) as antwort:
+            playlist = antwort.read(400_000).decode("utf-8", "replace")
+    except Exception:
+        return 0.0
+
+    stuecke, dauer = [], 0.0
+    for zeile in playlist.splitlines():
+        zeile = zeile.strip()
+        if zeile.startswith("#EXTINF"):
+            treffer = re.search(r"([\d.]+)", zeile)
+            if treffer:
+                dauer = float(treffer.group(1))
+        elif zeile and not zeile.startswith("#"):
+            stuecke.append((urljoin(spurliste, zeile), dauer))
+    if not stuecke:
+        return 0.0
+
+    with TEMPO_GLEICHZEITIG:
+        inhalt, menge = 0.0, 0
+        begonnen = time.perf_counter()
+        for adresse, laenge in stuecke[-2:]:
+            if laenge <= 0:
+                continue
+            try:
+                req = urllib.request.Request(adresse, headers={"User-Agent": USER_AGENT})
+                with urllib.request.urlopen(req, timeout=25) as antwort:
+                    menge += len(antwort.read())
+            except Exception:
+                return 0.0
+            inhalt += laenge
+        gebraucht = max(0.01, time.perf_counter() - begonnen)
+
+    if menge < 2048 or inhalt <= 0:
+        return 0.0
+    return round(inhalt / gebraucht, 2)
 
 
 #: Ab welchem Alter des juengsten Segments genauer hingesehen wird.
@@ -643,6 +763,47 @@ STILLSTAND_MIN = 4.0
 STILLSTAND_MAX = 14.0
 
 
+def _kante(playlist: str) -> str:
+    """Woran man erkennt, ob sich eine Spurliste bewegt hat.
+
+    Nicht am ganzen Text, und schon gar nicht an seinem Anfang. WDR Ruhr
+    liefert eine Liste mit 2975 Segmenten und 390000 Zeichen; neue Segmente
+    kommen hinten dazu, waehrend MEDIA-SEQUENCE unveraendert stehenbleibt.
+    Ein Vergleich der ersten achttausend Zeichen findet dort nie eine
+    Aenderung - und erklaert einen kerngesunden Sender fuer tot. Genau das
+    ist passiert, gleich drei oeffentlich-rechtlichen auf einmal.
+
+    Aussagekraeftig sind zwei Dinge: die Sequenznummer und das letzte
+    Segment. Aendert sich eines davon, sendet der Sender.
+    """
+    sequenz = re.search(r"MEDIA-SEQUENCE:\s*(\d+)", playlist)
+    letztes = ""
+    for zeile in playlist.splitlines():
+        zeile = zeile.strip()
+        if zeile and not zeile.startswith("#"):
+            letztes = zeile
+    return f"{sequenz.group(1) if sequenz else '?'}|{letztes}"
+
+
+def _liste_ende(url: str) -> str:
+    """Nur das Ende der Spurliste holen - dort steht, was sich bewegt.
+
+    Mit einer Bereichsanfrage, wenn der Server sie beherrscht: statt 390000
+    Zeichen wandern dann viertausend ueber die Leitung. Das ist kein
+    Geiz, sondern Notwehr - der Prueflauf laeuft zwoelffach parallel, und
+    zwoelf Mal ein halbes Megabyte verstopft genau die Leitung, deren Tempo
+    er im selben Atemzug messen will. Genau daran sind die ersten Zahlen
+    gescheitert: ARD kam im Prueflauf auf 3,3 und allein gemessen auf 8,8.
+
+    Kann der Server keine Bereiche, liefert er die ganze Datei - dann ist
+    es eben nicht billiger, aber immer noch richtig.
+    """
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT,
+                                               "Range": "bytes=-4000"})
+    with urllib.request.urlopen(req, timeout=SCAN_TIMEOUT) as antwort:
+        return antwort.read(500_000).decode("utf-8", "replace")
+
+
 def _steht_still(url: str, playlist: str) -> bool:
     """Rueckt die Spurliste ueberhaupt weiter?
 
@@ -663,7 +824,7 @@ def _steht_still(url: str, playlist: str) -> bool:
     einen zum Sender hin statt von ihm weg.
 
     Geprueft wird durch Hinsehen statt durch Raten: kurz warten, noch
-    einmal holen, vergleichen. Eine Liste mit ENDLIST ist eine
+    einmal holen, die Kante vergleichen. Eine Liste mit ENDLIST ist eine
     Aufzeichnung und darf stehen; alles andere muss sich bewegen.
     """
     if "#EXT-X-ENDLIST" in playlist:
@@ -682,13 +843,29 @@ def _steht_still(url: str, playlist: str) -> bool:
     pause = min(STILLSTAND_MAX, max(STILLSTAND_MIN, laenge + 3))
 
     try:
+        erste = _liste_ende(url)
         time.sleep(pause)
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=SCAN_TIMEOUT) as antwort:
-            zweite = antwort.read(8192).decode("utf-8", "replace")
+        zweite = _liste_ende(url)
     except Exception:
         return False          # im Zweifel kein Urteil
-    return zweite.strip() == playlist.strip()
+
+    if _kante(erste) != _kante(zweite):
+        return False
+
+    # Ein zweiter Blick, bevor jemand durchgestrichen wird.
+    #
+    # Die erste Fassung erklaerte nacheinander WDR Ruhr, SWR BW, MDR
+    # Thueringen und die Deutsche Welle fuer tot - alle vier sendeten
+    # tadellos. Zwei Abfragen koennen aus einem Zwischenspeicher kommen
+    # oder in eine Stoerung fallen; einen Sender aus der Liste zu streichen
+    # ist dafuer eine zu harte Folge. Wer wirklich steht, steht auch beim
+    # dritten Hinsehen.
+    try:
+        time.sleep(pause)
+        dritte = _liste_ende(url)
+    except Exception:
+        return False
+    return _kante(zweite) == _kante(dritte)
 
 
 #: Einmal aufgeloeste Adressen: Master-Adresse -> (Spurliste, Zeitpunkt).
