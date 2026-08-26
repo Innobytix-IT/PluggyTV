@@ -124,19 +124,59 @@
     overlayTimer = setTimeout(() => el.classList.remove("show"), 4000);
   }
 
-  // --- Untertitel -----------------------------------------------------------
-
+  /* --- Untertitel ------------------------------------------------------------
+   *
+   * Wichtig ist, WEN man fragt. Bei hls.js reicht es nicht, am Videoelement
+   * den Anzeigemodus umzulegen: hls.js laedt Untertiteldaten nur fuer die
+   * ausgewaehlte Spur, und ausgewaehlt war keine. Gemessen bei ARD Das Erste
+   * mit der alten Fassung - beide Untertitelspuren standen auf "showing" und
+   * hatten vierundzwanzig Sekunden lang null Cues. Was anfangs kurz zu sehen
+   * war, stammte aus dem ersten Segment; danach kam nichts mehr nach.
+   *
+   * Also wird hls.js gefragt, solange hls.js spielt, und nur beim direkten
+   * Abspielen - Safari, oder eine fertige Aufnahme - das Videoelement selbst.
+   *
+   * Und: Metadatenspuren bleiben unangetastet. Die alte Fassung schaltete
+   * auch die id3-Spur auf "showing", die jeder oeffentlich-rechtliche Sender
+   * mitschickt. Sie war damit auch der Grund, warum der Knopf bei Sendern
+   * ohne jeden Untertitel behauptete, es gaebe welche.
+   */
   const Subtitles = {
+    /** Die Untertitelspuren, die es wirklich gibt - ohne Metadatenspuren. */
+    spuren() {
+      if (hls) return hls.subtitleTracks || [];
+      return [...video.textTracks].filter(
+        (t) => t.kind === "subtitles" || t.kind === "captions");
+    },
+
     get on() {
-      for (const track of video.textTracks) {
-        if (track.mode === "showing") return true;
-      }
-      return false;
+      if (hls) return hls.subtitleTrack >= 0 && hls.subtitleDisplay !== false;
+      return [...video.textTracks].some(
+        (t) => (t.kind === "subtitles" || t.kind === "captions")
+               && t.mode === "showing");
+    },
+
+    /** Welche Spur? Deutsch, sonst die erste. */
+    wahl() {
+      const spuren = this.spuren();
+      if (!spuren.length) return -1;
+      const deutsch = spuren.findIndex((t) =>
+        ((t.lang || t.language || "") + "").toLowerCase().startsWith("de"));
+      return deutsch >= 0 ? deutsch : 0;
     },
 
     set(on) {
-      for (const track of video.textTracks) {
-        track.mode = on ? "showing" : "disabled";
+      if (hls) {
+        const nummer = on ? this.wahl() : -1;
+        hls.subtitleDisplay = on;
+        // Kein Setzen ins Leere: ohne Spuren beschwert sich hls.js nur.
+        if (!on || nummer >= 0) hls.subtitleTrack = nummer;
+        on = on && nummer >= 0;
+      } else {
+        for (const t of video.textTracks) {
+          if (t.kind !== "subtitles" && t.kind !== "captions") continue;
+          t.mode = on ? "showing" : "disabled";
+        }
       }
       $("#btn-subs").classList.toggle("on", on);
     },
@@ -145,21 +185,25 @@
       // Ehrlich bleiben: viele Sender liefern gar keine Untertitelspur. Ohne
       // diese Pruefung wechselt der Knopf seinen Zustand und tut so, als
       // haette er etwas bewirkt.
-      if (!video.textTracks.length) {
+      if (!this.spuren().length) {
         overlay(current || "Untertitel", "Dieser Sender bietet keine Untertitel");
         $("#btn-subs").classList.remove("on");
         return false;
       }
       const neu = !this.on;
       this.set(neu);
-      overlay(current || "Untertitel", "Untertitel " + (neu ? "an" : "aus"));
+      // Beim Einschalten dauert es einen Moment: hls.js muss die Spur erst
+      // holen. Ohne diesen Zusatz haelt man die Pause fuer einen Fehler.
+      overlay(current || "Untertitel",
+              neu ? "Untertitel an \u2013 werden geladen" : "Untertitel aus");
       return neu;
     },
 
     // Beim Senderwechsel abschalten. Manche Sender blenden sie sonst von
     // selbst ein, und man sitzt mit Untertiteln da, die niemand wollte.
     forceOff() {
-      // Zweimal: die Spuren erscheinen erst, nachdem das Manifest gelesen ist.
+      // Mehrmals: die Spuren stehen erst fest, nachdem das Manifest gelesen
+      // ist, und hls.js waehlt eine mit DEFAULT=YES von sich aus.
       this.set(false);
       setTimeout(() => this.set(false), 600);
       setTimeout(() => this.set(false), 2000);
