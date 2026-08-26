@@ -530,9 +530,38 @@
     // Die Senderliste wird dabei eingeblendet, falls sie weg ist. Sonst
     // wandert der Balken unsichtbar weiter und OK schaltet auf einen Sender,
     // den man nie gesehen hat.
-    up()   { setSidebar(true); step(-1); },
-    down() { setSidebar(true); step(+1); },
-    ok()   { enter(); },
+    /* Hoch, Runter und OK bedeuten zweierlei - je nachdem, was offen ist.
+     *
+     * Steht die Programmuebersicht, wandert der Rahmen darin; sonst wird
+     * umgeschaltet wie bisher. Links und Rechts gibt es nur in der
+     * Uebersicht, und die Portalseite meldet sie auch nur dann als
+     * Faehigkeit - siehe koennen(). Sonst wuerde sie die Pfeiltasten
+     * verschlucken, die im Kioskbetrieb ans Betriebssystem gehoeren, und
+     * die Kacheln bei Joyn liessen sich nicht mehr bedienen.
+     */
+    up() {
+      if (Dialoge.wandern(-1)) return;
+      if (Uebersicht.offen) { Uebersicht.senkrecht(-1); return; }
+      setSidebar(true); step(-1);
+    },
+    down() {
+      if (Dialoge.wandern(+1)) return;
+      if (Uebersicht.offen) { Uebersicht.senkrecht(+1); return; }
+      setSidebar(true); step(+1);
+    },
+    left() {
+      if (Dialoge.wandern(-1)) return;
+      if (Uebersicht.offen) Uebersicht.seitwaerts(-1);
+    },
+    right() {
+      if (Dialoge.wandern(+1)) return;
+      if (Uebersicht.offen) Uebersicht.seitwaerts(+1);
+    },
+    ok() {
+      if (Dialoge.bestaetigen()) return;
+      if (Uebersicht.offen) { Uebersicht.bestaetigen(); return; }
+      enter();
+    },
 
     /** Programmuebersicht auf- und zuklappen - die Programmtaste. */
     guide() {
@@ -828,6 +857,97 @@
 
     get offen() { return $("#guide").classList.contains("open"); },
 
+    /* --- Wandern mit den Pfeiltasten ---------------------------------------
+     *
+     * Die Uebersicht ist ein Raster, kein Menue: waagerecht die Zeit,
+     * senkrecht die Sender. Entsprechend wandert der Rahmen.
+     */
+
+    //: Ausgewaehlter Block - Zeile ist der Sender, Spalte die Sendung.
+    zeile: 0,
+    spalte: 0,
+
+    zeilen() { return [...$("#guide-liste").querySelectorAll(".grow")]; },
+
+    bloecke(i) {
+      const z = this.zeilen()[i];
+      return z ? [...z.querySelectorAll(".gitem")] : [];
+    },
+
+    gewaehlt() { return this.bloecke(this.zeile)[this.spalte] || null; },
+
+    /** Rahmen setzen und in den Blick holen. */
+    markieren(mitBlick = true) {
+      $("#guide-liste").querySelectorAll(".gitem.gewaehlt")
+        .forEach((e) => e.classList.remove("gewaehlt"));
+
+      // Nach einem Neuzeichnen kann die alte Stelle fortgefallen sein.
+      const zeilen = this.zeilen();
+      if (!zeilen.length) return;
+      this.zeile = Math.max(0, Math.min(zeilen.length - 1, this.zeile));
+      const bloecke = this.bloecke(this.zeile);
+      if (!bloecke.length) return;
+      this.spalte = Math.max(0, Math.min(bloecke.length - 1, this.spalte));
+
+      const block = bloecke[this.spalte];
+      block.classList.add("gewaehlt");
+      if (mitBlick) block.scrollIntoView({ block: "nearest", inline: "nearest" });
+    },
+
+    /** Waagerecht, also in der Zeit. */
+    seitwaerts(schritt) {
+      const bloecke = this.bloecke(this.zeile);
+      if (!bloecke.length) return;
+      this.spalte = Math.max(0, Math.min(bloecke.length - 1, this.spalte + schritt));
+      this.markieren();
+    },
+
+    /** Senkrecht - und dabei die Uhrzeit halten.
+     *
+     * Nicht einfach dieselbe Spalte in der naechsten Zeile: wo ein Spielfilm
+     * einen Block hat, hat ein Nachrichtensender dreissig. Man landete sonst
+     * beim Wechsel von Welt auf ARD irgendwo am fruehen Vormittag. Gesucht
+     * wird deshalb der Block, der an derselben Stelle des Zeitstrahls liegt.
+     */
+    senkrecht(schritt) {
+      const zeilen = this.zeilen();
+      if (!zeilen.length) return;
+      const bisher = this.gewaehlt();
+      const mitte = bisher ? bisher.offsetLeft + bisher.offsetWidth / 2 : 0;
+
+      const neu = Math.max(0, Math.min(zeilen.length - 1, this.zeile + schritt));
+      if (neu === this.zeile) return;
+      this.zeile = neu;
+
+      const bloecke = this.bloecke(neu);
+      let naechster = 0;
+      let beste = Infinity;
+      bloecke.forEach((b, i) => {
+        const abstand = Math.abs(b.offsetLeft + b.offsetWidth / 2 - mitte);
+        if (abstand < beste) { beste = abstand; naechster = i; }
+      });
+      this.spalte = naechster;
+      this.markieren();
+    },
+
+    /** OK nimmt denselben Weg wie ein Fingertipp - ein Weg, ein Verhalten. */
+    bestaetigen() {
+      const block = this.gewaehlt();
+      if (block) block.click();
+    },
+
+    /** Wo der Rahmen beim Oeffnen steht: beim laufenden Sender, auf der
+     *  laufenden Sendung. Das ist die Stelle, von der aus man denkt. */
+    startpunkt() {
+      const zeilen = this.zeilen();
+      const laufend = zeilen.findIndex((z) => z.classList.contains("playing"));
+      this.zeile = laufend >= 0 ? laufend : 0;
+      const bloecke = this.bloecke(this.zeile);
+      const jetzt = bloecke.findIndex((b) => b.classList.contains("jetzt"));
+      this.spalte = jetzt >= 0 ? jetzt : 0;
+      this.markieren();
+    },
+
     /** Massstab aendern. Die Wahl bleibt erhalten - wer einmal breiter
      *  eingestellt hat, will das beim naechsten Mal auch. */
     massstab(richtung) {
@@ -848,12 +968,15 @@
         '<div id="guide-leer">Programm wird geladen\u2026</div>';
       await this.laden();
       this.zeichnen();
+      this.startpunkt();
+      Link.faehigkeitenMelden();     // ab jetzt gehoeren Links und Rechts hierher
       clearInterval(this.timer);
       this.timer = setInterval(() => this.jetztLinie(), 30000);
     },
 
     schliessen() {
       $("#guide").classList.remove("open");
+      Link.faehigkeitenMelden();     // Pfeiltasten zurueck ans Betriebssystem
       clearInterval(this.timer);
       this.timer = null;
     },
@@ -934,6 +1057,9 @@
       $("#guide-info").textContent = this.kopfText +
         (stumm ? ` \u00b7 ${stumm} zu kurz zum Beschriften \u2013 mit + breiter` : "");
 
+      // Ohne Blicksprung: ein Neuzeichnen im Hintergrund - neue
+      // Programmdaten, anderer Massstab - soll die Ansicht nicht verruecken.
+      this.markieren(false);
       this.jetztLinie();
     },
 
@@ -1885,7 +2011,7 @@
         linkstate.classList.add("ok");        // Text weg, Punkt bleibt
         // Melden, was diese Fassung kann. Der Server weiss sonst nicht, ob
         // ein Befehl hier ueberhaupt ankommt, und schickt ihn ins Leere.
-        this.send({ t: "hello", actions: Object.keys(actions) });
+        this.send({ t: "hello", actions: koennen() });
         if (current) this.send({ t: "playing", name: current });
       };
 
@@ -1909,6 +2035,16 @@
       };
     },
 
+    /** Dem Server sagen, was diese Seite gerade kann.
+     *
+     * Darf jederzeit erneut gesendet werden - der Server ueberschreibt die
+     * gemerkte Liste damit. Genau davon lebt die Sonderrolle von Links und
+     * Rechts: sie gelten nur, solange die Programmuebersicht offen ist.
+     */
+    faehigkeitenMelden() {
+      this.send({ t: "hello", actions: koennen() });
+    },
+
     scheduleRetry() {
       if (this.retryTimer) return;       // genau ein Zeitgeber
       const delay = Math.min(5000, 400 * Math.pow(1.6, this.retry++));
@@ -1924,6 +2060,118 @@
       }
     },
   };
+
+  /* --- Dialoge mit der Fernbedienung bedienen --------------------------------
+   *
+   * Jedes Fenster mit Knoepfen soll ohne Touchscreen benutzbar sein: mit den
+   * Pfeiltasten den Knopf waehlen, mit OK bestaetigen. Am Surface an der Wand
+   * ist das der Normalfall - dort liegt die Fernbedienung auf dem Sofa, und
+   * aufstehen ist keine Bedienung.
+   *
+   * Alle vier Pfeiltasten wandern einen Schritt vor oder zurueck, nicht nach
+   * Himmelsrichtung. Grund: manche Fenster reihen ihre Knoepfe nebeneinander
+   * (Schliessen, Aufnehmen, Einschalten), andere untereinander (das Menue
+   * hinter dem Punkt). Wer die Richtung nach Geometrie auswertet, muss beide
+   * Faelle raten; ein Schritt vor und zurueck stimmt in beiden.
+   *
+   * Der Rahmen ist der Fokus des Browsers - kein zweiter Zustand, den man
+   * mitfuehren muesste, und Tabulator und Maus arbeiten damit sofort mit.
+   */
+  const Dialoge = {
+    offen() { return document.querySelector(".sheet.open"); },
+
+    /** Was man in diesem Fenster ansteuern kann, in der Reihenfolge, in der
+     *  es dasteht. Unsichtbares zaehlt nicht mit - der Knopf "Datei
+     *  loeschen" etwa wird ausgeblendet, wenn es keine Datei gibt. */
+    ziele(fenster) {
+      return [...fenster.querySelectorAll(
+        "button, input:not([type=hidden]), select, textarea, [href]")]
+        .filter((e) => !e.disabled && e.offsetParent !== null);
+    },
+
+    wandern(schritt) {
+      const fenster = this.offen();
+      if (!fenster) return false;
+      const liste = this.ziele(fenster);
+      if (!liste.length) return false;
+      const jetzt = liste.indexOf(document.activeElement);
+      const neu = jetzt < 0
+        ? (schritt > 0 ? 0 : liste.length - 1)
+        : (jetzt + schritt + liste.length) % liste.length;
+      liste[neu].focus();
+      return true;
+    },
+
+    bestaetigen() {
+      const fenster = this.offen();
+      if (!fenster) return false;
+      const ziel = document.activeElement;
+      if (!ziel || !this.ziele(fenster).includes(ziel)) return false;
+      // Texteingaben nimmt OK nicht an - dort waere ein Klick sinnlos.
+      if (ziel.matches("input[type=text], input[type=search], textarea")) return true;
+      ziel.click();
+      return true;
+    },
+
+    /** Beim Oeffnen gleich auf den wahrscheinlichsten Knopf zeigen.
+     *
+     * Sonst muesste man erst blind eine Pfeiltaste druecken, um ueberhaupt
+     * einen Rahmen zu sehen.
+     *
+     * Zwei Bauarten, zwei Regeln:
+     *
+     *   Listenfenster - das Menue hinter dem Punkt, das Zeilenmenue -
+     *   beginnen beim ersten Eintrag. Der hervorgehobene Knopf ist dort
+     *   "Schliessen", und darauf zu starten waere die Einladung, das
+     *   Fenster gleich wieder zuzumachen.
+     *
+     *   Knopfleisten beginnen beim hervorgehobenen Knopf: im
+     *   Sendungsfenster "Einschalten", beim Loeschen "Abbrechen" - also
+     *   jeweils der, den man meistens will, und beim Loeschen zusaetzlich
+     *   der harmloseste.
+     */
+    aufwecken(fenster) {
+      const liste = this.ziele(fenster);
+      if (!liste.length) return;
+      const erster = fenster.querySelector(".appact:not([disabled])");
+      const vorzug = erster || fenster.querySelector(".btn-ok:not([disabled])");
+      (vorzug && liste.includes(vorzug) ? vorzug : liste[0]).focus();
+    },
+
+    /** Auf- und Zugehen beobachten, statt jede Oeffnungsstelle anzufassen.
+     *
+     * Die Fenster werden an einem guten Dutzend Stellen geoeffnet, immer
+     * durch Setzen der Klasse "open". Ein Beobachter faengt sie alle - auch
+     * die, die spaeter dazukommen.
+     */
+    beobachten() {
+      const wache = new MutationObserver((meldungen) => {
+        meldungen.forEach((m) => {
+          const fenster = m.target;
+          if (fenster.classList.contains("open")) this.aufwecken(fenster);
+          // Der Server muss wissen, ob die Pfeiltasten gerade hierher
+          // gehoeren oder ans Betriebssystem.
+          Link.faehigkeitenMelden();
+        });
+      });
+      document.querySelectorAll(".sheet").forEach((f) =>
+        wache.observe(f, { attributes: true, attributeFilter: ["class"] }));
+    },
+  };
+
+  /** Welche Befehle diese Seite entgegennimmt.
+   *
+   * Links und Rechts nur bei offener Programmuebersicht. Lehnt der Server
+   * einen Befehl ab, schickt die Fernbedienung ihre Ersatztaste ans
+   * Betriebssystem - und genau so sollen die Pfeiltasten wirken, wenn eine
+   * Fremd-App vorn ist.
+   */
+  function koennen() {
+    const liste = Object.keys(actions).filter(
+      (a) => a !== "left" && a !== "right");
+    if (Uebersicht.offen || Dialoge.offen()) liste.push("left", "right");
+    return liste;
+  }
 
   // --- Bedienelemente --------------------------------------------------------
 
@@ -1998,6 +2246,7 @@
   StockWache.start();
   Programm.start();
   Aufnahmen.punktWache();
+  Dialoge.beobachten();
   Kopplung.beimStart();
 
   if (load("opentv.collapsed", false)) document.body.classList.add("collapsed");
@@ -2191,8 +2440,25 @@
       return;
     }
 
+    // In der Uebersicht gehoeren die Pfeiltasten dem Raster. Ein offener
+    // Dialog geht vor - der Fall wird gleich darunter behandelt.
+    if (Uebersicht.offen && !document.querySelector(".sheet.open")) {
+      const wandern = {
+        ArrowLeft: () => Uebersicht.seitwaerts(-1),
+        ArrowRight: () => Uebersicht.seitwaerts(+1),
+        ArrowUp: () => Uebersicht.senkrecht(-1),
+        ArrowDown: () => Uebersicht.senkrecht(+1),
+        Enter: () => Uebersicht.bestaetigen(),
+      }[e.key];
+      if (wandern) { e.preventDefault(); wandern(); return; }
+    }
+
     const offen = document.querySelector(".sheet.open");
     if (offen) {
+      const wandern = { ArrowLeft: -1, ArrowUp: -1,
+                        ArrowRight: +1, ArrowDown: +1 }[e.key];
+      if (wandern) { e.preventDefault(); Dialoge.wandern(wandern); return; }
+      if (e.key === "Enter") { e.preventDefault(); Dialoge.bestaetigen(); return; }
       if (e.key === "Escape") {
         e.preventDefault();
         if (offen.id === "pair") Kopplung.schliessen();

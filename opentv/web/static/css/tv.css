@@ -391,7 +391,19 @@ body.collapsed #epgnow { bottom: 20px; }
   line-height: 1.5;
 }
 
-/* --- Dialog --------------------------------------------------------------- */
+/* --- Dialog ---------------------------------------------------------------
+ *
+ * Ja, .sheet steht auch in app.css - dort von unten hereingeschoben, fuer
+ * den Daumen am Handy. Am Fernseher wird nichts geschoben, dort gehoert ein
+ * Dialog in die Mitte. Diese Fassung gewinnt, weil tv.css spaeter geladen
+ * wird.
+ *
+ * Womit sie leider auch die Ebene mitbrachte: 100, also noch unter den 200
+ * aus app.css und weit unter der Programmuebersicht mit 300. Ein Tipp auf
+ * eine Sendung oeffnete den Detaildialog hinter der Uebersicht - zu sehen
+ * war er erst, wenn man die Uebersicht schloss, und bis dahin sah es aus,
+ * als bewirke das Antippen gar nichts.
+ */
 
 .sheet {
   position: fixed;
@@ -400,7 +412,7 @@ body.collapsed #epgnow { bottom: 20px; }
   display: none;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  z-index: var(--ebene-dialog);
   padding: 20px;
 }
 .sheet.open { display: flex; }
@@ -473,7 +485,10 @@ body.collapsed #epgnow { bottom: 20px; }
   background: var(--bg, #0b0b0b);
   display: none;
   flex-direction: column;
-  z-index: 300;
+  /* Deckt das Bild ab, liegt aber unter den Dialogen: ein Tipp auf eine
+     Sendung oeffnet den Detaildialog, und der muss darueber liegen.
+     Siehe die Ebenenliste in app.css. */
+  z-index: var(--ebene-uebersicht);
 }
 #guide.open { display: flex; }
 
@@ -819,3 +834,43 @@ body.nohandle #recdot { display: none; }
 #pair-hilfe li { margin-bottom: 6px; }
 #pair-hilfe li:empty { display: none; }
 #pair-hilfe .gut { color: var(--ok, #7bd88f); }
+
+
+/* --- Der Rahmen in der Programmuebersicht -----------------------------------
+ *
+ * Die Uebersicht wird auch mit der Fernbedienung bedient. Dann muss aus drei
+ * Metern Entfernung erkennbar sein, wo man gerade steht - ein zarter Rand
+ * reicht dafuer nicht, zumal die laufende Sendung ohnehin schon
+ * hervorgehoben ist.
+ */
+.gitem.gewaehlt {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+  background: var(--surface);
+  z-index: 1;                 /* der Rahmen darf nicht unter den Nachbarn liegen */
+}
+.gitem.gewaehlt b { color: var(--accent); }
+
+
+/* --- Der Rahmen in Dialogfenstern -------------------------------------------
+ *
+ * Aus drei Metern Entfernung muss ohne Zweifel erkennbar sein, worauf OK
+ * gleich wirkt. Der uebliche zarte Fokusrand des Browsers reicht dafuer
+ * nicht - und er ist auf einem Fernseher ohnehin nie zu sehen gewesen, weil
+ * dort niemand die Tabulatortaste benutzt.
+ */
+.sheet .btn:focus-visible,
+.sheet .btn:focus,
+.sheet .appact:focus-visible,
+.sheet .appact:focus {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Eingabefelder bekommen den Rahmen innen - aussen ueberdeckte er in den
+   engen Dialogen den Nachbarn. */
+.sheet input:focus,
+.sheet textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

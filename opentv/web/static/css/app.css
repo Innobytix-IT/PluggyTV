@@ -10,6 +10,23 @@
 
 :root {
   --bg: #111;
+  /* Ebenen, von unten nach oben. Einmal benannt, damit niemand mehr eine
+     Zahl raten muss.
+
+     Genau daran scheiterte das Antippen einer Sendung in der
+     Programmuebersicht: der Detaildialog ging auf, aber mit 200 unter der
+     Uebersicht mit 300 - zu sehen war er erst, wenn man die Uebersicht
+     schloss. Es sah aus, als bewirke das Antippen nichts. Meldungen lagen
+     mit 50 sogar unter allem, jede Bestaetigung aus einem Dialog heraus war
+     damit unsichtbar.
+
+     Die Reihenfolge ergibt sich aus der Dringlichkeit: was den Blick
+     verlangt, liegt oben. Eine Meldung ist immer die juengste Antwort auf
+     etwas, das gerade jemand getan hat - sie liegt deshalb ganz oben. */
+  --ebene-uebersicht: 300;
+  --ebene-dialog: 400;
+  --ebene-meldung: 500;
+
   --panel: #1e1e1e;
   --panel-2: #222;
   --surface: #333;
@@ -340,7 +357,7 @@ label.field .value { color: var(--accent); font-weight: 700; }
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.25s, transform 0.25s;
-  z-index: 50;
+  z-index: var(--ebene-meldung);
   max-width: 85vw;
   text-align: center;
 }
@@ -415,7 +432,7 @@ body.login {
   display: none;
   align-items: flex-end;
   justify-content: center;
-  z-index: 200;
+  z-index: var(--ebene-dialog);
 }
 .sheet.open { display: flex; }
 
