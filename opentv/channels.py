@@ -596,7 +596,64 @@ def _probe(url: str, geduldig: bool = False) -> tuple[str, str, float, str]:
     if "#EXTINF" not in medien:
         return STATUS_DEAD, aufloesung, dauer, "Stream ohne Segmente"
 
+    if _steht_still(variante, medien):
+        return (STATUS_DEAD, aufloesung, (time.perf_counter() - begonnen) * 1000,
+                "Sender steht still - kein neues Segment")
+
     return STATUS_OK, aufloesung, dauer, ""
+
+
+#: Grenzen fuer die Pause zwischen zwei Blicken auf dieselbe Spurliste.
+#:
+#: Gewartet wird nach der Segmentlaenge des Senders, nicht nach einer festen
+#: Zahl. Der erste Entwurf wartete pauschal fuenf Sekunden - und meldete
+#: prompt Dokusat als stehend, obwohl von dort eine Stunde zuvor aufgenommen
+#: worden war. Dokusat schneidet in Sechs-Sekunden-Stuecke, Welt sogar in
+#: elf; in fuenf Sekunden rueckt da nichts weiter. Ein Fehlalarm ist hier
+#: besonders teuer: er streicht einen laufenden Sender aus der Liste.
+STILLSTAND_MIN = 4.0
+STILLSTAND_MAX = 14.0
+
+
+def _steht_still(url: str, playlist: str) -> bool:
+    """Rueckt die Spurliste ueberhaupt weiter?
+
+    Ein Sender kann tadellos antworten und trotzdem nicht senden. K-TV
+    lieferte tagelang dieselbe Spurliste mit einem einzigen Segment:
+
+        #EXT-X-TARGETDURATION:4
+        #EXT-X-MEDIA-SEQUENCE:0
+        #EXTINF:4.000000,
+        vb3_000.ts
+
+    Ohne ENDLIST behauptet sie, live zu sein - der Abspieler wartet also
+    geduldig auf Nachschub, der nie kommt. Vier Sekunden Bild, dann steht
+    es, und zwar tagelang an derselben Stelle.
+
+    Der Prueflauf sah nur "#EXTINF ist da" und nannte den Sender in
+    Ordnung. Das ist die unangenehmste Sorte Falschaussage: sie schickt
+    einen zum Sender hin statt von ihm weg.
+
+    Geprueft wird durch Hinsehen statt durch Raten: kurz warten, noch
+    einmal holen, vergleichen. Eine Liste mit ENDLIST ist eine
+    Aufzeichnung und darf stehen; alles andere muss sich bewegen.
+    """
+    if "#EXT-X-ENDLIST" in playlist:
+        return False
+
+    # Die Pause richtet sich nach der Segmentlaenge des Senders.
+    treffer = re.search(r"EXT-X-TARGETDURATION:\s*(\d+)", playlist)
+    laenge = int(treffer.group(1)) if treffer else 6
+    pause = min(STILLSTAND_MAX, max(STILLSTAND_MIN, laenge + 3))
+
+    try:
+        time.sleep(pause)
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=SCAN_TIMEOUT) as antwort:
+            zweite = antwort.read(8192).decode("utf-8", "replace")
+    except Exception:
+        return False          # im Zweifel kein Urteil
+    return zweite.strip() == playlist.strip()
 
 
 #: Einmal aufgeloeste Adressen: Master-Adresse -> (Spurliste, Zeitpunkt).
