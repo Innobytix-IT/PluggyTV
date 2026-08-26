@@ -98,42 +98,84 @@ def _umpacken(datei) -> bool:
     Aufnahme zu verlieren, weil das Aufraeumen misslang, waere der schlechteste
     aller Ausgaenge.
     """
+    return _neu_schreiben(datei, ["-c", "copy"],
+                          "umgepackt - Index steht jetzt vorn")
+
+
+def _neu_schreiben(datei, wandlung: list[str], was: str) -> bool:
+    """Die Datei neu schreiben - und nur bei Erfolg ersetzen.
+
+    Der gemeinsame Kern von Umpacken und Tonrichten. Geschrieben wird
+    immer erst daneben; die Aufnahme wird nur ersetzt, wenn die neue
+    Datei sich auch oeffnen laesst. Eine Aufnahme zu verlieren, weil das
+    Aufraeumen misslang, waere der schlechteste aller Ausgaenge.
+    """
     pfad = ffmpeg_pfad()
     if not pfad or datei is None or not datei.exists():
         return False
 
-    zwischen = datei.with_suffix(".umpacken.mp4")
+    zwischen = datei.with_suffix(".neu.mp4")
     try:
         ergebnis = subprocess.run(
-            [pfad, "-hide_banner", "-loglevel", "error", "-i", str(datei),
-             "-c", "copy", "-movflags", "+faststart", "-y", str(zwischen)],
-            capture_output=True, timeout=600)
+            [pfad, "-hide_banner", "-loglevel", "error", "-i", str(datei)]
+            + wandlung + ["-movflags", "+faststart", "-y", str(zwischen)],
+            capture_output=True, timeout=3600)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        log.warning("Umpacken nicht moeglich (%s) - Aufnahme bleibt fragmentiert",
-                    type(exc).__name__)
+        log.warning("%s nicht moeglich (%s) - Aufnahme bleibt, wie sie war",
+                    was, type(exc).__name__)
         zwischen.unlink(missing_ok=True)
         return False
 
     spielbar, _ = _pruefen(zwischen)
     if ergebnis.returncode != 0 or not spielbar:
-        log.warning("Umpacken fehlgeschlagen - Aufnahme bleibt fragmentiert")
+        log.warning("%s fehlgeschlagen - Aufnahme bleibt, wie sie war", was)
         zwischen.unlink(missing_ok=True)
         return False
 
     try:
         zwischen.replace(datei)
     except OSError as exc:
-        log.warning("Umgepackte Datei nicht ersetzbar: %s", exc)
+        log.warning("Neue Datei nicht ersetzbar: %s", exc)
         zwischen.unlink(missing_ok=True)
         return False
 
-    log.info("%s umgepackt - Index steht jetzt vorn", datei.name)
+    log.info("%s %s", datei.name, was)
     return True
 
 
+def ton_richten(datei) -> bool:
+    """Eine Aufnahme retten, deren Tonspur mitten drin die Form wechselt.
+
+    Es gibt Aufnahmen, die vollkommen gesund aussehen - ffprobe meldet
+    Dauer, Groesse und Spuren ohne Beanstandung - und trotzdem nach ein paar
+    Minuten abbrechen. Der Abspieler sagt dann, woran es liegt:
+
+        PIPELINE_ERROR_DECODE: Unsupported midstream configuration change!
+        Sample Rate: 192000 vs 96000
+
+    Der Sender hat im laufenden Betrieb die Tonkonfiguration gewechselt, und
+    eine reine Kopie traegt diesen Bruch in die Datei. Wird der Ton neu
+    kodiert, liegt danach eine einzige Konfiguration vor.
+
+    Das Bild bleibt unangetastet - es wird nur durchgereicht. Geht etwas
+    schief, bleibt die Aufnahme, wie sie war.
+    """
+    return _neu_schreiben(
+        Path(datei),
+        ["-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2"],
+        "Ton vereinheitlicht")
+
+
 def repariere(datei) -> bool:
-    """Eine schon vorhandene Aufnahme nachtraeglich umpacken."""
-    return _umpacken(Path(datei))
+    """Eine vorhandene Aufnahme in Ordnung bringen.
+
+    Erst umpacken - das ist billig und behebt den haeufigen Fall eines
+    Index am Dateiende. Hilft das nicht, wird der Ton neu geschrieben.
+    """
+    pfad = Path(datei)
+    if _umpacken(pfad):
+        return True
+    return ton_richten(pfad)
 
 
 def _sauber(text: str, laenge: int = 60) -> str:
@@ -405,32 +447,33 @@ class Recorder:
         ziel = self._dateiname(auftrag)
         befehl = [ffmpeg_pfad(), "-hide_banner", "-loglevel", "error",
                   "-user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OpenTV/10",
-                  "-i", auftrag.url, "-c", "copy",
-                  # Ton umverpacken, ohne ihn neu zu kodieren.
+                  "-i", auftrag.url,
+                  # Bild wird durchgereicht, Ton neu kodiert.
                   #
-                  # HLS liefert AAC in ADTS-Rahmen, MP4 erwartet ihn als
-                  # rohen Datenstrom mit der Beschreibung im Kopf. Ohne
-                  # diesen Filter bricht ffmpeg beim ersten Tonpaket ab -
-                  # "Malformed AAC bitstream detected" - und zurueck bleiben
-                  # ein paar Zehntelsekunden Bild. Gemessen: 0,14 MB nach
-                  # zehn Sekunden, wo 3,6 MB haetten stehen muessen.
+                  # Der teure Teil - das Bild - bleibt eine reine Kopie. Beim
+                  # Ton geht das nicht, und der Grund kostete eine ganze
+                  # Aufnahme: Welt wechselte mitten in einer 37-Minuten-Aufnahme
+                  # die Tonkonfiguration, und Chrome brach an dieser Stelle ab:
                   #
-                  # Der Filter packt nur um; die Tondaten selbst bleiben
-                  # unangetastet.
-                  "-bsf:a", "aac_adtstoasc",
-                  # Fragmentiertes MP4 statt "+faststart".
+                  #   PIPELINE_ERROR_DECODE: Unsupported midstream
+                  #   configuration change! Sample Rate: 192000 vs 96000
                   #
-                  # Gemessen und teuer bezahlt: mit faststart steht der Index
-                  # am Ende der Datei. Wird ffmpeg vorher beendet - Stromausfall,
-                  # abgeschossener Prozess, voller Datentraeger -, fehlt er, und
-                  # die Aufnahme ist restlos unbrauchbar. Eine erste Fassung hat
-                  # so 5 MB Datenmuell erzeugt und sie auch noch als "fertig"
-                  # gemeldet.
+                  # Bei "-c copy" wandert so ein Bruch unveraendert in die
+                  # Datei. Die ersten Minuten laufen, dann ist Schluss - und
+                  # die Datei sieht dabei vollkommen gesund aus: ffprobe
+                  # meldet Dauer, Groesse und Spuren ohne Beanstandung.
                   #
-                  # Fragmentiert wird der Index laufend mitgeschrieben. Eine
-                  # abgebrochene Aufnahme ist dann bis zur letzten geschriebenen
-                  # Sekunde abspielbar. Der Preis sind ein paar Prozent mehr
-                  # Dateigroesse - ein Schnaeppchen dafuer.
+                  # Neu kodiert liegt eine einzige, feste Konfiguration vor;
+                  # jeder Wechsel in der Quelle wird dabei eingeebnet. AAC in
+                  # Stereo kostet einen Bruchteil eines Rechenkerns - auf
+                  # einem Raspberry Pi ebenso.
+                  "-c:v", "copy",
+                  "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
+                  # Kein aac_adtstoasc mehr: der Filter packt kopierten AAC
+                  # aus ADTS-Rahmen in die MP4-Form um. Wer neu kodiert,
+                  # bekommt die richtige Form ohnehin - und der Filter waere
+                  # auf einen selbst erzeugten Datenstrom angewandt schlicht
+                  # falsch.
                   "-movflags", "+frag_keyframe+empty_moov+default_base_moof"]
 
         if auftrag.stop:
