@@ -384,12 +384,32 @@ def _sendung_lesen(sendung: ET.Element) -> dict:
                              ("desc", "desc")):
         element = sendung.find(feld)
         if element is not None and element.text:
-            daten[schluessel] = element.text.strip()
+            daten[schluessel] = _text_saeubern(element.text)
     kategorien = [e.text.strip() for e in sendung.findall("category")
                   if e.text and e.text.strip()]
     if kategorien:
         daten["category"] = kategorien[0]
     return daten
+
+
+def _text_saeubern(roh: str) -> str:
+    r"""Zeilenumbrueche geradeziehen, die als Zeichenfolge ankommen.
+
+    In der Quelle stehen Umbrueche teilweise woertlich als Rueckstrich-n
+    statt als Umbruch - im Fernseher las man dann mitten im Satz "an.\n\nIn
+    Runde eins...". Aufgefallen ist es erst, als der Detaildialog zum ersten
+    Mal ueber der Programmuebersicht sichtbar wurde; vorher hat den Text
+    schlicht niemand gesehen.
+
+    Mehr als eine Leerzeile bringt auf einem Fernseher nichts ausser
+    Luecke, also wird zusammengefasst.
+    """
+    text = (roh.replace("\\r\\n", "\n")
+               .replace("\\n", "\n")
+               .replace("\\t", " "))
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
 
 
 def _zeit(roh: str | None) -> datetime | None:
