@@ -478,8 +478,25 @@ class Recorder:
 
         if auftrag.stop:
             ende = datetime.fromisoformat(auftrag.stop)
-            sekunden = max(5, int((ende - datetime.now(timezone.utc)).total_seconds()))
-            befehl += ["-t", str(sekunden)]
+            uebrig = int((ende - datetime.now(timezone.utc)).total_seconds())
+
+            # War der Rechner zur Sendezeit aus, ist die Sendung vorbei, bevor
+            # die Wache das erste Mal hinsieht. Ohne diese Pruefung nahm
+            # OpenTV dann fuenf Sekunden vom laufenden Programm auf - der
+            # Mindestwert unten - und trug das als "fertig" ein. Eine
+            # verpasste Sendung als erledigt zu melden ist schlimmer, als sie
+            # zu verpassen: man merkt es erst beim Ansehen.
+            if uebrig <= 0:
+                with self._lock:
+                    auftrag.status = STATUS_ABGEBROCHEN
+                    auftrag.error = "Sendung war schon vorbei"
+                self._sichern()
+                log.warning("Aufnahme verpasst: %s endete %s",
+                            auftrag.title or auftrag.channel,
+                            ende.astimezone().strftime("%d.%m. %H:%M"))
+                return
+
+            befehl += ["-t", str(max(5, uebrig))]
         befehl += ["-y", str(ziel)]
 
         try:
