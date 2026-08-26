@@ -617,10 +617,67 @@ class Recorder:
             if not isinstance(eintrag, dict) or not eintrag.get("id"):
                 continue
             auftrag = Auftrag(**{k: v for k, v in eintrag.items() if k in gueltig})
-            # Was beim Beenden lief, laeuft jetzt nicht mehr. Es als "laeuft"
-            # anzuzeigen waere gelogen; die Datei ist aber da und brauchbar.
+            # Was beim Beenden lief, laeuft jetzt nicht mehr. Vorlaeufig
+            # abgebrochen - was wirklich auf der Platte liegt, sieht gleich
+            # _abgebrochene_pruefen nach.
             if auftrag.status == STATUS_LAEUFT:
-                auftrag.status = (STATUS_FERTIG if auftrag.size
-                                  else STATUS_ABGEBROCHEN)
+                auftrag.status = STATUS_ABGEBROCHEN
             self._auftraege[auftrag.id] = auftrag
         log.info("%d Aufnahmen aus der Liste gelesen", len(self._auftraege))
+        self._abgebrochene_pruefen()
+
+    def _abgebrochene_pruefen(self) -> None:
+        """Nach einem Absturz nachsehen, was wirklich auf der Platte liegt.
+
+        Fragmentiertes MP4 ist genau dafuer gemacht: eine unterbrochene
+        Aufnahme ist bis zur letzten geschriebenen Sekunde brauchbar. Nur
+        wusste die Liste davon nichts. Sie glaubte dem Feld "size", und das
+        steht waehrend einer laufenden Aufnahme auf null - geschrieben wird
+        es erst am Ende. Nach einem Neustart des Rechners standen so 1183
+        Megabyte als "abgebrochen, 0 MB" in der Liste, ohne Abspielknopf.
+        Die Aufnahme war da, sie war nur nicht zu finden.
+
+        Nachgesehen wird nebenher: das Umpacken einer Gigabyte-Datei dauert
+        seine Sekunden, und der Start soll nicht darauf warten.
+        """
+        offen = [a for a in self._auftraege.values()
+                 if a.status == STATUS_ABGEBROCHEN and a.file
+                 and Path(a.file).exists()]
+        if not offen:
+            return
+
+        def nachsehen() -> None:
+            gerettet = 0
+            for auftrag in offen:
+                datei = Path(auftrag.file)
+                try:
+                    if datei.stat().st_size < 100_000:
+                        continue          # ein paar Kilobyte sind kein Film
+                except OSError:
+                    continue
+
+                spielbar, sekunden = _pruefen(datei)
+                if not spielbar or sekunden <= 1.0:
+                    continue
+
+                # Die Datei ist noch fragmentiert - ohne Umpacken waere sie
+                # zwar abspielbar, aber zaeh.
+                _umpacken(datei)
+                spielbar, sekunden = _pruefen(datei)
+                if not spielbar:
+                    continue
+
+                with self._lock:
+                    auftrag.size = datei.stat().st_size
+                    auftrag.seconds = sekunden
+                    auftrag.status = STATUS_FERTIG
+                gerettet += 1
+                log.info("Nach Abbruch gerettet: %s (%.0f Min., %.0f MB)",
+                         auftrag.title or auftrag.channel,
+                         sekunden / 60, auftrag.size / 1048576)
+
+            if gerettet:
+                self._sichern()
+
+        threading.Thread(target=nachsehen, name="aufnahmen-nachsehen",
+                         daemon=True).start()
