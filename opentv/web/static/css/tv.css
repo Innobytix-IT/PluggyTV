@@ -844,12 +844,38 @@ body.nohandle #recdot { display: none; }
  * hervorgehoben ist.
  */
 .gitem.gewaehlt {
-  outline: 3px solid var(--accent);
+  /* Gelb, nicht tuerkis: tuerkis ist in der ganzen Anwendung die Farbe des
+     Laufenden - der Sendername oben, die laufende Sendung, der Knopf
+     "Einschalten". Der Rahmen sagt etwas anderes, naemlich "hier steht
+     gerade der Zeiger". Zwei Bedeutungen in einer Farbe sind eine zu viel. */
+  outline: 3px solid var(--warn);
   outline-offset: -3px;
   background: var(--surface);
   z-index: 1;                 /* der Rahmen darf nicht unter den Nachbarn liegen */
 }
-.gitem.gewaehlt b { color: var(--accent); }
+.gitem.gewaehlt b { color: var(--warn); }
+
+/* --- Aufnahmeplakette am Sendeblock -----------------------------------------
+ *
+ * Ein Punkt am rechten Ende, wo der Block endet - so wie eine Aufnahme dort
+ * endet. Er sagt: fuer diese Sendung liegt ein Auftrag vor. Pulsiert er,
+ * laeuft die Aufnahme gerade.
+ *
+ * Rechts und nicht links, weil links der Titel beginnt; bei den schmalen
+ * Bloecken der Nachrichtensender waere er sonst das Erste, was den Text
+ * verdeckt.
+ */
+.recmark {
+  position: absolute;
+  right: 5px; top: 50%;
+  transform: translateY(-50%);
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  background: #e53935;
+  box-shadow: 0 0 0 2px #00000066;   /* haelt ihn vor jedem Untergrund lesbar */
+  pointer-events: none;
+}
+.recmark.laeuft { animation: recpuls 2s ease-in-out infinite; }
 
 
 /* --- Der Rahmen in Dialogfenstern -------------------------------------------

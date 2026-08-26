@@ -834,6 +834,9 @@
    * beides gleich gross, und man saehe nicht, was gerade laeuft und was den
    * Abend fuellt.
    */
+  //: Zwei Zeilenumbrueche, wie sie ein Tooltip als Absatz liest.
+  const UMBRUCH = String.fromCharCode(10, 10);
+
   const Uebersicht = {
     STUNDEN: 4,                 // wie weit nach vorn geschaut wird
 
@@ -994,6 +997,12 @@
 
     zeichnen() {
       const liste = $("#guide-liste");
+      // Die Ansicht darf beim Neuzeichnen nicht wegspringen. Die Uebersicht
+      // wird jetzt oefter neu gebaut - bei neuen Programmdaten und immer
+      // dann, wenn sich ein Aufnahmeauftrag aendert -, und wer weit nach
+      // rechts geblaettert hat, will dort bleiben.
+      const rollX = liste.scrollLeft;
+      const rollY = liste.scrollTop;
       const namen = channels.filter((c) => this.daten && this.daten[c.name]);
       if (!namen.length) {
         liste.innerHTML = '<div id="guide-leer">Keine Programmdaten vorhanden.</div>';
@@ -1057,6 +1066,9 @@
       $("#guide-info").textContent = this.kopfText +
         (stumm ? ` \u00b7 ${stumm} zu kurz zum Beschriften \u2013 mit + breiter` : "");
 
+      liste.scrollLeft = rollX;
+      liste.scrollTop = rollY;
+
       // Ohne Blicksprung: ein Neuzeichnen im Hintergrund - neue
       // Programmdaten, anderer Massstab - soll die Ansicht nicht verruecken.
       this.markieren(false);
@@ -1082,7 +1094,18 @@
       knopf.innerHTML = `<b>${escape(sendung.title || "")}</b>` +
         `<small>${uhrzeit(sendung.start)}\u2013${uhrzeit(sendung.stop)}` +
         `${sendung.category ? " \u00b7 " + escape(sendung.category) : ""}</small>`;
+      // Liegt ein Aufnahmeauftrag vor, bekommt der Block eine Plakette.
+      const auftrag = Aufnahmen.fuerSendung(kanal.name, sendung);
+      if (auftrag) {
+        const punkt = document.createElement("span");
+        punkt.className = "recmark" + (auftrag.status === "laeuft" ? " laeuft" : "");
+        knopf.appendChild(punkt);
+      }
+
       knopf.title = (sendung.title || "") +
+        (auftrag ? (auftrag.status === "laeuft"
+                    ? UMBRUCH + "Aufnahme laeuft"
+                    : UMBRUCH + "Fuer die Aufnahme vorgemerkt") : "") +
         (sendung.desc ? "\n\n" + sendung.desc : "");
       knopf.addEventListener("click", () => Detail.zeigen(kanal, sendung));
       return knopf;
@@ -1144,6 +1167,7 @@
   const Aufnahmen = {
     stand: null,
     timer: null,
+    auftragsstand: null,
     gezeichnet: null,
     zuLoeschen: null,
 
@@ -1157,8 +1181,21 @@
       let jobs = [];
       try {
         const antwort = await fetch("/api/recordings", { credentials: "same-origin" });
-        jobs = (await antwort.json()).jobs || [];
+        // Den ganzen Stand merken, nicht nur die Auftraege: die
+        // Programmuebersicht fragt ihn, um ihre roten Punkte zu setzen, und
+        // sie soll das auch koennen, wenn die Aufnahmenliste nie offen war.
+        this.stand = await antwort.json();
+        jobs = this.stand.jobs || [];
       } catch (err) { return; }
+
+      // Aendert sich etwas an den Auftraegen, muessen die roten Punkte in
+      // der Programmuebersicht nachgezogen werden. Nur dann - ein
+      // Neuzeichnen alle zwanzig Sekunden waere sonst reine Unruhe.
+      const auftragsstand = JSON.stringify(jobs.map((a) => [a.id, a.status]));
+      if (auftragsstand !== this.auftragsstand) {
+        this.auftragsstand = auftragsstand;
+        if (Uebersicht.offen) Uebersicht.zeichnen();
+      }
 
       const laufende = jobs.filter((a) => a.status === "laeuft");
       const punkt = $("#recdot");
@@ -1253,6 +1290,44 @@
 
       feld.innerHTML = "";
       auftraege.forEach((a) => feld.appendChild(this.zeile(a)));
+    },
+
+    /** Gibt es fuer diese Sendung einen Auftrag - vorgemerkt oder laufend?
+     *
+     * Zwei Bauarten, zwei Regeln, weil die gespeicherten Zeiten
+     * unterschiedlich zustande kommen:
+     *
+     *   Vorgemerkt: planen() legt Vor- und Nachlauf um die Sendung herum,
+     *   die gespeicherte Spanne reicht also in die Nachbarsendungen hinein.
+     *   Ein einfacher Ueberlapptest wuerde sie mitmarkieren. Entscheidend
+     *   ist deshalb die Mitte der Sendung - die liegt nur bei der gemeinten
+     *   Sendung in der Spanne.
+     *
+     *   Sofort aufgenommen: kein Ende, die Aufnahme laeuft weiter. Sie hat
+     *   alles erfasst, was seit ihrem Start lief - also gilt der Ueberlapp
+     *   mit der Spanne von ihrem Beginn bis jetzt.
+     */
+    fuerSendung(kanalName, sendung) {
+      const jobs = (this.stand && this.stand.jobs) || [];
+      const von = new Date(sendung.start).getTime();
+      const bis = new Date(sendung.stop).getTime();
+      if (!von || !bis) return null;
+      const mitte = von + (bis - von) / 2;
+
+      return jobs.find((a) => {
+        if (a.status !== "laeuft" && a.status !== "geplant") return false;
+        if (a.channel !== kanalName) return false;
+        const beginn = new Date(a.start).getTime();
+        if (!a.stop) return beginn < bis && Date.now() > von;
+        if (mitte < beginn || mitte > new Date(a.stop).getTime()) return false;
+        // Der Titel gibt den Ausschlag, sofern beide einen haben.
+        // Die Mitte allein reicht bei kurzen Sendungen nicht: bei
+        // "Wetter vor acht" - fuenf Minuten - liegt auch die Mitte der
+        // Nachbarsendung noch im Vor- und Nachlauf, und dann trugen zwei
+        // Bloecke nebeneinander einen roten Punkt. Genau so gesehen.
+        if (a.title && sendung.title) return a.title === sendung.title;
+        return true;
+      }) || null;
     },
 
     /** Die Zeile unter dem Titel: Sender, Zeitpunkt, Dauer, Groesse.
