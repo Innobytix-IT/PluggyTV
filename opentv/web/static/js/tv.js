@@ -1840,25 +1840,6 @@
   }
 
   /** Zusatzangaben unter dem Sendernamen: Aufloesung, Dauer oder Fehler. */
-  /* --- Was in der Zeile unter dem Sendernamen steht ---------------------------
-   *
-   * Auflösung, Antwortzeit - und seit dem Prueflauf auch, ob der Sender
-   * schnell genug liefert. Diese dritte Angabe erscheint nur, wenn es etwas
-   * zu sagen gibt: wer fluessig laeuft, bekommt kein Etikett.
-   *
-   * Bewusst ohne Zahl. "Tempo 0,58" beantwortet keine Frage, die sich
-   * jemand vor dem Einschalten stellt; "ruckelt" beantwortet genau sie.
-   */
-  function tempoHtml(kanal) {
-    const t = Number(kanal.tempo || 0);
-    if (!t) return "";                        // nicht gemessen - nichts behaupten
-    if (t < 1.5) return `<span class="bad" title="Der Sender liefert weniger Programm, `
-      + `als abgespielt wird - das Bild wird stehenbleiben.">ruckelt</span>`;
-    if (t < 2.5) return `<span class="warn" title="Der Sender liefert gerade so viel, `
-      + `wie abgespielt wird - bei der kleinsten Stoerung stockt es.">kann ruckeln</span>`;
-    return "";
-  }
-
   function metaHtml(kanal) {
     const teile = [];
     if (kanal.resolution) {
@@ -1868,10 +1849,8 @@
     }
     if (kanal.status === "dead") {
       teile.push(`<span class="bad">${kanal.error || "nicht erreichbar"}</span>`);
-    } else {
-      if (kanal.latency_ms) teile.push(`${kanal.latency_ms} ms`);
-      const tempo = tempoHtml(kanal);
-      if (tempo) teile.push(tempo);
+    } else if (kanal.latency_ms) {
+      teile.push(`${kanal.latency_ms} ms`);
     }
     return teile.length ? `<span class="cmeta">${teile.join(" · ")}</span>` : "";
   }
