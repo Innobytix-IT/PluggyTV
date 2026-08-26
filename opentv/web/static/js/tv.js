@@ -1202,20 +1202,6 @@
       const st = this.stand || {};
       const feld = $("#recs-liste");
 
-      // Nur neu zeichnen, wenn sich wirklich etwas geaendert hat.
-      //
-      // Vorher wurde die Liste alle fuenf Sekunden vollstaendig neu gebaut -
-      // und dabei flogen die Knoepfe weg. Wer im falschen Augenblick auf
-      // "Beenden" tippte, traf einen Knopf, den es nicht mehr gab, und nichts
-      // passierte. Beim Durchspielen genau so aufgetreten: Aufnahme gestoppt,
-      // Aufnahme lief weiter.
-      //
-      // Die Groesse waechst waehrend der Aufnahme staendig; sie darf deshalb
-      // nicht in den Vergleich, sonst waere er wertlos.
-      const kennung = JSON.stringify((st.jobs || []).map(
-        (a) => [a.id, a.status, Math.round(a.seconds || 0)]));
-      if (kennung === this.gezeichnet && feld.children.length) return;
-      this.gezeichnet = kennung;
       // Der Knopf traegt den Sendernamen, damit klar ist, was aufgenommen
       // wird - "Aufnehmen" allein laesst offen, wovon.
       const jetzt = $("#rec-jetzt");
@@ -1223,9 +1209,9 @@
         (a) => a.status === "laeuft" && a.channel === current);
       jetzt.disabled = !current || laeuftSchon;
       jetzt.textContent = !current
-        ? "⏺ Kein Sender aktiv"
-        : laeuftSchon ? `⏺ ${current} wird bereits aufgenommen`
-                      : `⏺ ${current} jetzt aufnehmen`;
+        ? "\u23fa Kein Sender aktiv"
+        : laeuftSchon ? `\u23fa ${current} wird bereits aufgenommen`
+                      : `\u23fa ${current} jetzt aufnehmen`;
 
       $("#recs-pfad").value = st.folder || "";
       $("#recs-platz").textContent = st.available
@@ -1238,25 +1224,56 @@
         feld.innerHTML = '<div id="recs-leer">Noch keine Aufnahmen. ' +
           'In der Programm\u00fcbersicht eine Sendung antippen und ' +
           '"Aufnehmen" w\u00e4hlen.</div>';
+        this.gezeichnet = "";
         return;
       }
+
+      /* Neu gebaut wird nur, wenn sich der Aufbau aendert.
+       *
+       * Vorher steckte die Dauer im Vergleich - und die waechst waehrend
+       * einer Aufnahme jede Sekunde. Der Vergleich schlug also immer an,
+       * die Liste wurde alle fuenf Sekunden vollstaendig neu gebaut, und
+       * dabei flogen die Knoepfe weg. Wer im falschen Augenblick auf
+       * "Beenden" tippte, traf einen Knopf, den es zwischen Druecken und
+       * Loslassen nicht mehr gab - und nichts passierte.
+       *
+       * Jetzt entscheidet nur, welche Auftraege es gibt und in welchem
+       * Zustand sie sind. Was sich staendig aendert - Dauer und Groesse -
+       * wird in die bestehende Zeile geschrieben, ohne sie zu ersetzen.
+       */
+      const kennung = JSON.stringify(auftraege.map((a) => [a.id, a.status]));
+      if (kennung === this.gezeichnet && feld.children.length) {
+        auftraege.forEach((a) => {
+          const zeile = feld.querySelector(`.rec[data-id="${a.id}"] .nebentext`);
+          if (zeile) zeile.innerHTML = this.nebentext(a);
+        });
+        return;
+      }
+      this.gezeichnet = kennung;
 
       feld.innerHTML = "";
       auftraege.forEach((a) => feld.appendChild(this.zeile(a)));
     },
 
-    zeile(a) {
-      const z = document.createElement("div");
-      z.className = "rec";
-
-      const was = document.createElement("div");
-      was.className = "was";
+    /** Die Zeile unter dem Titel: Sender, Zeitpunkt, Dauer, Groesse.
+     *  Alles, was sich waehrend einer laufenden Aufnahme veraendert. */
+    nebentext(a) {
       const wann = a.start ? datumZeit(a.start) : "";
       const groessen = a.size ? ` \u00b7 ${groesse(a.size)}` : "";
       const dauer = a.seconds ? ` \u00b7 ${laenge(a.seconds)}` : "";
+      return `${escape(a.channel)} \u00b7 ${wann}${dauer}${groessen}` +
+        (a.error ? " \u00b7 " + escape(a.error.split("\n")[0].slice(0, 60)) : "");
+    },
+
+    zeile(a) {
+      const z = document.createElement("div");
+      z.className = "rec";
+      z.dataset.id = a.id;          // damit sich die Zeile wiederfinden laesst
+
+      const was = document.createElement("div");
+      was.className = "was";
       was.innerHTML = `<b>${escape(a.title || a.channel)}</b>` +
-        `<small>${escape(a.channel)} \u00b7 ${wann}${dauer}${groessen}` +
-        `${a.error ? " \u00b7 " + escape(a.error.split("\n")[0].slice(0, 60)) : ""}</small>`;
+        `<small class="nebentext">${this.nebentext(a)}</small>`;
       z.appendChild(was);
 
       const zustand = document.createElement("span");
@@ -1270,7 +1287,8 @@
         z.appendChild(this.knopf("\u25b6", "Ansehen", () => this.ansehen(a)));
       }
       if (a.status === "laeuft" || a.status === "geplant") {
-        z.appendChild(this.knopf("\u23f9", "Beenden", () => this.stoppen(a)));
+        const halt = this.knopf("\u23f9", "Beenden", () => this.stoppen(a, halt));
+        z.appendChild(halt);
       }
       z.appendChild(this.knopf("\u{1f5d1}", "Aus der Liste nehmen",
                                () => this.entfernen(a)));
@@ -1301,7 +1319,18 @@
       overlay(a.title || a.channel, "Aufnahme");
     },
 
-    async stoppen(a) {
+    /** Eine laufende Aufnahme beenden.
+     *
+     * Der Knopf antwortet sofort, noch bevor der Server etwas sagt: er
+     * sperrt sich und die Zeile schreibt "wird beendet". Vorher gab es bis
+     * zum Ende von ffmpeg ueberhaupt keine Rueckmeldung - man hielt den
+     * Klick fuer verloren und tippte weiter. Genau so wurde es gemeldet.
+     */
+    async stoppen(a, knopf) {
+      if (knopf) { knopf.disabled = true; knopf.textContent = "\u22ef"; }
+      const zeile = $(`#recs-liste .rec[data-id="${a.id}"] .zustand`);
+      if (zeile) { zeile.textContent = "wird beendet\u2026"; zeile.className = "zustand"; }
+      toast(`${a.title || a.channel} wird beendet\u2026`);
       await this.senden("/api/recordings/stop", { id: a.id });
     },
 

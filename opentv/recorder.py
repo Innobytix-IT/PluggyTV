@@ -353,11 +353,26 @@ class Recorder:
                 prozess.stdin.flush()
         except (OSError, ValueError):
             pass
-        try:
-            prozess.wait(timeout=15)
-        except subprocess.TimeoutExpired:
-            log.warning("ffmpeg reagiert nicht auf q, wird beendet")
-            prozess.kill()
+        # Nicht hier auf das Ende warten.
+        #
+        # Vorher stand an dieser Stelle prozess.wait(timeout=15), und die
+        # HTTP-Anfrage haing genau so lange. An der Oberflaeche passierte
+        # derweil nichts, also klickte man noch einmal - und noch einmal.
+        # Genau so wurde es gemeldet: "beim ersten Klick keine Reaktion,
+        # erst nach mehrfachen Versuchen".
+        #
+        # Das "q" ist geschrieben, der Rest ist Aufraeumen und braucht
+        # niemanden, der zusieht. Der Begleitfaden merkt das Ende ohnehin
+        # und traegt den Zustand nach.
+        def nachfassen():
+            try:
+                prozess.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                log.warning("ffmpeg reagiert nicht auf q, wird beendet")
+                prozess.kill()
+
+        threading.Thread(target=nachfassen, name="aufnahme-stopp",
+                         daemon=True).start()
         return True, ""
 
     def entfernen(self, kennung: str, datei_auch: bool = False) -> tuple[bool, str]:
