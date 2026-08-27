@@ -478,11 +478,6 @@
     Link.send({ t: "playing", name: name });
   }
 
-  function playByName(name) {
-    const eintrag = channels.find((c) => c.name === name);
-    if (eintrag) play(eintrag.name, eintrag.url);
-  }
-
   /** Senderliste ein- oder ausblenden. Eine Stelle fuer Griff und Vollbild. */
   function setSidebar(sichtbar) {
     document.body.classList.toggle("collapsed", !sichtbar);

@@ -226,12 +226,8 @@ body.suche #btn-more { color: var(--text); border-color: var(--border); }
 
 /* --- Senderliste ---------------------------------------------------------- */
 
-#channel-list {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  padding: 6px;
-}
+/* Nur der Abstand weicht von app.css ab - alles andere steht dort. */
+#channel-list { padding: 6px; }
 
 .group {
   display: flex;
@@ -405,26 +401,22 @@ body.collapsed #epgnow { bottom: 20px; }
  * als bewirke das Antippen gar nichts.
  */
 
+/* Dialoge stehen hier mittig statt am unteren Rand: aus drei Metern
+   Entfernung ist die Bildmitte der Ort, an dem man ohnehin hinsieht.
+   Alles Uebrige - Lage, Deckung, Ebene - kommt aus app.css. */
 .sheet {
-  position: fixed;
-  inset: 0;
-  background: #000000cc;
-  display: none;
   align-items: center;
-  justify-content: center;
-  z-index: var(--ebene-dialog);
   padding: 20px;
 }
 .sheet.open { display: flex; }
 
+/* Am Fernseher ein Kasten mit Abstand ringsum, nicht die angeklebte
+   Schublade des Handys. */
 .sheet-inner {
-  background: var(--panel);
-  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 24px;
   width: min(620px, 92vw);
   max-height: 88vh;
-  overflow-y: auto;
 }
 .sheet-inner h2 { margin: 0 0 8px; color: var(--accent); font-size: 1.3rem; }
 .sheet-inner p { margin: 0 0 16px; font-size: .88rem; color: var(--text-dim); line-height: 1.5; }
@@ -432,7 +424,6 @@ body.collapsed #epgnow { bottom: 20px; }
 .sheet-inner input { height: 48px; }
 .sheet-inner textarea { min-height: 150px; font-family: ui-monospace, monospace; font-size: .82rem; }
 
-.sheet-buttons { display: flex; gap: 10px; }
 .sheet-buttons .btn { height: 52px; font-size: 1rem; }
 
 #import-result { margin-top: 14px; font-size: .85rem; color: var(--text-dim); }

@@ -31,9 +31,8 @@ import time
 import urllib.error
 import urllib.request
 from urllib.parse import urljoin
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
-from pathlib import Path
 
 from .config import app_dir
 

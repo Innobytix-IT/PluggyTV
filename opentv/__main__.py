@@ -195,8 +195,38 @@ def build_parser() -> argparse.ArgumentParser:
     auto = unter.add_parser("autostart", help="Start beim Hochfahren einrichten")
     auto.add_argument("action", choices=["install", "uninstall", "status"])
     unter.add_parser("check", help="Selbsttest: prueft alles Noetige durch")
+    rep = unter.add_parser("repair", help="Eine unabspielbare Aufnahme retten")
+    rep.add_argument("datei", type=Path, help="Die MP4-Datei, die nicht laeuft")
 
     return parser
+
+
+# --- Unterbefehl repair ------------------------------------------------------
+
+def run_repair(datei: Path) -> int:
+    """Eine Aufnahme in Ordnung bringen, die sich nicht abspielen laesst.
+
+    Es kommt vor, dass eine Aufnahme gesund aussieht und trotzdem nicht
+    laeuft: der Index steht am Dateiende, oder der Sender hat mitten in der
+    Sendung die Tonkonfiguration gewechselt. Beides ist zu heilen, aber es
+    dauert, und deshalb geschieht es nicht von selbst, sondern auf Zuruf.
+
+    Das Bild bleibt unangetastet. Geht etwas schief, bleibt die Aufnahme so,
+    wie sie war - gerettet wird ueber eine Nebendatei, die erst am Ende an
+    die Stelle der alten tritt.
+    """
+    from .recorder import repariere
+
+    if not datei.exists():
+        print(f"Es gibt keine Datei {datei}")
+        return 1
+
+    print(f"Repariere {datei.name} - das kann ein paar Minuten dauern ...")
+    if repariere(datei):
+        print("Fertig. Die Aufnahme sollte sich jetzt abspielen lassen.")
+        return 0
+    print("Das hat nicht geholfen. Die Aufnahme ist unveraendert geblieben.")
+    return 1
 
 
 # --- Unterbefehl autostart ---------------------------------------------------
@@ -244,6 +274,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "autostart":
         return run_autostart(args.action, argv)
+
+    if args.command == "repair":
+        return run_repair(args.datei)
 
     config = Config.load(args.config)
 
