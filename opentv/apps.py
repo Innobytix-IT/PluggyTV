@@ -167,15 +167,26 @@ def _linux_nach_vorn(titel_teil: str) -> tuple[bool, str]:
 #: Edge und Chrome zuerst, weil sie Widevine mitbringen. Ohne das bleibt bei
 #: Joyn und Netflix das Bild schwarz - manche Chromium-Pakete unter Linux
 #: haben es nicht.
+#: Kein "--kiosk". Der Kioskmodus sieht richtig aus, wirft aber beim
+#: Schliessen alle Sitzungsdaten weg - die Anmeldung bei Netflix oder Joyn
+#: ist danach fort, und man tippt sie jedes Mal neu. Gemessen: derselbe
+#: Keks ueberlebt ohne "--kiosk" und ist mit ihm verschwunden.
+#:
+#: "--app" liefert dasselbe Bild - ein Fenster ohne Adressleiste, ohne
+#: Reiter - und "--start-fullscreen" macht es bildschirmfuellend. Gemessen
+#: wurde auch das: der Seiteninhalt war genau so hoch wie der Bildschirm,
+#: es bleibt also keine Leiste uebrig.
+VOLLBILD = ["--app={url}", "--start-fullscreen"]
+
 BROWSER = {
     "Windows": [
-        ("msedge", ["--kiosk", "{url}", "--edge-kiosk-type=fullscreen"]),
-        ("chrome", ["--kiosk", "{url}"]),
+        ("msedge", VOLLBILD),
+        ("chrome", VOLLBILD),
     ],
     "Linux": [
-        ("google-chrome", ["--kiosk", "{url}"]),
-        ("chromium", ["--kiosk", "{url}"]),
-        ("chromium-browser", ["--kiosk", "{url}"]),
+        ("google-chrome", VOLLBILD),
+        ("chromium", VOLLBILD),
+        ("chromium-browser", VOLLBILD),
     ],
 }
 
@@ -306,8 +317,9 @@ class AppLauncher:
         """Ungeprueft - hier steht kein Mac."""
         for anwendung in ("Google Chrome", "Microsoft Edge", "Chromium"):
             try:
-                subprocess.Popen(["open", "-na", anwendung, "--args", "--kiosk",
-                                  url, f"--user-data-dir={PROFIL}"] + GEMEINSAM)
+                subprocess.Popen(["open", "-na", anwendung, "--args"]
+                                 + [a.format(url=url) for a in VOLLBILD]
+                                 + [f"--user-data-dir={PROFIL}"] + GEMEINSAM)
             except OSError:
                 continue
             with self._lock:
@@ -331,8 +343,15 @@ class AppLauncher:
             return False, ""
 
         _beenden(pids, hart=False)
-        time.sleep(1.2)
+        # Nachsehen statt starr warten. Ein leeres Fenster ist in zwei
+        # Zehnteln fort; eines, das eine Anmeldung wegzuschreiben hat,
+        # braucht laenger. Wer hier zu frueh abschiesst, kostet genau das,
+        # was der Anwender behalten wollte.
         uebrig = kiosk_prozesse()
+        frist = time.monotonic() + 10
+        while uebrig and time.monotonic() < frist:
+            time.sleep(0.25)
+            uebrig = kiosk_prozesse()
         if uebrig:
             log.info("%d Kioskprozesse reagieren nicht, werden beendet", len(uebrig))
             _beenden(uebrig, hart=True)
@@ -405,19 +424,120 @@ def _windows_prozesse() -> list[int]:
     return [int(z) for z in ergebnis.stdout.split() if z.strip().isdigit()]
 
 
+def _fenster_schliessen(pids: list[int]) -> bool:
+    """Jedem sichtbaren Fenster dieser Prozesse sagen, es moege zugehen.
+
+    Windows kennt kein SIGTERM. Das Gegenstueck ist WM_CLOSE an das Fenster -
+    der Browser raeumt dann selbst auf, schreibt Kekse und Anmeldungen weg
+    und beendet seine uebrigen Prozesse mit.
+
+    Entscheidend ist das Wort *jedem*. Ein Browser oeffnet mehr Fenster, als
+    man bestellt hat: Edge stellt neben die App noch seine Begruessungsseite,
+    und solange irgendein Fenster offen bleibt, laeuft der Browser weiter.
+    "taskkill" ohne /F spricht nur ein einziges Hauptfenster an, uebersieht
+    das zweite - und dann half nur noch Gewalt, mitten im Wegschreiben.
+    Genau daran gingen die Anmeldungen bei Netflix und Joyn verloren.
+
+    Gemessen: an ein Fenster gerichtet blieben 17 Prozesse stehen, an beide
+    gerichtet war nach einer halben Sekunde alles zu - und die Anmeldung war
+    noch da.
+    """
+    try:
+        import ctypes
+        import ctypes.wintypes as wt
+    except ImportError:                     # pragma: no cover - nur Windows
+        return False
+
+    WM_CLOSE = 0x0010
+    gesucht = set(pids)
+    getroffen = 0
+    try:
+        user32 = ctypes.windll.user32
+        rueckruf = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+
+        def sieh(hwnd, _):
+            nonlocal getroffen
+            pid = wt.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value in gesucht and user32.IsWindowVisible(hwnd):
+                user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+                getroffen += 1
+            return True
+
+        user32.EnumWindows(rueckruf(sieh), 0)
+    except (AttributeError, OSError):       # pragma: no cover - nur Windows
+        return False
+    return getroffen > 0
+
+
+def _wurzeln(pids: list[int]) -> list[int]:
+    """Welcher dieser Prozesse fuehrt - Linux, macOS, Raspberry Pi.
+
+    Dieselbe Ordnung wie unter Windows, nur ohne Fenster zum Abfragen: der
+    fuehrende Prozess hat die anderen gestartet. Wessen Elternteil nicht in
+    der eigenen Liste steht, der fuehrt. Ihn allein anzusprechen ist wichtig -
+    ein SIGTERM an einen Zeichenprozess sieht fuer den Browser aus wie ein
+    Absturz, und abgestuerzt wird nichts weggeschrieben.
+    """
+    bekannt = set(pids)
+    wurzeln = []
+    for pid in pids:
+        eltern = 0
+        stat = Path(f"/proc/{pid}/stat")
+        if stat.exists():                   # Linux, Raspberry Pi
+            try:
+                eltern = int(stat.read_text().split()[3])
+            except (OSError, ValueError, IndexError):
+                eltern = 0
+        else:                               # macOS und alles Uebrige
+            try:
+                ergebnis = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)],
+                                          capture_output=True, text=True, timeout=8)
+                eltern = int(ergebnis.stdout.strip() or 0)
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                eltern = 0
+        if eltern not in bekannt:
+            wurzeln.append(pid)
+    return wurzeln or pids
+
+
 def _beenden(pids: list[int], hart: bool) -> None:
-    """Erst WM_CLOSE, bei hart=True mit Gewalt."""
+    """Erst bitten, bei hart=True mit Gewalt.
+
+    Die Bitte geht an die Fenster, nicht an die Prozesse. Das ist kein
+    Feinsinn: wer einen Browser mitten im Wegschreiben abschiesst, kostet
+    den Anwender genau die Anmeldung, die er behalten wollte. Gewalt bleibt
+    die letzte Stufe, wenn nach zehn Sekunden noch etwas steht.
+    """
+    if hart:
+        if platform.system() == "Windows":
+            befehl = ["taskkill", "/F"]
+            for pid in pids:
+                befehl += ["/PID", str(pid)]
+            subprocess.run(befehl, capture_output=True, timeout=20)
+            return
+        import signal
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+        return
+
     if platform.system() == "Windows":
-        befehl = ["taskkill"] + (["/F"] if hart else [])
+        if _fenster_schliessen(pids):
+            return
+        # Kein Fenster gefunden - dann eben der alte Weg. Besser als nichts.
+        befehl = ["taskkill"]
         for pid in pids:
             befehl += ["/PID", str(pid)]
         subprocess.run(befehl, capture_output=True, timeout=20)
         return
 
     import signal
-    for pid in pids:
+    for pid in _wurzeln(pids):
         try:
-            os.kill(pid, signal.SIGKILL if hart else signal.SIGTERM)
+            os.kill(pid, signal.SIGTERM)
         except OSError:
             pass
 
