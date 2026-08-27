@@ -419,6 +419,58 @@ class AppLauncher:
         return ok, meldung
 
 
+#: Wo Windows vermerkt, womit Links geoeffnet werden.
+REG_STANDARD = r"SOFTWARE\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice"
+
+#: Womit Windows und Linux ihren Standardbrowser benennen.
+PROGID_BROWSER = {
+    "ChromeHTML": "chrome",
+    "MSEdgeHTM": "msedge",
+    "MSEdgeDHTML": "msedge",
+    "BraveHTML": "brave",
+    "VivaldiHTM": "vivaldi",
+    "google-chrome.desktop": "google-chrome",
+    "chromium.desktop": "chromium",
+    "chromium-browser.desktop": "chromium-browser",
+    "microsoft-edge.desktop": "msedge",
+    "brave-browser.desktop": "brave-browser",
+}
+
+
+def _standardbrowser() -> str:
+    """Welchen Browser hat der Anwender eingestellt?
+
+    Bisher ging das Portal ueber webbrowser.open auf, und das nimmt den
+    eingestellten Standard. Wer stattdessen eine eigene Reihenfolge
+    durchprobiert, wechselt dem Anwender ungefragt den Browser - und dann
+    steht auf einmal eine fremde Begruessungsseite vor dem Fernsehbild.
+    Genau das ist passiert: die Liste begann mit Edge, eingestellt war
+    Chrome.
+
+    Gibt einen leeren Text zurueck, wenn sich nichts ermitteln laesst oder
+    der Standard nicht zur Chromium-Familie gehoert. Dann greift die Liste.
+    """
+    if platform.system() == "Windows":
+        try:
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_STANDARD) as schluessel:
+                progid = winreg.QueryValueEx(schluessel, "ProgId")[0]
+        except (ImportError, OSError):
+            return ""
+        return PROGID_BROWSER.get(str(progid), "")
+
+    if platform.system() == "Linux":
+        try:
+            ergebnis = subprocess.run(["xdg-settings", "get", "default-web-browser"],
+                                      capture_output=True, text=True, timeout=8)
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+        return PROGID_BROWSER.get(ergebnis.stdout.strip(), "")
+
+    return ""
+
+
 def portal_oeffnen(url: str) -> bool:
     """Das TV-Portal oeffnen - gleich im Vollbild.
 
@@ -447,7 +499,13 @@ def portal_oeffnen(url: str) -> bool:
             return True
         return False
 
-    for befehl in BROWSER.get(platform.system(), []):
+    # Der eingestellte Standard zuerst, dann die uebrigen als Rueckfall.
+    reihenfolge = []
+    for befehl in [_standardbrowser()] + BROWSER.get(platform.system(), []):
+        if befehl and befehl not in reihenfolge:
+            reihenfolge.append(befehl)
+
+    for befehl in reihenfolge:
         pfad = shutil.which(befehl) or _windows_pfad(befehl)
         if not pfad:
             continue
