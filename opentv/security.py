@@ -28,11 +28,14 @@ from __future__ import annotations
 
 import functools
 import hmac
+import json
 import logging
+import os
 import secrets
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from pathlib import Path
 from urllib.parse import urlparse
 
 import flask
@@ -43,6 +46,15 @@ log = logging.getLogger(__name__)
 
 #: Name des Sitzungscookies.
 COOKIE_NAME = "opentv_session"
+
+#: Wie lange ein bekanntes Geraet bekannt bleibt: zehn Jahre.
+#:
+#: Also praktisch fuer immer. Eine Zahl statt "nie" zu nehmen kostet nichts
+#: und haelt die Rechnung ueberall gleich - ein Datum laesst sich anzeigen,
+#: vergleichen und abloesen, ein "nie" muesste ueberall gesondert behandelt
+#: werden. Wer ein Geraet loswerden will, meldet es ab; darauf zu warten,
+#: dass eine Anmeldung von selbst verfaellt, ist ohnehin keine Sicherheit.
+DAUERHAFT = 10 * 365 * 24 * 3600
 
 
 @dataclass
@@ -63,11 +75,71 @@ class Session:
 class SecurityManager:
     """Verwaltet PIN, Sitzungen und die Bremse gegen Rateversuche."""
 
-    def __init__(self, config: SecurityConfig) -> None:
+    def __init__(self, config: SecurityConfig,
+                 speicher: "Path | None" = None) -> None:
         self._cfg = config
         self._sessions: dict[str, Session] = {}
         self._failures: dict[str, list[float]] = {}
         self._lock = threading.Lock()
+        self._datei = speicher
+        self._laden()
+
+    # --- Bekannte Geraete ueber Neustarts hinweg -----------------------------
+
+    def _laden(self) -> None:
+        """Bekannte Geraete von der Platte holen.
+
+        Ohne das faengt der Server bei jedem Start mit leeren Haenden an, und
+        jedes Handy muss die PIN neu eingeben - auch das, welches gestern
+        schon gekoppelt war. Genau dafuer wurde gekoppelt.
+        """
+        if self._datei is None or not self._datei.exists():
+            return
+        try:
+            roh = json.loads(self._datei.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as fehler:
+            # Lieber ohne bekannte Geraete weiterlaufen als gar nicht starten.
+            # Die Datei wird beim naechsten Anmelden neu geschrieben.
+            log.warning("Geraeteliste unlesbar (%s) - sie wird neu angelegt",
+                        fehler)
+            return
+
+        jetzt = time.time()
+        for eintrag in roh if isinstance(roh, list) else []:
+            if not isinstance(eintrag, dict):
+                continue
+            try:
+                sitzung = Session(**eintrag)
+            except TypeError:
+                continue
+            if sitzung.expires > jetzt:
+                self._sessions[sitzung.token] = sitzung
+        if self._sessions:
+            log.info("%d bekannte Geraet(e) aus %s gelesen",
+                     len(self._sessions), self._datei.name)
+
+    def _sichern(self) -> None:
+        """Bekannte Geraete wegschreiben. Der Aufrufer haelt die Sperre.
+
+        Ueber eine Nebendatei, die erst am Ende an die Stelle der alten tritt:
+        wer mitten im Schreiben abgeschaltet wird, hat sonst eine halbe Datei
+        und beim naechsten Start kein einziges bekanntes Geraet mehr.
+        """
+        if self._datei is None:
+            return
+        try:
+            self._datei.parent.mkdir(parents=True, exist_ok=True)
+            vorlaeufig = self._datei.with_name(self._datei.name + ".neu")
+            vorlaeufig.write_text(
+                json.dumps([asdict(s) for s in self._sessions.values()],
+                           ensure_ascii=False, indent=2),
+                encoding="utf-8")
+            vorlaeufig.replace(self._datei)
+            if os.name == "posix":
+                # Darin stehen Dauerschluessel - die gehen nur den Anwender an.
+                os.chmod(self._datei, 0o600)
+        except OSError as fehler:
+            log.warning("Geraeteliste liess sich nicht schreiben: %s", fehler)
 
     # --- Anmeldung -----------------------------------------------------------
 
@@ -96,15 +168,18 @@ class SecurityManager:
 
     def _create_session(self, address: str) -> Session:
         now = time.time()
+        dauer = (DAUERHAFT if self._cfg.remember_devices
+                 else self._cfg.session_hours * 3600)
         session = Session(
             token=secrets.token_urlsafe(32),
             created=now,
-            expires=now + self._cfg.session_hours * 3600,
+            expires=now + dauer,
             address=address,
         )
         with self._lock:
             self._sessions[session.token] = session
             self._prune()
+            self._sichern()
         log.info("Neue Sitzung fuer %s, gueltig bis %s", address,
                  time.strftime("%d.%m.%Y %H:%M", time.localtime(session.expires)))
         return session
@@ -128,12 +203,14 @@ class SecurityManager:
             return
         with self._lock:
             self._sessions.pop(token, None)
+            self._sichern()
 
     def revoke_all(self) -> int:
         """Alle Sitzungen beenden - etwa nachdem die PIN geaendert wurde."""
         with self._lock:
             count = len(self._sessions)
             self._sessions.clear()
+            self._sichern()
         return count
 
     def active_sessions(self) -> list[Session]:

@@ -204,7 +204,16 @@ def create_app(config: Config,
     if display is None:
         display = DisplayController(Mode(config.display.tv_mode),
                                     Mode(config.display.normal_mode))
-    security = SecurityManager(config.security)
+    security = SecurityManager(config.security, app_dir() / "geraete.json")
+
+    #: Wann dieser Server angefangen hat - auf ganze Sekunden.
+    #:
+    #: Die Portalseite merkt sich daran, ob sie die Kopplungseinblendung in
+    #: DIESEM Lauf schon einmal weggetippt bekommen hat. So verschwindet sie
+    #: fuer Neuladen und Sendersprünge, kommt aber beim naechsten Start des
+    #: Servers wieder - genau wie ein Fernseher, der nach dem Einschalten
+    #: erneut nach seiner Fernbedienung fragt, solange keine angelernt ist.
+    gestartet = int(time.time())
     tv = TvService()
 
     # Aufnehmer einrichten. Er braucht den Ordner aus der Konfiguration und
@@ -297,7 +306,10 @@ def create_app(config: Config,
         response = flask.make_response(flask.redirect(target))
         response.set_cookie(
             COOKIE_NAME, session.token,
-            max_age=config.security.session_hours * 3600,
+            # So lange, wie die Anmeldung selbst gilt. Ein Keks, der frueher
+            # verfaellt als die Sitzung dahinter, waere die zweite Stelle, an
+            # der dieselbe Frage noch einmal gestellt wird.
+            max_age=max(60, int(session.expires - time.time())),
             httponly=True,      # kein Zugriff aus JavaScript
             samesite="Strict",  # wird bei Anfragen von fremden Seiten nicht mitgeschickt
         )
@@ -505,6 +517,13 @@ def create_app(config: Config,
         daten = kopplung(config, mit_pin=lokal)
         with remotes_lock:
             daten["remotes"] = len(remotes)
+        # Wie viele Geraete ueberhaupt gekoppelt sind - auch die gerade
+        # ausgeschalteten. Daran entscheidet die Portalseite, ob sie den
+        # QR-Code einblendet. Frueher entschied das ein Merker im Browser,
+        # und der weiss nichts: er ueberlebt kein neues Browserprofil, und
+        # er kennt kein Handy, das an einem anderen Abend gekoppelt wurde.
+        daten["bekannt"] = len(security.active_sessions())
+        daten["start"] = gestartet
         # Der Firewallbefund beschreibt diesen Rechner - er geht denselben
         # Weg wie die PIN und bleibt beim Geraet selbst.
         if lokal:

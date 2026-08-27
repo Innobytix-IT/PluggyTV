@@ -62,6 +62,18 @@ class SecurityConfig:
     #: und dann stuende auf dem Fernseher eine Anmeldemaske statt Fernsehen.
     trust_local: bool = True
 
+    #: Ein Handy, das die PIN einmal eingegeben hat, bleibt bekannt.
+    #:
+    #: Ohne das gilt session_hours, und dann steht der Anwender alle zwoelf
+    #: Stunden - und nach jedem Neustart des Servers - wieder vor QR-Code und
+    #: PIN. Fuer einen Fernseher im eigenen Wohnzimmer ist das die falsche
+    #: Frage: man koppelt seine Fernbedienung einmal, nicht jeden Abend.
+    #:
+    #: Wer es anders will, setzt das hier auf false; dann zaehlt wieder
+    #: session_hours. Einzelne Geraete lassen sich unabhaengig davon jederzeit
+    #: abmelden.
+    remember_devices: bool = True
+
 
 @dataclass
 class DisplayConfig:

@@ -1682,11 +1682,18 @@
    *   weggenommen, wenn es gerade nicht klappt. Erst die Verbindung selbst
    *   belegt, dass die Kopplung gelungen ist.
    */
-  //: Merker: hier wurde schon einmal gekoppelt oder die Anzeige weggetippt.
-  const ERLEDIGT = "opentv.gekoppelt";
+  //: Merker: in welchem Serverlauf die Einblendung weggetippt wurde.
+  //:
+  //: Kein blosses "erledigt". Ein Ja-oder-Nein waere zu grob: wer die
+  //: Einblendung einmal wegtippt, will sie beim naechsten Neuladen nicht
+  //: wiedersehen - aber beim naechsten Einschalten des Fernsehers sehr wohl,
+  //: solange noch keine Fernbedienung angelernt ist. Der Startzeitpunkt des
+  //: Servers trennt beides sauber.
+  const WEGGETIPPT = "opentv.kopplung-weg";
 
   const Kopplung = {
     offen: false,
+    start: 0,                // Kennung des laufenden Servers
     vonHand: false,          // selbst geoeffnet? Dann nicht ungefragt zumachen
     hilfeTimer: null,
 
@@ -1728,8 +1735,9 @@
     },
 
     schliessen() {
-      // Von selbst gekommen und weggetippt heisst: verstanden, danke.
-      if (this.offen && !this.vonHand) store(ERLEDIGT, true);
+      // Von selbst gekommen und weggetippt heisst: verstanden, danke -
+      // fuer diesen Serverlauf.
+      if (this.offen && !this.vonHand && this.start) store(WEGGETIPPT, this.start);
       this.offen = false;
       this.vonHand = false;
       clearTimeout(this.hilfeTimer);
@@ -1785,30 +1793,35 @@
     /** Der Server meldet, wie viele Fernbedienungen verbunden sind. */
     gekoppelt(anzahl) {
       if (!anzahl) return;
-      store(ERLEDIGT, true);           // ab jetzt nicht mehr ungefragt
       if (!this.offen) return;
       if (this.vonHand) return;        // wer nachgeschlagen hat, liest zu Ende
       this.schliessen();
       toast("Fernbedienung verbunden");
     },
 
-    /** Beim Laden der Seite - einmalig, solange noch nie gekoppelt wurde.
+    /** Beim Laden der Seite - solange der Server noch kein Handy kennt.
      *
      * Nicht an "es laeuft nichts" geknuepft: das Portal startet immer sofort
      * einen Sender (siehe unten im Startteil), dieser Fall traete also nie
-     * ein. Die Anzeige legt sich deshalb ueber das laufende Bild - einmal,
-     * beim ersten Mal, so wie ein Fernseher beim Auspacken.
+     * ein. Die Anzeige legt sich deshalb ueber das laufende Bild - so wie
+     * ein Fernseher beim Auspacken nach der Fernbedienung fragt.
      *
-     * Danach nie wieder von selbst. Wer taeglich per Hand am Geraet
-     * umschaltet und gar kein Handy verbindet, soll nicht bei jedem
-     * Neuladen einen Kopplungsbildschirm wegwischen muessen; der Eintrag im
-     * Menue und die Taste P holen ihn jederzeit zurueck.
+     * Entschieden wird das am Server, nicht an einem Merker im Browser. Der
+     * Merker wusste zu wenig: er ueberlebt kein neues Browserprofil, und er
+     * kennt kein Handy, das an einem anderen Abend gekoppelt wurde. Der
+     * Server dagegen fuehrt die Liste der bekannten Geraete und behaelt sie
+     * ueber Neustarts hinweg.
+     *
+     * Ist erst einmal ein Handy gekoppelt, kommt die Einblendung nie wieder
+     * von selbst - der Eintrag im Menue und die Taste P holen sie jederzeit
+     * zurueck.
      */
     async beimStart() {
-      if (load(ERLEDIGT, false)) return;
       const daten = await this.holen();
       if (!daten) return;
-      if (daten.remotes > 0) { store(ERLEDIGT, true); return; }
+      this.start = daten.start || 0;
+      if (daten.bekannt > 0 || daten.remotes > 0) return;
+      if (this.start && load(WEGGETIPPT, 0) === this.start) return;
       this.fuellen(daten);
       this.offen = true;
       this.hilfeSpaeter(daten);
