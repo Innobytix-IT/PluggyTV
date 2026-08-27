@@ -3,84 +3,6 @@
   "note": "Deutschsprachige Sender aus Deutschland, Oesterreich und der Schweiz. Jeder Eintrag wurde geprueft: Playlist erreichbar, Stream dahinter vorhanden, und im Browser tatsaechlich angespielt. Weiterverteilungen ohne Zustimmung der Sender sind bewusst nicht enthalten - sie sind schlecht transkodiert, ohne CORS-Freigabe und fallen sporadisch aus.",
   "channels": [
     {
-      "name": "Bibel TV",
-      "url": "https://bibeltv01.iptv-playoutcenter.de/bibeltv01/bibeltv01.stream_all/playlist.m3u8",
-      "group": "Christliche Sender",
-      "tvg_id": ""
-    },
-    {
-      "name": "Bibel TV Impuls",
-      "url": "https://bibeltv02.iptv-playoutcenter.de/bibeltv02/bibeltv02.stream_1/playlist.m3u8",
-      "group": "Christliche Sender",
-      "tvg_id": "BibelTVImpuls.de@SD"
-    },
-    {
-      "name": "Bibel TV Musik",
-      "url": "https://bibeltv03.iptv-playoutcenter.de/bibeltv03/bibeltv03.stream_1/playlist.m3u8",
-      "group": "Christliche Sender",
-      "tvg_id": "BibelTVMusik.de@SD"
-    },
-    {
-      "name": "Die Neue Zeit TV",
-      "url": "https://bild-und-ton.stream/die-neue-zeit-tv-live/smil:dnz-de.smil/playlist.m3u8",
-      "group": "Christliche Sender",
-      "tvg_id": "DieNeueZeitTV.ch@SD"
-    },
-    {
-      "name": "EchtJetzt TV",
-      "url": "https://bibeltv03.iptv-playoutcenter.de/bibeltv03/bibeltv03.stream_all/playlist.m3u8",
-      "group": "Christliche Sender",
-      "tvg_id": "EchtJetztTV.de@SD"
-    },
-    {
-      "name": "EWTN",
-      "url": "https://cdn3.wowza.com/1/ZUkxSDBrZHlMbjVn/ZkhNRFNZ/hls/live/playlist.m3u8",
-      "group": "Christliche Sender",
-      "tvg_id": "EWTN.de@SD"
-    },
-    {
-      "name": "Immaculata TV",
-      "url": "https://g5nl63z8lpq6-hls-live.5centscdn.com/tvistream/a5586d8ea3b7b021120a05c60dc59876.sdp/playlist.m3u8",
-      "group": "Christliche Sender",
-      "tvg_id": "ImmaculataTV.ch@SD"
-    },
-    {
-      "name": "K-TV",
-      "url": "https://d1pz8zear993v8.cloudfront.net/hlsme/kathtv.m3u8",
-      "group": "Christliche Sender",
-      "tvg_id": "KTV.at@SD"
-    },
-    {
-      "name": "Light Channel",
-      "url": "http://streamer1.streamhost.org:1935/salive/lctvde/playlist.m3u8",
-      "group": "Christliche Sender",
-      "tvg_id": "LightChannel.de@SD"
-    },
-    {
-      "name": "Sophia TV",
-      "url": "https://bild-und-ton.stream/sophiatv-en/smil:sophia-tv-en.smil/playlist.m3u8",
-      "group": "Christliche Sender",
-      "tvg_id": "SophiaTV.de@SD"
-    },
-    {
-      "name": "Dokusat",
-      "url": "https://muc3.iptv-playoutcenter.de/dokusat/dokusat1/playlist.m3u8",
-      "group": "Doku und Wissen",
-      "tvg_id": "Dokusat.de@SD"
-    },
-    {
-      "name": "iSTUFF",
-      "url": "https://relay2.cdn.fem-net.de/hls/loop/istuff_live/istuff_live-720p.m3u8",
-      "group": "Doku und Wissen",
-      "tvg_id": "iSTUFF.de@SD"
-    },
-    {
-      "name": "NRWision",
-      "url": "https://fms.nrwision.de/live/ngrp:livestreamHD.stream/playlist.m3u8",
-      "group": "Doku und Wissen",
-      "tvg_id": "NRWision.de@SD"
-    },
-    {
       "name": "BR Nord",
       "url": "https://mcdn.br.de/br/fs/bfs_nord/hls/de/master.m3u8",
       "group": "Dritte Programme",
@@ -177,16 +99,124 @@
       "tvg_id": ""
     },
     {
+      "name": "DELUXE MUSIC",
+      "url": "https://sdn-global-live-streaming-packager-cache.3qsdn.com/13456/13456_264_live.m3u8",
+      "group": "Musik",
+      "tvg_id": ""
+    },
+    {
+      "name": "Bibel TV",
+      "url": "https://bibeltv01.iptv-playoutcenter.de/bibeltv01/bibeltv01.stream_all/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": ""
+    },
+    {
+      "name": "Welt",
+      "url": "https://w-live2weltcms.akamaized.net/hls/live/2041019/Welt-LivePGM/index.m3u8",
+      "group": "Nachrichten",
+      "tvg_id": ""
+    },
+    {
+      "name": "3Sat",
+      "url": "https://zdf-hls-18.akamaized.net/hls/live/2016501/dach/high/master.m3u8",
+      "group": "Öffentlich-rechtlich",
+      "tvg_id": ""
+    },
+    {
+      "name": "ARD Alpha",
+      "url": "https://mcdn.br.de/br/fs/ard_alpha/hls/de/master.m3u8",
+      "group": "Öffentlich-rechtlich",
+      "tvg_id": ""
+    },
+    {
+      "name": "ARD Das Erste",
+      "url": "https://daserste-live.ard-mcdn.de/daserste/live/hls/de/master.m3u8",
+      "group": "Öffentlich-rechtlich",
+      "tvg_id": ""
+    },
+    {
+      "name": "ARD ONE",
+      "url": "https://mcdn-one.ard.de/ardone/hls/master.m3u8",
+      "group": "Öffentlich-rechtlich",
+      "tvg_id": ""
+    },
+    {
+      "name": "ARD Tagesschau24",
+      "url": "https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8",
+      "group": "Öffentlich-rechtlich",
+      "tvg_id": ""
+    },
+    {
+      "name": "ARTE DE",
+      "url": "https://artesimulcast.akamaized.net/hls/live/2030993/artelive_de/index.m3u8",
+      "group": "Öffentlich-rechtlich",
+      "tvg_id": ""
+    },
+    {
+      "name": "ARTE FR",
+      "url": "https://artesimulcast.akamaized.net/hls/live/2031003/artelive_fr/index.m3u8",
+      "group": "Öffentlich-rechtlich",
+      "tvg_id": ""
+    },
+    {
+      "name": "DW (Deutsche Welle)",
+      "url": "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8",
+      "group": "Öffentlich-rechtlich",
+      "tvg_id": ""
+    },
+    {
+      "name": "KiKA",
+      "url": "https://kikageohls.akamaized.net/hls/live/2022693/livetvkika_de/master.m3u8",
+      "group": "Öffentlich-rechtlich",
+      "tvg_id": ""
+    },
+    {
+      "name": "PHOENIX",
+      "url": "http://zdf-hls-19.akamaized.net/hls/live/2016502/de/high/master.m3u8",
+      "group": "Öffentlich-rechtlich",
+      "tvg_id": ""
+    },
+    {
+      "name": "ZDF",
+      "url": "http://zdf-hls-15.akamaized.net/hls/live/2016498/de/high/master.m3u8",
+      "group": "Öffentlich-rechtlich",
+      "tvg_id": ""
+    },
+    {
+      "name": "ZDF info",
+      "url": "http://zdf-hls-17.akamaized.net/hls/live/2016500/de/high/master.m3u8",
+      "group": "Öffentlich-rechtlich",
+      "tvg_id": ""
+    },
+    {
+      "name": "ZDF neo",
+      "url": "http://zdf-hls-16.akamaized.net/hls/live/2016499/de/high/master.m3u8",
+      "group": "Öffentlich-rechtlich",
+      "tvg_id": ""
+    },
+    {
+      "name": "Dokusat",
+      "url": "https://muc3.iptv-playoutcenter.de/dokusat/dokusat1/playlist.m3u8",
+      "group": "Doku und Wissen",
+      "tvg_id": "Dokusat.de@SD"
+    },
+    {
+      "name": "iSTUFF",
+      "url": "https://relay2.cdn.fem-net.de/hls/loop/istuff_live/istuff_live-720p.m3u8",
+      "group": "Doku und Wissen",
+      "tvg_id": "iSTUFF.de@SD"
+    },
+    {
+      "name": "NRWision",
+      "url": "https://fms.nrwision.de/live/ngrp:livestreamHD.stream/playlist.m3u8",
+      "group": "Doku und Wissen",
+      "tvg_id": "NRWision.de@SD"
+    },
+    {
       "name": "Grjngo Western Movies",
       "url": "https://amogonetworx-grjngo-3-dk.samsung.wurl.tv/playlist.m3u8",
       "group": "Film und Serie",
       "tvg_id": "GrjngoWesternMovies.de@SD"
-    },
-    {
-      "name": "Nickelodeon",
-      "url": "https://ma.anixa.tv/clips/stream/nickelodeon/playlist.php",
-      "group": "Kinder",
-      "tvg_id": "Nickelodeon.de@SD"
     },
     {
       "name": "RiC",
@@ -207,28 +237,16 @@
       "tvg_id": "AdriaMusicTelevision.de@SD"
     },
     {
+      "name": "Bibel TV Musik",
+      "url": "https://bibeltv03.iptv-playoutcenter.de/bibeltv03/bibeltv03.stream_1/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "BibelTVMusik.de@SD"
+    },
+    {
       "name": "DASDING 90.8",
       "url": "https://swrdasdingvr-hls.akamaized.net/hls/live/2018681/dasdingvr/master.m3u8",
       "group": "Musik",
       "tvg_id": "DASDING908.de@SD"
-    },
-    {
-      "name": "DELUXE DANCE",
-      "url": "https://sdn-global-live-streaming-packager-cache.3qsdn.com/64733/64733_264_live.m3u8",
-      "group": "Musik",
-      "tvg_id": ""
-    },
-    {
-      "name": "DELUXE MUSIC",
-      "url": "https://sdn-global-live-streaming-packager-cache.3qsdn.com/13456/13456_264_live.m3u8",
-      "group": "Musik",
-      "tvg_id": ""
-    },
-    {
-      "name": "DELUXE RAP",
-      "url": "https://sdn-global-live-streaming-packager-cache.3qsdn.com/65183/65183_264_live.m3u8",
-      "group": "Musik",
-      "tvg_id": ""
     },
     {
       "name": "DMF",
@@ -297,10 +315,28 @@
       "tvg_id": "RTDE.de@SD"
     },
     {
-      "name": "Welt",
-      "url": "https://w-live2weltcms.akamaized.net/hls/live/2041019/Welt-LivePGM/index.m3u8",
-      "group": "Nachrichten",
-      "tvg_id": ""
+      "name": "EchtJetzt TV",
+      "url": "https://bibeltv03.iptv-playoutcenter.de/bibeltv03/bibeltv03.stream_all/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "EchtJetztTV.de@SD"
+    },
+    {
+      "name": "EWTN",
+      "url": "https://cdn3.wowza.com/1/ZUkxSDBrZHlMbjVn/ZkhNRFNZ/hls/live/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "EWTN.de@SD"
+    },
+    {
+      "name": "Light Channel",
+      "url": "http://streamer1.streamhost.org:1935/salive/lctvde/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "LightChannel.de@SD"
+    },
+    {
+      "name": "Sophia TV",
+      "url": "https://bild-und-ton.stream/sophiatv-en/smil:sophia-tv-en.smil/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "SophiaTV.de@SD"
     },
     {
       "name": "Canal Alpha Jura",
@@ -313,6 +349,18 @@
       "url": "https://canalalpha.vedge.infomaniak.com/livecast/ik:canalalpha/playlist.m3u8",
       "group": "Schweiz",
       "tvg_id": "CanalAlphaNeuchatel.ch@SD"
+    },
+    {
+      "name": "Die Neue Zeit TV",
+      "url": "https://bild-und-ton.stream/die-neue-zeit-tv-live/smil:dnz-de.smil/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "DieNeueZeitTV.ch@SD"
+    },
+    {
+      "name": "Immaculata TV",
+      "url": "https://g5nl63z8lpq6-hls-live.5centscdn.com/tvistream/a5586d8ea3b7b021120a05c60dc59876.sdp/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "ImmaculataTV.ch@SD"
     },
     {
       "name": "Radio 3i",
@@ -331,12 +379,6 @@
       "url": "https://mainstreammedia-worldoffreesportsintl-rakuten.amagi.tv/playlist.m3u8",
       "group": "Sport",
       "tvg_id": "WorldofFreesports.de@SD"
-    },
-    {
-      "name": "Allgau TV",
-      "url": "https://stream01.welocal.stream/stream/fhd-allgaeutv_25679/ngrp:stream_all/playlist.m3u8",
-      "group": "Unterhaltung",
-      "tvg_id": "AllgauTV.de@SD"
     },
     {
       "name": "Augsburg TV",
@@ -393,28 +435,10 @@
       "tvg_id": "NDRFernsehenInternational.de@SD"
     },
     {
-      "name": "Niederbayern TV",
-      "url": "https://stream03.welocal.stream/stream/sat-nby/ngrp:sat-nby.stream_all/index.m3u8",
-      "group": "Unterhaltung",
-      "tvg_id": "NiederbayernTV.de@SD"
-    },
-    {
-      "name": "Niederbayern TV Deggendorf & Straubing",
-      "url": "https://stream03.welocal.stream/stream/fhd-nbydeggendorf_99148/ngrp:stream_all/index.m3u8",
-      "group": "Unterhaltung",
-      "tvg_id": "NiederbayernTVDeggendorfStraubing.de@SD"
-    },
-    {
       "name": "Niederbayern TV Landshut",
       "url": "https://isar-tv.iptv-playoutcenter.de/isar-tv/isar-tv.stream_1/playlist.m3u8",
       "group": "Unterhaltung",
       "tvg_id": "NiederbayernTVLandshut.de@SD"
-    },
-    {
-      "name": "Niederbayern TV Passau",
-      "url": "https://stream03.welocal.stream/stream/fhd-nbypassau_49171/ngrp:stream_all/index.m3u8",
-      "group": "Unterhaltung",
-      "tvg_id": "NiederbayernTVPassau.de@SD"
     },
     {
       "name": "noa4 Hamburg",
@@ -541,6 +565,12 @@
       "url": "https://alex-stream.rosebud-media.de/bounce/alexlivetv50.smil/index.m3u8",
       "group": "Weitere",
       "tvg_id": "AlexBerlin.de@SD"
+    },
+    {
+      "name": "Bibel TV Impuls",
+      "url": "https://bibeltv02.iptv-playoutcenter.de/bibeltv02/bibeltv02.stream_1/playlist.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "BibelTVImpuls.de@SD"
     },
     {
       "name": "labor14",
@@ -675,84 +705,6 @@
       "tvg_id": "WeltderWunderTV.de@SD"
     },
     {
-      "name": "3Sat",
-      "url": "https://zdf-hls-18.akamaized.net/hls/live/2016501/dach/high/master.m3u8",
-      "group": "Öffentlich-rechtlich",
-      "tvg_id": ""
-    },
-    {
-      "name": "ARD Alpha",
-      "url": "https://mcdn.br.de/br/fs/ard_alpha/hls/de/master.m3u8",
-      "group": "Öffentlich-rechtlich",
-      "tvg_id": ""
-    },
-    {
-      "name": "ARD Das Erste",
-      "url": "https://daserste-live.ard-mcdn.de/daserste/live/hls/de/master.m3u8",
-      "group": "Öffentlich-rechtlich",
-      "tvg_id": ""
-    },
-    {
-      "name": "ARD ONE",
-      "url": "https://mcdn-one.ard.de/ardone/hls/master.m3u8",
-      "group": "Öffentlich-rechtlich",
-      "tvg_id": ""
-    },
-    {
-      "name": "ARD Tagesschau24",
-      "url": "https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8",
-      "group": "Öffentlich-rechtlich",
-      "tvg_id": ""
-    },
-    {
-      "name": "ARTE DE",
-      "url": "https://artesimulcast.akamaized.net/hls/live/2030993/artelive_de/index.m3u8",
-      "group": "Öffentlich-rechtlich",
-      "tvg_id": ""
-    },
-    {
-      "name": "ARTE FR",
-      "url": "https://artesimulcast.akamaized.net/hls/live/2031003/artelive_fr/index.m3u8",
-      "group": "Öffentlich-rechtlich",
-      "tvg_id": ""
-    },
-    {
-      "name": "DW (Deutsche Welle)",
-      "url": "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8",
-      "group": "Öffentlich-rechtlich",
-      "tvg_id": ""
-    },
-    {
-      "name": "KiKA",
-      "url": "https://kikageohls.akamaized.net/hls/live/2022693/livetvkika_de/master.m3u8",
-      "group": "Öffentlich-rechtlich",
-      "tvg_id": ""
-    },
-    {
-      "name": "PHOENIX",
-      "url": "http://zdf-hls-19.akamaized.net/hls/live/2016502/de/high/master.m3u8",
-      "group": "Öffentlich-rechtlich",
-      "tvg_id": ""
-    },
-    {
-      "name": "ZDF",
-      "url": "http://zdf-hls-15.akamaized.net/hls/live/2016498/de/high/master.m3u8",
-      "group": "Öffentlich-rechtlich",
-      "tvg_id": ""
-    },
-    {
-      "name": "ZDF info",
-      "url": "http://zdf-hls-17.akamaized.net/hls/live/2016500/de/high/master.m3u8",
-      "group": "Öffentlich-rechtlich",
-      "tvg_id": ""
-    },
-    {
-      "name": "ZDF neo",
-      "url": "http://zdf-hls-16.akamaized.net/hls/live/2016499/de/high/master.m3u8",
-      "group": "Öffentlich-rechtlich",
-      "tvg_id": ""
-    },
-    {
       "name": "Antenne Kaernten",
       "url": "https://60efd7a2b4d02.streamlock.net/a_kaernten/ngrp:livestream_all/playlist.m3u8",
       "group": "Österreich",
@@ -769,6 +721,12 @@
       "url": "http://stream.fs1.tv:8080/hls/webstream.m3u8",
       "group": "Österreich",
       "tvg_id": "FS1Salzburg.at@SD"
+    },
+    {
+      "name": "K-TV",
+      "url": "https://d1pz8zear993v8.cloudfront.net/hlsme/kathtv.m3u8",
+      "group": "Christliche Sender",
+      "tvg_id": "KTV.at@SD"
     },
     {
       "name": "KIT-TV",
@@ -835,6 +793,42 @@
       "url": "https://ms01.w24.at/W24/smil:liveevent.smil/playlist.m3u8",
       "group": "Österreich",
       "tvg_id": "W24.at@SD"
+    },
+    {
+      "name": "ORF 1",
+      "url": "https://7nyaler.streamhostingcdn.top/stream/50/index.m3u8",
+      "group": "Österreich",
+      "tvg_id": "ORF1.at@SD"
+    },
+    {
+      "name": "SAT.1 Gold",
+      "url": "https://dash4.antik.sk/live/test_sat_eins_gold_tizen/playlist.m3u8",
+      "group": "Weitere",
+      "tvg_id": "SAT1Gold.de@SD"
+    },
+    {
+      "name": "sixx",
+      "url": "https://dash4.antik.sk/live/test_sixx_tizen/playlist.m3u8",
+      "group": "Weitere",
+      "tvg_id": "sixx.de@SD"
+    },
+    {
+      "name": "Sky Sport Austria 1",
+      "url": "https://7nyaler.streamhostingcdn.top/stream/31/index.m3u8",
+      "group": "Österreich",
+      "tvg_id": "SkySportAustria1.at@SD"
+    },
+    {
+      "name": "Sky Sport Top Event",
+      "url": "https://7nyaler.streamhostingcdn.top/stream/6/index.m3u8",
+      "group": "Sport",
+      "tvg_id": "SkySportTopEvent.de@SD"
+    },
+    {
+      "name": "Sportdigital FUSSBALL",
+      "url": "https://7nyaler.streamhostingcdn.top/stream/15/index.m3u8",
+      "group": "Sport",
+      "tvg_id": "SportdigitalFUSSBALL.de@SD"
     }
   ]
 }
