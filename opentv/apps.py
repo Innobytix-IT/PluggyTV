@@ -178,16 +178,25 @@ def _linux_nach_vorn(titel_teil: str) -> tuple[bool, str]:
 #: es bleibt also keine Leiste uebrig.
 VOLLBILD = ["--app={url}", "--start-fullscreen"]
 
+#: Schalter fuer das Portal selbst - und bewusst andere.
+#:
+#: Bei den Fremd-Apps ist "--app" richtig: dort will niemand eine
+#: Adressleiste sehen. Das Portal dagegen soll zwar im Vollbild aufgehen,
+#: aber ein gewoehnliches Fenster bleiben - denn die Kiosk-Taste auf der
+#: Fernbedienung schickt F11, und F11 holt die Leisten nur dort zurueck.
+#: Ein App-Fenster haette nichts zurueckzuholen.
+#:
+#: "--start-fullscreen" ist genau das, was F11 beim Start taete. Gemessen:
+#: es wirkt auch dann, wenn der Browser schon laeuft - das neue Fenster kam
+#: mit 1920x1080 auf einem 1920x1080-Schirm.
+PORTAL = ["{url}", "--start-fullscreen"]
+
+#: In dieser Reihenfolge wird gesucht. Edge und Chrome zuerst, weil sie
+#: Widevine mitbringen; ohne das bleibt bei Joyn und Netflix das Bild
+#: schwarz.
 BROWSER = {
-    "Windows": [
-        ("msedge", VOLLBILD),
-        ("chrome", VOLLBILD),
-    ],
-    "Linux": [
-        ("google-chrome", VOLLBILD),
-        ("chromium", VOLLBILD),
-        ("chromium-browser", VOLLBILD),
-    ],
+    "Windows": ["msedge", "chrome"],
+    "Linux": ["google-chrome", "chromium", "chromium-browser"],
 }
 
 #: Zusaetzliche Schalter fuer jeden Start.
@@ -198,6 +207,22 @@ GEMEINSAM = [
     "--no-default-browser-check",
 ]
 
+
+#: Nur fuer die Fremd-Apps - und ausdruecklich NICHT fuer das Portal.
+#:
+#: Erweiterungen oeffnen eigene Fenster. Beim Anwender lagen sechzehn im
+#: Profil (Edge hatte sie ueber sein Konto hineinsynchronisiert), und eine
+#: davon stellte beim Start ein zweites Fenster vor Netflix. Solange das
+#: dort stand, war das Vollbild keines: gemessen 1920x1079 statt 1920x1080 -
+#: der eine fehlende Bildpunkt genuegte, damit Windows die Taskleiste
+#: darueber legte.
+#:
+#: Ohne Erweiterungen: ein Fenster, 1920x1080, Taskleiste weg.
+#:
+#: Das Portal bekommt diesen Schalter nicht. Es laeuft im gewoehnlichen
+#: Profil des Anwenders, und dort ungefragt die Erweiterungen abzuschalten
+#: waere ein Uebergriff.
+OHNE_BEIWERK = ["--disable-extensions"]
 
 #: Eigener Profilordner - zugleich das Erkennungsmerkmal unserer Fenster.
 PROFIL = Path(os.path.expanduser("~")) / ".opentv-kiosk"
@@ -294,12 +319,13 @@ class AppLauncher:
         if not eintraege:
             return False, f"Kein Browser fuer {platform.system()} hinterlegt"
 
-        for befehl, schalter in eintraege:
+        for befehl in eintraege:
             pfad = shutil.which(befehl) or _windows_pfad(befehl)
             if not pfad:
                 continue
-            argumente = ([pfad] + [a.format(url=url) for a in schalter]
-                         + GEMEINSAM + [f"--user-data-dir={PROFIL}"])
+            argumente = ([pfad] + [a.format(url=url) for a in VOLLBILD]
+                         + GEMEINSAM + OHNE_BEIWERK
+                         + [f"--user-data-dir={PROFIL}"])
             try:
                 subprocess.Popen(argumente)
             except OSError as exc:
@@ -319,7 +345,8 @@ class AppLauncher:
             try:
                 subprocess.Popen(["open", "-na", anwendung, "--args"]
                                  + [a.format(url=url) for a in VOLLBILD]
-                                 + [f"--user-data-dir={PROFIL}"] + GEMEINSAM)
+                                 + [f"--user-data-dir={PROFIL}"]
+                                 + GEMEINSAM + OHNE_BEIWERK)
             except OSError:
                 continue
             with self._lock:
@@ -390,6 +417,49 @@ class AppLauncher:
             with self._lock:
                 self._name = ""
         return ok, meldung
+
+
+def portal_oeffnen(url: str) -> bool:
+    """Das TV-Portal oeffnen - gleich im Vollbild.
+
+    Ein Fernseher zeigt beim Einschalten ein Bild, keine Adressleiste. Bisher
+    ging hier "webbrowser.open" auf, und der Anwender sah zuerst ein
+    gewoehnliches Browserfenster mit Reitern, Lesezeichen und allem, was
+    sonst noch am Rand steht - und musste erst zur Fernbedienung greifen.
+
+    Wer den Browser doch sehen will, drueckt weiterhin die Kiosk-Taste; sie
+    schickt F11 und schaltet in beide Richtungen. Nur die Grundstellung
+    aendert sich.
+
+    Gibt False zurueck, wenn kein Browser dieser Familie zu finden war. Dann
+    bleibt dem Aufrufer der gewoehnliche Weg - besser ein Fenster mit
+    Leisten als gar keins.
+    """
+    if platform.system() == "Darwin":
+        for anwendung in ("Google Chrome", "Microsoft Edge", "Chromium"):
+            try:
+                subprocess.Popen(["open", "-na", anwendung, "--args"]
+                                 + [a.format(url=url) for a in PORTAL]
+                                 + GEMEINSAM)
+            except OSError:
+                continue
+            log.info("Portal im Vollbild geoeffnet (%s)", anwendung)
+            return True
+        return False
+
+    for befehl in BROWSER.get(platform.system(), []):
+        pfad = shutil.which(befehl) or _windows_pfad(befehl)
+        if not pfad:
+            continue
+        try:
+            subprocess.Popen([pfad] + [a.format(url=url) for a in PORTAL]
+                             + GEMEINSAM)
+        except OSError as exc:
+            log.warning("%s liess sich nicht starten: %s", befehl, exc)
+            continue
+        log.info("Portal im Vollbild geoeffnet (%s)", befehl)
+        return True
+    return False
 
 
 # --- Prozesse finden und beenden --------------------------------------------

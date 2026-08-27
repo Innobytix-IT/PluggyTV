@@ -498,6 +498,12 @@ def open_portal(config, tv) -> None:
             time.sleep(0.25)
 
         try:
+            # Erst der Weg, der im Vollbild aufgeht. Klappt der nicht - kein
+            # Chromium-Browser da -, tut es auch der gewoehnliche.
+            from .apps import portal_oeffnen
+
+            if portal_oeffnen(ziel):
+                return
             if webbrowser.open(ziel, new=1):
                 log.info("TV-Portal geoeffnet: %s", ziel)
             else:
