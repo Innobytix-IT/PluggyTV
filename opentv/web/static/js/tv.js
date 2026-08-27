@@ -1990,26 +1990,33 @@
     const felder = $("#row-actions");
     felder.innerHTML = "";
 
+    // Was auf diesem Sender gerade laeuft. Steht nichts im Programm, wird
+    // eben ab jetzt aufgenommen - ohne Titel, aber es geht.
+    const laeuft = Programm.jetzt(kanal.name);
+
     const eintraege = [
-      { sym: "★", feld: "favourite", wert: !kanal.favourite,
+      { sym: "⏺", klasse: "rec", text: "Aufnehmen",
+        sub: laeuft ? `${escape(laeuft.title)} – der Anfang fehlt dann`
+                    : "ab jetzt, bis Sie die Aufnahme beenden",
+        tun: () => Aufnahmen.aufnehmen(kanal.name, laeuft) },
+      { sym: "★",
         text: kanal.favourite ? "Favorit aufheben" : "Als Favorit merken",
         sub: kanal.favourite ? "steht dann nicht mehr ganz oben"
-                             : "steht dann ganz oben in der Liste" },
-      { sym: kanal.hidden ? "👁" : "🚫", feld: "hidden", wert: !kanal.hidden,
+                             : "steht dann ganz oben in der Liste",
+        tun: () => setFlagRemote(kanal.name, "favourite", !kanal.favourite, true) },
+      { sym: kanal.hidden ? "👁" : "🚫",
         text: kanal.hidden ? "Wieder einblenden" : "Ausblenden",
         sub: kanal.hidden ? "erscheint dann wieder in der Liste"
-                          : "verschwindet aus der Liste, bleibt aber erhalten" },
+                          : "verschwindet aus der Liste, bleibt aber erhalten",
+        tun: () => setFlagRemote(kanal.name, "hidden", !kanal.hidden, true) },
     ];
 
     eintraege.forEach((e) => {
       const knopf = document.createElement("button");
       knopf.className = "rowact";
-      knopf.innerHTML = `<span class="sym">${e.sym}</span>` +
+      knopf.innerHTML = `<span class="sym ${e.klasse || ""}">${e.sym}</span>` +
                         `<span>${e.text}<span class="sub">${e.sub}</span></span>`;
-      knopf.addEventListener("click", () => {
-        closeRowMenu();
-        setFlagRemote(kanal.name, e.feld, e.wert, true);
-      });
+      knopf.addEventListener("click", () => { closeRowMenu(); e.tun(); });
       felder.appendChild(knopf);
     });
 

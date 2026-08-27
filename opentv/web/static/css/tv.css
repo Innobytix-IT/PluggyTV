@@ -457,6 +457,8 @@ body.collapsed #epgnow { bottom: 20px; }
 }
 .rowact:active { background: var(--surface); }
 .rowact .sym { font-size: 1.35rem; width: 28px; text-align: center; flex: 0 0 auto; }
+/* Rot steht in OpenTV ueberall fuer Aufnahme - auch hier. */
+.rowact .sym.rec { color: var(--danger); }
 .rowact .sub { display: block; font-size: .74rem; color: var(--text-dim); margin-top: 2px; }
 #import-result.ok { color: var(--ok); }
 #import-result.bad { color: #ff8a80; }
