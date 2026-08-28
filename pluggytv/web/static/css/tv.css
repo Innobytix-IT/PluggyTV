@@ -147,7 +147,28 @@ body.nohandle #handle { display: none; }
   display: flex;
   flex-direction: column;
   min-height: 0;
-  transition: margin-right .25s ease;
+
+  /* Kein Uebergang auf margin-right - so schoen das Hineingleiten war.
+   *
+   * An dieser Eigenschaft haengt, ob die Senderliste zu sehen ist. Und ein
+   * Uebergang haelt waehrend seines Laufs den Startwert fest. Steht seine
+   * Uhr still, bleibt der Startwert stehen: die Liste ist sichtbar,
+   * obwohl "collapsed" gesetzt ist und die Regel greift.
+   *
+   * Genau das war der Fehler, dem wir einen ganzen Abend nachgejagt sind.
+   * Gemessen im Browser des Anwenders: CSSTransition auf margin-right,
+   * Zustand "running", currentTime 0 - eingefroren. Chrome haelt
+   * Animationsuhren an, wenn ein Fenster verdeckt ist oder als nicht
+   * sichtbar gilt; am Fernseher ist das der Normalfall.
+   *
+   * Der verraeterische Hinweis kam vom Anwender: der Griff war weg, die
+   * Liste da. Der Griff wird ueber "display" geschaltet, ohne Uebergang -
+   * er verschwand sofort. Die Liste haing im eingefrorenen Uebergang fest.
+   *
+   * Sichtbarkeit darf nicht von einer Animation abhaengen. Die Liste
+   * springt jetzt, statt zu gleiten - und steht dafuer immer dort, wo sie
+   * hingehoert.
+   */
 }
 body.portal.collapsed #sidebar { margin-right: -400px; }
 
