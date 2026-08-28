@@ -132,8 +132,15 @@ body.no-video #screen-area { display: none; }
 /* --- Bedienfeld ----------------------------------------------------------- */
 
 #controls {
-  flex: 0 0 58%;
-  min-height: 0;
+  /* Mindestens 58 Prozent - aber mehr, wenn die Tasten mehr brauchen.
+     Vorher stand hier eine starre Zuteilung. Passte der Inhalt nicht
+     hinein, scrollte die Flaeche, und die oberste Tastenreihe verschwand
+     nach oben aus dem Bild: man drueckte auf halbe Knoepfe. Jetzt nimmt
+     sich das Bedienfeld, was es braucht, und der Bildausschnitt darueber
+     gibt den Platz her - auf einer Fernbedienung sind die Tasten
+     wichtiger als die Vorschau. */
+  flex: 0 0 auto;
+  min-height: 58%;
   background: var(--panel);
   display: flex;
   flex-direction: column;

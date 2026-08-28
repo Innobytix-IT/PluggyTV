@@ -63,6 +63,17 @@
     }
 
     setInterval(pruefen, 60000);
+
+    // Und immer dann, wenn die Seite wieder sichtbar wird.
+    //
+    // Der Takt oben steht still, solange das Handy schlaeft. Wer entsperrt
+    // und sofort eine Taste drueckt, arbeitet sonst noch minutenlang mit dem
+    // alten Stand - und es sieht aus, als sei eine Korrektur wirkungslos.
+    // Genau diesen Eindruck hatte der Anwender.
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) pruefen();
+    });
+
     pruefen();
   }
 
@@ -809,11 +820,11 @@
       // Im Vorgänger stand immer nur "TV" auf dem Knopf, unabhängig vom Modus.
       if (display.tv_mode) {
         icon.innerHTML = "&#128187;";
-        label.textContent = "Zurück auf Notebook + TV";
+        label.textContent = "Notebook + TV";
         btn.classList.add("pressed");
       } else {
         icon.innerHTML = "&#128250;";
-        label.textContent = "Nur Fernseher (Display aus)";
+        label.textContent = "Nur TV";
         btn.classList.remove("pressed");
       }
     },
