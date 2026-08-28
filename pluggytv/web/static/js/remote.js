@@ -713,8 +713,29 @@
         wiederholStart(el);
       });
 
-      ["pointerup", "pointercancel", "pointerleave"].forEach((art) =>
+      ["pointerup", "pointercancel", "pointerleave",
+       "touchend", "touchcancel"].forEach((art) =>
         document.addEventListener(art, wiederholStop));
+
+      /* Und immer dann, wenn die Seite aus dem Blick geraet.
+       *
+       * Bisher endete die Wiederholung nur, wenn der Finger sich meldete.
+       * Sperrt jemand mitten im Druecken das Handy, oder wechselt er die
+       * App, kommt dieses pointerup nie - der Takt laeuft weiter. Im
+       * Hintergrund drosselt der Browser ihn auf etwa einen Schlag je
+       * Minute, und jeder Schlag loest die Taste erneut aus.
+       *
+       * Bei den Pfeiltasten hiess das: der Auswahlbalken wandert von selbst
+       * weiter, und weil Hoch/Runter die Senderliste absichtlich
+       * einblenden, schiebt sie sich am Fernseher immer wieder ins Bild -
+       * ohne dass jemand etwas angefasst haette. Genau so wurde es
+       * gemeldet, und der Balken stand entsprechend weit vom laufenden
+       * Sender entfernt. */
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) wiederholStop();
+      });
+      window.addEventListener("blur", wiederholStop);
+      window.addEventListener("pagehide", wiederholStop);
 
       document.addEventListener("click", (e) => {
         const el = e.target.closest(AUSWAHL);
