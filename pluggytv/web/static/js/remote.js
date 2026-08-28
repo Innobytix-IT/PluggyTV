@@ -274,6 +274,33 @@
       }
     },
 
+    /** Verbindung absichtlich aufgeben, wenn die Seite aus dem Blick geraet.
+     *
+     * Der Grund ist ein gemeldeter Fehler, der wie ein Geist aussah: die
+     * Senderliste am Fernseher blendete sich Minuten nach dem Weglegen des
+     * Handys von selbst wieder ein. Im Protokoll kam der zugehoerige Befehl
+     * 73 Sekunden nach dem letzten Tastendruck an.
+     *
+     * Die Erklaerung liegt unterhalb des Browsers: ein abgeschicktes Paket
+     * liegt im Sendepuffer des Telefons, wenn das Funkmodul einschlaeft, und
+     * geht erst hinaus, wenn es wieder aufwacht. Beim Server trifft es dann
+     * ein, als waere die Taste gerade gedrueckt worden - nur eben zu einem
+     * Zeitpunkt, an dem niemand mehr etwas anfassen wollte.
+     *
+     * Wird die Verbindung dagegen geschlossen, verwirft das Betriebssystem
+     * den Rest. Was nicht rausging, geht auch spaeter nicht raus. Beim
+     * Aufwachen wird ohnehin neu verbunden.
+     */
+    schlafen() {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+      const alt = this.ws;
+      this.ws = null;
+      if (!alt) return;
+      try { alt.onclose = null; alt.close(); } catch (err) { /* schon zu */ }
+      this.setState("off", "getrennt");
+    },
+
     /** Sofort neu verbinden statt auf den naechsten Wiederholungsversuch zu warten.
      *
      * Mit hart=true auch dann, wenn der Browser die Verbindung noch fuer
@@ -1029,7 +1056,10 @@
    * reichlich - eine Antwort braucht dort Millisekunden.
    */
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) return;
+    // Geht die Seite aus dem Blick, wird die Verbindung aufgegeben - siehe
+    // Link.schlafen(). Sonst koennte ein noch nicht abgeschickter
+    // Tastendruck Minuten spaeter beim Fernseher landen.
+    if (document.hidden) { Link.schlafen(); return; }
     Link.retry = 0;
     if (!Link.open) { Link.connect(); return; }
 
