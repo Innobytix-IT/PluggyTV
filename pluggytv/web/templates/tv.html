@@ -21,6 +21,24 @@
 </head>
 <body class="portal">
 
+  <script>
+    /* Eingeklappte Liste sofort wiederherstellen - vor dem ersten Bild.
+       Bisher geschah das am Ende von tv.js. Zwischen dem Aufbau der Seite
+       und dieser Zeile lag die Liste sichtbar im Bild und rutschte dann
+       weg. Bei einem gewoehnlichen Start faellt das kaum auf; laedt die
+       Seite aber neu, weil neuer Code bereitsteht, sieht es aus, als
+       schoebe sich die Liste von selbst wieder herein - ohne dass jemand
+       etwas gedrueckt haette. Genau so wurde es gemeldet.
+       Hier steht es inline und ohne Abhaengigkeit: was danach kommt, darf
+       beliebig lange dauern. */
+    try {
+      if (JSON.parse(localStorage.getItem("pluggytv.collapsed")))
+        document.body.classList.add("collapsed");
+      if (JSON.parse(localStorage.getItem("pluggytv.nohandle")))
+        document.body.classList.add("nohandle");
+    } catch (e) { /* kein Speicher, kein Zustand - dann eben sichtbar */ }
+  </script>
+
   <div id="stage">
     <!-- controls: die eingebauten Bedienelemente des Browsers. Sie waren im
          alten Portal da und werden am Surface direkt benutzt - Pause,

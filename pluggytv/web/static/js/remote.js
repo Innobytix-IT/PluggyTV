@@ -820,7 +820,7 @@
       // Im Vorgänger stand immer nur "TV" auf dem Knopf, unabhängig vom Modus.
       if (display.tv_mode) {
         icon.innerHTML = "&#128187;";
-        label.textContent = "Notebook + TV";
+        label.textContent = "Notebook";
         btn.classList.add("pressed");
       } else {
         icon.innerHTML = "&#128250;";
