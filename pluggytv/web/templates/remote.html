@@ -6,6 +6,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#111111">
+
+  {# Vom Startbildschirm aus laeuft die Fernbedienung ohne Browserleisten -
+     das Gegenstueck zu F11, das es auf dem Handy nicht gibt. Android liest
+     dafuer das Manifest, das iPhone die apple-Zeilen darunter; beides wird
+     gebraucht, sonst startet es auf einem der beiden Systeme doch wieder
+     im Browserrahmen. #}
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+  <link rel="icon" href="{{ url_for('static', filename='icons/favicon.png') }}" sizes="64x64">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="PluggyTV">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
   <title>PluggyTV</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
