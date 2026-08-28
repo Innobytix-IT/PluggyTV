@@ -263,12 +263,30 @@
       }
     },
 
-    /** Sofort neu verbinden statt auf den naechsten Wiederholungsversuch zu warten. */
-    wakeUp() {
-      if (this.open || this.waking) return;
+    /** Sofort neu verbinden statt auf den naechsten Wiederholungsversuch zu warten.
+     *
+     * Mit hart=true auch dann, wenn der Browser die Verbindung noch fuer
+     * offen haelt. Das ist der Fall, der die Fernbedienung nach dem Sperren
+     * des Handys tot zuruecklaesst: der Socket steht auf OPEN, es fliesst
+     * aber nichts mehr. heartbeat() erkannte das nach drei unbeantworteten
+     * Lebenszeichen richtig - und rief dann wakeUp(), das wegen genau dieses
+     * OPEN sofort wieder zurueckkehrte. Erkannt, nie repariert; es half nur
+     * das Neuladen der Seite.
+     */
+    wakeUp(hart) {
+      if (this.waking) return;
+      if (this.open && !hart) return;
       // Baut gerade schon eine Verbindung auf - abwarten statt eine zweite
       // danebenzustellen.
       if (this.ws && this.ws.readyState === WebSocket.CONNECTING) return;
+
+      // Einen scheinbar offenen Socket erst wegraeumen. Ohne das laesst die
+      // Sperre in connect() keine neue Verbindung zu.
+      if (this.ws && hart) {
+        const tot = this.ws;
+        this.ws = null;
+        try { tot.onclose = null; tot.close(); } catch (err) { /* schon zu */ }
+      }
 
       this.waking = true;
       this.setState("warn", "Verbindung weg – verbinde neu…");
@@ -306,9 +324,9 @@
       if (!this.open) return;
       if (this.pongPending >= 3) {
         // Drei Lebenszeichen ohne Antwort: die Gegenstelle ist weg, auch wenn
-        // der Browser die Verbindung noch fuer offen haelt.
+        // der Browser die Verbindung noch fuer offen haelt. Deshalb hart.
         this.pongPending = 0;
-        this.wakeUp();
+        this.wakeUp(true);
         return;
       }
       this.ping();
@@ -966,13 +984,28 @@
   document.addEventListener("gesturestart", (e) => e.preventDefault());
   document.addEventListener("contextmenu", (e) => e.preventDefault());
 
-  // Nach dem Aufwachen aus dem Standby sofort neu verbinden, statt auf den
-  // naechsten Wiederholungsversuch zu warten.
+  /* Nach dem Entsperren nicht dem Browser glauben, sondern nachfragen.
+   *
+   * Die alte Bedingung lautete "nur wenn die Verbindung sichtbar zu ist".
+   * Nach dem Sperren des Handys ist sie das aber gerade nicht: der Socket
+   * steht auf OPEN und ist trotzdem tot. Es geschah also nichts, und die
+   * Fernbedienung blieb stumm, bis jemand die Seite neu lud.
+   *
+   * Jetzt wird beim Aufwachen ein Lebenszeichen geschickt. Kommt binnen
+   * anderthalb Sekunden keine Antwort, war die Verbindung tot und wird
+   * erzwungen neu aufgebaut. Anderthalb Sekunden sind im eigenen WLAN
+   * reichlich - eine Antwort braucht dort Millisekunden.
+   */
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && !Link.open) {
-      Link.retry = 0;
-      Link.connect();
-    }
+    if (document.hidden) return;
+    Link.retry = 0;
+    if (!Link.open) { Link.connect(); return; }
+
+    Link.pongPending = 0;
+    Link.ping();
+    setTimeout(() => {
+      if (Link.pongPending > 0) Link.wakeUp(true);
+    }, 1500);
   });
 
   // Lebenszeichen unabhaengig vom Bildstrom - siehe Link.heartbeat().

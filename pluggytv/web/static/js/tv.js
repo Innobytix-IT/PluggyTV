@@ -2406,10 +2406,22 @@
   if (load("pluggytv.collapsed", false)) document.body.classList.add("collapsed");
   if (load("pluggytv.nohandle", false)) document.body.classList.add("nohandle");
 
-  // Wer das Vollbild mit Esc verlaesst, soll die Liste zurueckbekommen -
-  // sonst bliebe sie eingeklappt und man sucht den Griff.
+  /* Verlaesst der Browser das Vollbild, kommt der Griff zurueck - die Liste
+   * nicht.
+   *
+   * Vorher wurde hier die ganze Senderliste wieder eingeblendet. Das war als
+   * Rettungsleine gedacht: wer mit Esc aus dem Vollbild geht, soll nicht vor
+   * einem Bild ohne jede Bedienung stehen. Es hat aber mehr genommen als
+   * gegeben, denn "fullscreenchange" feuert bei JEDEM Verlassen - auch wenn
+   * bloss ein anderes Fenster den Fokus nimmt. Wer die Liste per
+   * Fernbedienung weggeschaltet hatte, sah sie kurz darauf von selbst
+   * zurueckkommen, ohne etwas gedrueckt zu haben. Seit das Portal ohnehin im
+   * Vollbild startet, passiert das staendig.
+   *
+   * Der Griff allein erfuellt denselben Zweck: er ist der Weg zurueck, und
+   * er nimmt keine Entscheidung zurueck, die der Anwender getroffen hat. */
   document.addEventListener("fullscreenchange", () => {
-    if (!document.fullscreenElement) setSidebar(true);
+    if (!document.fullscreenElement) setHandle(true);
   });
 
   $("#filter").addEventListener("input", renderChannels);

@@ -46,7 +46,15 @@
 * { box-sizing: border-box; }
 
 html, body {
-  height: 100%;
+  /* 100% meint auf dem Handy die Flaeche HINTER der Adressleiste. Die Seite
+     wird damit hoeher als das, was man sieht, und unten faellt eine
+     Tastenreihe heraus - genau so gemeldet. "dvh" ist die Hoehe, die
+     tatsaechlich sichtbar ist, und waechst mit, wenn der Browser seine
+     Leisten einklappt. Die vh-Zeile davor bleibt als Rueckfall fuer aeltere
+     Browser stehen; sie wird von der naechsten ueberschrieben, wo dvh
+     bekannt ist. */
+  height: 100vh;
+  height: 100dvh;
   margin: 0;
   background: var(--bg);
   color: var(--text);
