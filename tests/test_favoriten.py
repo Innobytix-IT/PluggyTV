@@ -27,7 +27,7 @@ from pathlib import Path
 WURZEL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(WURZEL))
 
-from opentv.channels import ChannelStore          # noqa: E402
+from pluggytv.channels import ChannelStore          # noqa: E402
 
 fehler: list[str] = []
 
@@ -48,7 +48,7 @@ def pruefe(name: str, ist, soll) -> None:
 
 quelle = WURZEL / "channels.json"
 if not quelle.exists():
-    quelle = WURZEL / "opentv" / "data" / "channels.json"
+    quelle = WURZEL / "pluggytv" / "data" / "channels.json"
 
 ziel = Path(tempfile.mkdtemp()) / "channels.json"
 shutil.copy(quelle, ziel)

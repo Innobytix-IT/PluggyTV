@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8">
-  <meta name="opentv-assets" content="{{ assets }}">
+  <meta name="pluggytv-assets" content="{{ assets }}">
   <!-- Keine Herkunftsangabe an fremde Server.
        Gemessen an einem Anbieter der Sky-Sender: mit dem Verweis
        "http://localhost:5000/" antwortet er mit 403, ohne Verweis mit 200.
@@ -14,7 +14,7 @@
        ohnehin niemandem sonst. -->
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OpenTV &ndash; TV-Portal</title>
+  <title>PluggyTV &ndash; TV-Portal</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/tv.css') }}">
 </head>
@@ -187,7 +187,7 @@
       <h2>Sender hinzuf&uuml;gen</h2>
       <p>Hier geht beides: die Adresse einer <b>Senderliste</b> (M3U) &ndash; oder
          die Adresse eines <b>einzelnen Streams</b>. Was davon es ist, erkennt
-         OpenTV selbst. Sender, die es schon gibt, werden
+         PluggyTV selbst. Sender, die es schon gibt, werden
          &uuml;bersprungen.</p>
       <input type="text" id="import-url"
              placeholder="https://&hellip;/playlist.m3u  oder  https://&hellip;/index.m3u8">

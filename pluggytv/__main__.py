@@ -1,4 +1,4 @@
-"""Startpunkt: python -m opentv
+"""Startpunkt: python -m pluggytv
 
 Kuemmert sich um Protokollierung, Konfiguration, den Startbildschirm in der
 Konsole, den schwebenden Umschaltknopf und das saubere Beenden.
@@ -23,7 +23,7 @@ from pathlib import Path
 from . import __version__, autostart
 from .config import Config, app_dir, generate_pin
 
-log = logging.getLogger("opentv")
+log = logging.getLogger("pluggytv")
 
 
 def local_addresses(port: int) -> list[str]:
@@ -106,7 +106,7 @@ def print_banner(config: Config, urls: list[str], show_qr: bool,
 
     line = "=" * 62
     print(f"\n{line}")
-    print(f"  OpenTV {__version__}")
+    print(f"  PluggyTV {__version__}")
     print(line)
     print("\n  Adresse im Handy-Browser:")
     if name:
@@ -153,7 +153,7 @@ def setup_logging(verbose: bool) -> None:
     # Aufgabenplanung gibt es kein Konsolenfenster - ohne diese Datei bliebe
     # voellig unsichtbar, warum etwas nicht laeuft.
     try:
-        handlers.append(logging.FileHandler(app_dir() / "opentv.log",
+        handlers.append(logging.FileHandler(app_dir() / "pluggytv.log",
                                             encoding="utf-8"))
     except OSError:
         pass
@@ -173,7 +173,7 @@ def setup_logging(verbose: bool) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="opentv",
+        prog="pluggytv",
         description="Fernsteuerung fuer Windows, macOS und Linux ueber den Handy-Browser.",
     )
     parser.add_argument("--port", type=int, help="Port (Standard 5000)")
@@ -259,7 +259,7 @@ def run_autostart(action: str, argv: list[str]) -> int:
             for eintrag in alt:
                 print(f"    - {eintrag}")
             print("\n  Achtung: Laeuft die alte Fassung weiter, belegt sie den Port,")
-            print("  und OpenTV kann nicht starten. Am besten dort deaktivieren.")
+            print("  und PluggyTV kann nicht starten. Am besten dort deaktivieren.")
     print()
     return 0 if ergebnis.ok else 1
 
@@ -370,7 +370,7 @@ def main(argv: list[str] | None = None) -> int:
         capture.stop()
         watcher.stop()
         log.error("Port %d ist belegt (%s)", config.server.port, grund)
-        log.error("Vermutlich laeuft OpenTV bereits. Beenden mit stop.bat, "
+        log.error("Vermutlich laeuft PluggyTV bereits. Beenden mit stop.bat, "
                   "oder mit --port einen anderen Port waehlen.")
         if has_console():
             print()
@@ -556,7 +556,7 @@ def report_start_failure(exc: BaseException, config, capture, watcher) -> int:
         log.error("Port %d ist belegt.", config.server.port)
         log.error("Haeufigste Ursache: eine aeltere Fassung der Fernbedienung "
                   "laeuft noch (Aufgabenplanung oder Autostart-Ordner).")
-        log.error("Pruefen mit:  python -m opentv autostart status")
+        log.error("Pruefen mit:  python -m pluggytv autostart status")
         log.error("Oder mit --port einen anderen Port waehlen.")
     return 1
 

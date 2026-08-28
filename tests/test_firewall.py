@@ -2,7 +2,7 @@
 
     python tests/test_firewall.py
 
-Entwickelt wird auf Windows, laufen soll OpenTV aber auch auf einem
+Entwickelt wird auf Windows, laufen soll PluggyTV aber auch auf einem
 Raspberry Pi, einem Mac und einem beliebigen Linux-Rechner. Die Zweige fuer
 diese Systeme kann hier niemand ausfuehren - also werden sie nachgestellt:
 die Antworten der Systembefehle werden untergeschoben, und geprueft wird,
@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from opentv import firewall          # noqa: E402
+from pluggytv import firewall          # noqa: E402
 
 #: Alle Felder, die ein Bericht haben MUSS - egal, welcher Weg ihn erzeugt
 #: hat. Fehlt eines, faellt das sonst erst in der Anzeige auf, und zwar als

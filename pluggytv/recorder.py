@@ -242,7 +242,7 @@ class Recorder:
         ziel = Path(neuer).expanduser()
         try:
             ziel.mkdir(parents=True, exist_ok=True)
-            probe = ziel / ".opentv-schreibprobe"
+            probe = ziel / ".pluggytv-schreibprobe"
             probe.write_text("ok", encoding="utf-8")
             probe.unlink()
         except OSError as exc:
@@ -445,7 +445,7 @@ class Recorder:
     def _anwerfen(self, auftrag: Auftrag) -> None:
         ziel = self._dateiname(auftrag)
         befehl = [ffmpeg_pfad(), "-hide_banner", "-loglevel", "error",
-                  "-user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OpenTV/10",
+                  "-user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PluggyTV/10",
                   "-i", auftrag.url,
                   # Bild wird durchgereicht, Ton neu kodiert.
                   #
@@ -481,7 +481,7 @@ class Recorder:
 
             # War der Rechner zur Sendezeit aus, ist die Sendung vorbei, bevor
             # die Wache das erste Mal hinsieht. Ohne diese Pruefung nahm
-            # OpenTV dann fuenf Sekunden vom laufenden Programm auf - der
+            # PluggyTV dann fuenf Sekunden vom laufenden Programm auf - der
             # Mindestwert unten - und trug das als "fertig" ein. Eine
             # verpasste Sendung als erledigt zu melden ist schlimmer, als sie
             # zu verpassen: man merkt es erst beim Ansehen.

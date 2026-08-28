@@ -1,0 +1,1376 @@
+19:48:50 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+19:48:50 INFO    opentv.channels        144 Sender geladen aus channels.json
+19:48:50 INFO    opentv.grabbers        Aufnahme ueber mss
+19:48:50 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+19:48:52 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+19:48:54 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+19:48:55 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+19:49:09 INFO    opentv.tv              Portalseite 2 getrennt
+19:49:09 INFO    opentv.tv              Portalseite 1 getrennt
+19:49:10 INFO    opentv.tv              Portalseite 3 verbunden (1 insgesamt)
+19:49:10 INFO    opentv.tv              Portalseite 4 verbunden (2 insgesamt)
+19:49:27 INFO    opentv.tv              Portalseite 3 getrennt
+19:49:42 INFO    opentv.security        Neue Sitzung fuer 192.168.152.22, gueltig bis 24.08.2026 07:49
+19:50:02 INFO    opentv.tv              Portalseite 4 getrennt
+19:50:03 INFO    opentv.tv              Portalseite 5 verbunden (1 insgesamt)
+19:50:14 INFO    opentv.server          Verbindung geschlossen (0 Bilder, 0.0 MB gesendet)
+19:51:04 INFO    opentv.server          Verbindung geschlossen (1212 Bilder, 54.4 MB gesendet)
+19:51:05 INFO    opentv.tv              Portalseite 6 verbunden (2 insgesamt)
+17:26:43 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+17:26:43 INFO    opentv.grabbers        Aufnahme ueber mss
+17:26:44 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:26:46 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:27:47 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+17:27:47 INFO    opentv.grabbers        Aufnahme ueber mss
+17:27:49 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:27:50 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:28:17 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+17:28:17 INFO    opentv.grabbers        Aufnahme ueber mss
+17:28:18 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:28:19 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:28:20 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+17:28:20 INFO    opentv.grabbers        Aufnahme ueber mss
+17:28:22 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:28:23 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:28:28 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+17:28:28 INFO    opentv.grabbers        Aufnahme ueber mss
+17:28:29 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:28:30 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:29:01 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+17:29:01 INFO    opentv.grabbers        Aufnahme ueber mss
+17:29:02 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:29:03 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:29:57 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+17:29:57 INFO    opentv.grabbers        Aufnahme ueber mss
+17:29:59 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:30:00 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:30:04 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+17:30:04 INFO    opentv.grabbers        Aufnahme ueber mss
+17:30:06 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:30:07 INFO    opentv.channels        144 Sender geladen aus channels.json
+22:01:00 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+22:01:00 INFO    opentv.channels        144 Sender geladen aus channels.json
+22:01:01 INFO    opentv.grabbers        Aufnahme ueber mss
+22:01:01 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+22:01:03 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.181.6)
+22:01:40 INFO    opentv.epg             Programmdaten: 1119 Sender, 131212 Sendungen in 37.9 s
+22:02:08 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+22:03:28 WARNING opentv.security        Falsche PIN von 192.168.181.6 - noch 4 Versuche
+22:04:48 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+22:04:48 INFO    opentv.grabbers        Aufnahme ueber mss
+22:04:48 INFO    opentv.channels        144 Sender geladen aus channels.json
+14:19:15 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+14:19:15 INFO    opentv.channels        144 Sender geladen aus channels.json
+14:19:16 INFO    opentv.grabbers        Aufnahme ueber mss
+14:19:16 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+14:19:18 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.6.6)
+14:19:45 INFO    opentv.epg             Programmdaten: 1117 Sender, 127730 Sendungen in 26.2 s
+14:20:13 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+14:25:21 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+14:25:21 INFO    opentv.channels        144 Sender geladen aus channels.json
+14:25:21 INFO    opentv.grabbers        Aufnahme ueber mss
+14:25:21 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+14:25:23 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.6.6)
+14:25:23 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+14:25:49 INFO    opentv.epg             Programmdaten: 1117 Sender, 127730 Sendungen in 26.2 s
+14:34:14 INFO    opentv.tv              Portalseite 1 getrennt
+14:34:16 INFO    opentv.tv              Portalseite 2 verbunden (1 insgesamt)
+14:35:16 INFO    opentv.tv              Portalseite 2 getrennt
+14:35:17 INFO    opentv.tv              Portalseite 3 verbunden (1 insgesamt)
+14:36:18 INFO    opentv.tv              Portalseite 3 getrennt
+14:36:19 INFO    opentv.tv              Portalseite 4 verbunden (1 insgesamt)
+14:36:35 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+14:36:35 INFO    opentv.channels        144 Sender geladen aus channels.json
+14:36:36 INFO    opentv.grabbers        Aufnahme ueber mss
+14:36:36 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+14:36:37 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.6.6)
+14:36:37 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+14:37:23 INFO    opentv.tv              Portalseite 1 getrennt
+14:37:25 INFO    opentv.tv              Portalseite 2 verbunden (1 insgesamt)
+14:37:31 INFO    opentv.epg             Programmdaten: 1117 Sender, 127730 Sendungen in 53.5 s
+14:37:33 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+14:37:34 INFO    opentv.grabbers        Aufnahme ueber mss
+14:37:35 INFO    opentv.channels        144 Sender geladen aus channels.json
+14:38:03 INFO    opentv.tv              Portalseite 3 verbunden (2 insgesamt)
+14:41:28 INFO    opentv.tv              Portalseite 2 getrennt
+14:41:29 INFO    opentv.tv              Portalseite 4 verbunden (2 insgesamt)
+14:42:51 INFO    opentv.tv              Portalseite 4 getrennt
+14:42:51 INFO    opentv.tv              Portalseite 5 verbunden (2 insgesamt)
+14:43:00 INFO    opentv.tv              Portalseite 3 getrennt
+14:43:01 INFO    opentv.tv              Portalseite 6 verbunden (2 insgesamt)
+14:44:53 INFO    opentv.tv              Portalseite 5 getrennt
+14:44:54 INFO    opentv.tv              Portalseite 7 verbunden (2 insgesamt)
+14:44:56 INFO    opentv.tv              Portalseite 6 getrennt
+14:44:58 INFO    opentv.tv              Portalseite 8 verbunden (2 insgesamt)
+14:46:12 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+14:46:12 INFO    opentv.grabbers        Aufnahme ueber mss
+14:46:13 INFO    opentv.channels        144 Sender geladen aus channels.json
+14:48:53 INFO    opentv.tv              Portalseite 8 getrennt
+14:48:55 INFO    opentv.tv              Portalseite 9 verbunden (2 insgesamt)
+14:48:55 INFO    opentv.tv              Portalseite 7 getrennt
+14:48:56 INFO    opentv.tv              Portalseite 10 verbunden (2 insgesamt)
+14:52:27 INFO    opentv.tv              Portalseite 9 getrennt
+14:52:28 INFO    opentv.tv              Portalseite 11 verbunden (2 insgesamt)
+14:55:14 INFO    opentv.channels        Tirol TV: Wiedergabe meldet laeuft
+15:03:35 INFO    opentv.tv              Portalseite 10 getrennt
+15:03:36 INFO    opentv.tv              Portalseite 12 verbunden (2 insgesamt)
+15:06:26 INFO    opentv.tv              Portalseite 12 getrennt
+15:06:26 INFO    opentv.tv              Portalseite 13 verbunden (2 insgesamt)
+15:06:33 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+15:06:33 INFO    opentv.channels        144 Sender geladen aus channels.json
+15:06:33 INFO    opentv.grabbers        Aufnahme ueber mss
+15:06:33 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+15:06:35 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.6.6)
+15:06:36 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+15:06:36 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+15:06:54 INFO    opentv.epg             Programmdaten: 1117 Sender, 127730 Sendungen in 18.5 s
+15:07:03 INFO    opentv.recorder        Aufnahme laeuft: Schnittstellenprobe -> 2026-08-25_1507_ARD Das Erste_Schnittstellenprobe.mp4
+15:07:24 INFO    opentv.recorder        Aufnahme beendet: Schnittstellenprobe (fertig, 9.3 MB)
+15:07:28 INFO    opentv.recorder        Aufnahme vorgemerkt: Im Hügelland der Venezianer, 25.08. 13:28 bis 14:20
+15:12:30 INFO    opentv.tv              Portalseite 2 getrennt
+15:12:31 INFO    opentv.tv              Portalseite 3 verbunden (2 insgesamt)
+15:13:24 INFO    opentv.tv              Portalseite 3 getrennt
+15:13:25 INFO    opentv.tv              Portalseite 4 verbunden (2 insgesamt)
+15:14:21 INFO    opentv.channels        iSTUFF: Wiedergabe meldet laeuft
+15:14:26 INFO    opentv.tv              Portalseite 4 getrennt
+15:14:27 INFO    opentv.tv              Portalseite 5 verbunden (2 insgesamt)
+15:14:30 INFO    opentv.tv              Portalseite 1 getrennt
+15:14:31 INFO    opentv.tv              Portalseite 6 verbunden (2 insgesamt)
+15:15:08 INFO    opentv.tv              Portalseite 6 getrennt
+15:15:09 INFO    opentv.tv              Portalseite 7 verbunden (2 insgesamt)
+15:15:32 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+15:15:32 INFO    opentv.channels        144 Sender geladen aus channels.json
+15:15:32 INFO    opentv.recorder        0 Aufnahmen aus der Liste gelesen
+15:15:32 INFO    opentv.grabbers        Aufnahme ueber mss
+15:15:32 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+15:15:34 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.6.6)
+15:15:34 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+15:15:35 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+15:15:47 INFO    opentv.epg             Programmdaten: 1117 Sender, 127730 Sendungen in 13.8 s
+15:15:51 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+15:15:51 INFO    opentv.grabbers        Aufnahme ueber mss
+15:15:52 INFO    opentv.channels        144 Sender geladen aus channels.json
+15:16:03 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen
+15:16:05 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen
+15:16:17 INFO    opentv.tv              Portalseite 3 verbunden (3 insgesamt)
+15:16:26 INFO    opentv.tv              Portalseite 1 getrennt
+15:16:42 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen
+15:16:43 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen
+15:16:44 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen
+15:16:44 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen
+15:17:14 INFO    opentv.recorder        Aufnahme laeuft: Sturm der Liebe -> 2026-08-25_1517_ARD Das Erste_Sturm der Liebe.mp4
+15:17:39 INFO    opentv.recorder        Aufnahme beendet: Sturm der Liebe (fertig, 13.4 MB)
+15:19:37 INFO    opentv.tv              Portalseite 2 getrennt
+15:19:39 INFO    opentv.tv              Portalseite 4 verbunden (2 insgesamt)
+15:19:41 INFO    opentv.tv              Portalseite 3 getrennt
+15:19:42 INFO    opentv.tv              Portalseite 5 verbunden (2 insgesamt)
+15:20:51 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+15:20:51 INFO    opentv.grabbers        Aufnahme ueber mss
+15:20:52 INFO    opentv.channels        144 Sender geladen aus channels.json
+15:21:43 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen
+15:22:43 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen
+15:23:30 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen\Test
+15:23:34 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen\Test
+15:23:35 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen\Test
+15:23:35 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen\Test
+15:23:35 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen\Test
+15:23:36 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen\Test
+15:23:36 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen\Test
+15:23:36 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen\Test
+15:23:36 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen\Test
+15:23:36 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen\Test
+15:23:37 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen\Test
+15:24:53 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen\Test
+15:24:55 INFO    opentv.recorder        Aufnahmen liegen jetzt in D:\Projekt_Surface_Fernbedienung\OpenTV\Aufnahmen\Test
+15:25:13 INFO    opentv.tv              Portalseite 4 getrennt
+15:25:14 INFO    opentv.tv              Portalseite 6 verbunden (2 insgesamt)
+15:28:05 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+15:28:05 INFO    opentv.channels        144 Sender geladen aus channels.json
+15:28:05 INFO    opentv.recorder        0 Aufnahmen aus der Liste gelesen
+15:28:05 INFO    opentv.grabbers        Aufnahme ueber mss
+15:28:05 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+15:28:07 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.6.6)
+15:28:07 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+15:28:08 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+15:28:09 INFO    opentv.tv              Portalseite 1 getrennt
+15:28:09 INFO    opentv.tv              Portalseite 3 verbunden (2 insgesamt)
+15:28:17 INFO    opentv.tv              Portalseite 2 getrennt
+15:28:19 INFO    opentv.tv              Portalseite 4 verbunden (2 insgesamt)
+15:28:20 INFO    opentv.epg             Programmdaten: 1117 Sender, 127730 Sendungen in 12.6 s
+15:28:24 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+15:28:24 INFO    opentv.grabbers        Aufnahme ueber mss
+15:28:25 INFO    opentv.channels        144 Sender geladen aus channels.json
+15:28:50 INFO    opentv.tv              Portalseite 3 getrennt
+15:29:09 INFO    opentv.tv              Portalseite 5 verbunden (2 insgesamt)
+15:29:36 INFO    opentv.tv              Portalseite 5 getrennt
+15:29:37 INFO    opentv.tv              Portalseite 6 verbunden (2 insgesamt)
+15:30:18 INFO    opentv.recorder        Aufnahme laeuft: Sturm der Liebe -> 2026-08-25_1530_ARD Das Erste_Sturm der Liebe.mp4
+15:30:58 INFO    opentv.recorder        Aufnahme beendet: Sturm der Liebe (fertig, 22.8 MB)
+15:33:56 INFO    opentv.recorder        Aufnahme laeuft: Quizduell-Olymp -> 2026-08-25_1533_BR Nord_Quizduell-Olymp.mp4
+15:34:28 INFO    opentv.recorder        Aufnahme beendet: Quizduell-Olymp (fertig, 7.1 MB)
+15:34:55 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+15:34:55 INFO    opentv.channels        144 Sender geladen aus channels.json
+15:34:55 INFO    opentv.recorder        1 Aufnahmen aus der Liste gelesen
+15:34:55 INFO    opentv.grabbers        Aufnahme ueber mss
+15:34:55 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+15:34:57 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.6.6)
+15:34:57 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+15:34:57 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+15:35:16 INFO    opentv.epg             Programmdaten: 1117 Sender, 127730 Sendungen in 19.1 s
+15:35:38 INFO    opentv.tv              Portalseite 1 getrennt
+15:35:39 INFO    opentv.tv              Portalseite 3 verbunden (2 insgesamt)
+15:35:44 INFO    opentv.recorder        Aufnahme laeuft: WaPo Berlin -> 2026-08-25_1535_NDR M-V_WaPo Berlin.mp4
+15:35:51 INFO    opentv.tv              Portalseite 3 getrennt
+15:35:52 INFO    opentv.tv              Portalseite 4 verbunden (2 insgesamt)
+15:35:55 INFO    opentv.tv              Portalseite 2 getrennt
+15:35:57 INFO    opentv.tv              Portalseite 5 verbunden (2 insgesamt)
+15:36:12 INFO    opentv.recorder        Aufnahme beendet: WaPo Berlin (fertig, 10.8 MB)
+15:37:13 INFO    opentv.recorder        Aufnahme laeuft: Teleshopping -> 2026-08-25_1537_Dokusat_Teleshopping.mp4
+15:38:06 INFO    opentv.recorder        Aufnahme laeuft: Sturm der Liebe -> 2026-08-25_1538_ARD Das Erste_Sturm der Liebe.mp4
+15:39:56 INFO    opentv.recorder        Aufnahme beendet: Sturm der Liebe (fertig, 2.4 MB)
+15:40:53 INFO    opentv.tv              Portalseite 4 getrennt
+15:40:54 INFO    opentv.tv              Portalseite 6 verbunden (2 insgesamt)
+15:40:58 INFO    opentv.tv              Portalseite 5 getrennt
+15:41:00 INFO    opentv.tv              Portalseite 7 verbunden (2 insgesamt)
+15:43:43 INFO    opentv.recorder        Aufnahme beendet: Teleshopping (fertig, 157.7 MB)
+15:50:14 INFO    opentv.recorder        Aufnahme laeuft: Malo, Space Trucker -> 2026-08-25_1550_RiC_Malo, Space Trucker.mp4
+15:52:11 INFO    opentv.recorder        Aufnahme beendet: Malo, Space Trucker (fertig, 69.7 MB)
+15:52:57 INFO    opentv.tv              Portalseite 8 verbunden (3 insgesamt)
+15:54:42 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+15:54:42 INFO    opentv.channels        144 Sender geladen aus channels.json
+15:54:42 INFO    opentv.recorder        2 Aufnahmen aus der Liste gelesen
+15:54:42 INFO    opentv.grabbers        Aufnahme ueber mss
+15:54:42 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+15:54:44 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.6.6)
+15:54:44 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+15:54:45 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+15:54:45 INFO    opentv.tv              Portalseite 3 verbunden (3 insgesamt)
+15:54:59 INFO    opentv.epg             Programmdaten: 1117 Sender, 127730 Sendungen in 15.2 s
+15:55:11 INFO    opentv.recorder        Aufnahme laeuft: Umpackprobe -> 2026-08-25_1555_ARD Das Erste_Umpackprobe.mp4
+15:55:31 INFO    opentv.recorder        2026-08-25_1555_ARD Das Erste_Umpackprobe.mp4 umgepackt - Index steht jetzt vorn
+15:55:31 INFO    opentv.recorder        Aufnahme beendet: Umpackprobe (fertig, 11.2 MB)
+15:58:55 INFO    opentv.tv              Portalseite 2 getrennt
+15:58:59 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+15:58:59 INFO    opentv.channels        144 Sender geladen aus channels.json
+15:58:59 INFO    opentv.recorder        2 Aufnahmen aus der Liste gelesen
+15:58:59 INFO    opentv.grabbers        Aufnahme ueber mss
+15:58:59 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+15:59:01 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.6.6)
+15:59:01 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+15:59:01 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+15:59:02 INFO    opentv.tv              Portalseite 3 verbunden (3 insgesamt)
+15:59:29 INFO    opentv.epg             Programmdaten: 1117 Sender, 127730 Sendungen in 28.4 s
+15:59:56 INFO    opentv.tv              Portalseite 3 getrennt
+15:59:56 INFO    opentv.tv              Portalseite 4 verbunden (3 insgesamt)
+15:59:58 INFO    opentv.tv              Portalseite 2 getrennt
+15:59:58 INFO    opentv.recorder        Aufnahme laeuft: Loeschprobe -> 2026-08-25_1559_ARD Das Erste_Loeschprobe.mp4
+15:59:58 INFO    opentv.tv              Portalseite 5 verbunden (3 insgesamt)
+16:00:21 INFO    opentv.recorder        2026-08-25_1559_ARD Das Erste_Loeschprobe.mp4 umgepackt - Index steht jetzt vorn
+16:00:21 INFO    opentv.recorder        Aufnahme beendet: Loeschprobe (fertig, 2.0 MB)
+16:00:59 INFO    opentv.tv              Portalseite 6 verbunden (4 insgesamt)
+16:04:09 INFO    opentv.recorder        Aufnahme laeuft: Loeschprobe zwei -> 2026-08-25_1604_ARD Das Erste_Loeschprobe zwei.mp4
+16:04:36 WARNING opentv.recorder        ffmpeg reagiert nicht auf q, wird beendet
+16:04:36 INFO    opentv.recorder        Aufnahme beendet: Loeschprobe zwei (fehler, 0.0 MB)
+16:06:26 INFO    opentv.recorder        Aufnahme laeuft: Feldprobe -> 2026-08-25_1606_ARD Das Erste_Feldprobe.mp4
+16:06:53 WARNING opentv.recorder        ffmpeg reagiert nicht auf q, wird beendet
+16:06:53 INFO    opentv.recorder        Aufnahme beendet: Feldprobe (fehler, 0.0 MB)
+16:07:46 INFO    opentv.channels        ARD Das Erste: Wiedergabe meldet Fehler (liefert kein Bild)
+16:11:18 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+16:11:18 INFO    opentv.channels        144 Sender geladen aus channels.json
+16:11:18 INFO    opentv.recorder        2 Aufnahmen aus der Liste gelesen
+16:11:18 INFO    opentv.grabbers        Aufnahme ueber mss
+16:11:18 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+16:11:20 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.6.6)
+16:11:20 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+16:11:20 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+16:11:20 INFO    opentv.tv              Portalseite 3 verbunden (3 insgesamt)
+16:11:21 INFO    opentv.tv              Portalseite 4 verbunden (4 insgesamt)
+16:11:44 INFO    opentv.epg             Programmdaten: 1117 Sender, 127730 Sendungen in 24.0 s
+16:11:46 INFO    opentv.recorder        Aufnahme laeuft: Spur 1 -> 2026-08-25_1611_ARD Das Erste_Spur 1.mp4
+16:11:58 INFO    opentv.recorder        Aufnahme 59edb0af9fb5: ffmpeg endete mit 0, Datei vorhanden, 2458664 Byte
+16:11:58 INFO    opentv.recorder        2026-08-25_1611_ARD Das Erste_Spur 1.mp4 umgepackt - Index steht jetzt vorn
+16:11:58 INFO    opentv.recorder        Aufnahme beendet: Spur 1 (fertig, 2.3 MB)
+16:12:06 INFO    opentv.recorder        Aufnahme laeuft: Spur 2 -> 2026-08-25_1612_ARD Das Erste_Spur 2.mp4
+16:12:18 INFO    opentv.recorder        Aufnahme 56585217b523: ffmpeg endete mit 0, Datei vorhanden, 4205568 Byte
+16:12:19 INFO    opentv.recorder        2026-08-25_1612_ARD Das Erste_Spur 2.mp4 umgepackt - Index steht jetzt vorn
+16:12:19 INFO    opentv.recorder        Aufnahme beendet: Spur 2 (fertig, 4.0 MB)
+16:12:27 INFO    opentv.recorder        Aufnahme laeuft: Spur 3 -> 2026-08-25_1612_ARD Das Erste_Spur 3.mp4
+16:12:39 INFO    opentv.recorder        Aufnahme 793d148109a2: ffmpeg endete mit 0, Datei vorhanden, 3552730 Byte
+16:12:39 INFO    opentv.recorder        2026-08-25_1612_ARD Das Erste_Spur 3.mp4 umgepackt - Index steht jetzt vorn
+16:12:39 INFO    opentv.recorder        Aufnahme beendet: Spur 3 (fertig, 3.4 MB)
+16:13:39 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+16:13:39 INFO    opentv.channels        144 Sender geladen aus channels.json
+16:13:39 INFO    opentv.recorder        2 Aufnahmen aus der Liste gelesen
+16:13:39 INFO    opentv.grabbers        Aufnahme ueber mss
+16:13:39 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+16:13:41 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.6.6)
+16:13:41 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+16:13:41 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+16:13:41 INFO    opentv.tv              Portalseite 3 verbunden (3 insgesamt)
+16:13:42 INFO    opentv.tv              Portalseite 4 verbunden (4 insgesamt)
+16:13:59 INFO    opentv.epg             Programmdaten: 1117 Sender, 127730 Sendungen in 17.9 s
+16:14:07 INFO    opentv.recorder        Aufnahme laeuft: Zu schnell -> 2026-08-25_1614_ARD Das Erste_Zu schnell.mp4
+16:14:16 INFO    opentv.recorder        Aufnahme 44f1359c7b33: ffmpeg endete mit 0, Datei vorhanden, 1026502 Byte
+16:14:16 INFO    opentv.recorder        2026-08-25_1614_ARD Das Erste_Zu schnell.mp4 umgepackt - Index steht jetzt vorn
+16:14:16 INFO    opentv.recorder        Aufnahme beendet: Zu schnell (fertig, 1.0 MB)
+16:15:20 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+16:15:20 INFO    opentv.grabbers        Aufnahme ueber mss
+16:15:21 INFO    opentv.channels        144 Sender geladen aus channels.json
+19:49:47 INFO    opentv.server          RiC nicht aufloesbar nach 115 Versuchen: [Errno 11001] getaddrinfo failed
+19:49:50 INFO    opentv.server          RiC nicht aufloesbar nach 115 Versuchen: [Errno 11001] getaddrinfo failed
+19:49:54 INFO    opentv.server          RiC nicht aufloesbar nach 115 Versuchen: [Errno 11001] getaddrinfo failed
+22:14:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:14:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:14:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:14:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:14:54 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:14:54 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:14:54 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:14:54 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:14:59 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:14:59 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:14:59 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:14:59 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:15:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:15:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:15:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:15:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:16:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:16:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:16:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:16:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:16:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:16:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:16:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:16:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:16:59 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:16:59 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:16:59 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:16:59 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:17:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:17:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:17:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:17:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:18:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:18:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:18:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:18:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:18:54 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:18:54 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:18:54 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:18:54 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:18:59 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:18:59 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:18:59 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:18:59 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:19:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:19:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:19:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:19:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:20:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:20:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:20:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:20:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:20:54 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:20:54 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:20:54 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:20:54 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:20:59 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:20:59 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:20:59 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:20:59 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:21:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:21:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:21:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:21:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:22:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:22:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:22:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:22:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:22:54 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:22:54 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:22:54 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:22:54 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:22:59 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:22:59 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:22:59 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:22:59 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:23:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:23:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:23:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:23:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:24:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:24:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:24:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:24:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:24:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:24:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:24:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:24:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:24:59 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:24:59 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:24:59 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:24:59 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:25:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:25:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:25:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:25:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:26:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:26:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:26:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:26:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:26:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:26:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:26:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:26:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:26:59 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:26:59 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:26:59 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:26:59 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:27:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:27:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:27:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:27:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:28:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:28:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:28:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:28:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:28:54 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:28:54 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:28:54 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:28:54 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:28:59 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:28:59 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:28:59 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:28:59 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:29:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:29:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:29:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:29:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:30:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:30:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:30:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:30:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:30:54 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:30:54 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:30:54 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:30:54 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:30:59 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:30:59 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:30:59 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:30:59 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:31:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:31:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:31:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:31:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:32:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:32:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:32:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:32:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:32:54 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:32:54 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:32:54 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:32:54 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:32:59 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:32:59 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:32:59 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:32:59 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:33:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:33:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:33:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:33:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:34:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:34:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:34:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:34:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:34:54 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:34:54 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:34:54 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:34:54 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:34:59 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:34:59 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:34:59 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:34:59 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:35:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:35:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:35:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:35:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:36:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:36:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:36:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:36:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:36:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:36:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:36:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:36:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:36:59 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:36:59 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:36:59 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:36:59 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:37:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:37:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:37:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:37:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:38:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:38:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:38:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:38:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:38:54 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:38:54 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:38:54 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:38:54 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:38:59 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:38:59 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:38:59 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:38:59 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:39:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:39:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:39:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:39:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:40:53 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:40:53 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:40:53 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:40:53 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:40:54 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:40:54 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:40:54 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:40:54 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:40:59 WARNING opentv.epg             Programmdaten epg_ripper_DE1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:40:59 WARNING opentv.epg             Programmdaten epg_ripper_AT1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:40:59 WARNING opentv.epg             Programmdaten epg_ripper_CH1.xml.gz nicht ladbar: <urlopen error [Errno 11001] getaddrinfo failed>
+22:40:59 INFO    opentv.epg             Programmdaten: 0 Sender, 0 Sendungen in 0.0 s (epg_ripper_DE1.xml.gz: URLError; epg_ripper_AT1.xml.gz: URLError; epg_ripper_CH1.xml.gz: URLError)
+22:41:20 INFO    opentv.discovery       Adresse gewechselt: 192.168.6.6 -> 192.168.40.6, kuendige neu an
+22:41:20 WARNING zeroconf               Error with socket 1644 (('192.168.6.6', 5353))): [WinError 59] Unerwarteter Netzwerkfehler
+Traceback (most recent call last):
+  File "C:\Users\manue\AppData\Local\Programs\Python\Python312\Lib\asyncio\proactor_events.py", line 523, in _loop_writing
+    fut.result()
+  File "C:\Users\manue\AppData\Local\Programs\Python\Python312\Lib\asyncio\windows_events.py", line 803, in _poll
+    value = callback(transferred, key, ov)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\manue\AppData\Local\Programs\Python\Python312\Lib\asyncio\windows_events.py", line 462, in finish_socket_func
+    return ov.getresult()
+           ^^^^^^^^^^^^^^
+OSError: [WinError 59] Unerwarteter Netzwerkfehler
+22:42:07 INFO    opentv.epg             Programmdaten: 1118 Sender, 132291 Sendungen in 13.8 s
+22:50:13 INFO    opentv.tv              Portalseite 1 getrennt
+22:50:14 INFO    opentv.tv              Portalseite 5 verbunden (4 insgesamt)
+22:51:03 INFO    opentv.channels        ARD Das Erste: Wiedergabe meldet laeuft
+22:53:53 INFO    opentv.tv              Portalseite 6 verbunden (5 insgesamt)
+22:54:40 INFO    opentv.tv              Portalseite 3 getrennt
+22:59:54 INFO    opentv.tv              Portalseite 6 getrennt
+22:59:55 INFO    opentv.tv              Portalseite 7 verbunden (4 insgesamt)
+22:59:55 INFO    opentv.tv              Portalseite 5 getrennt
+22:59:57 INFO    opentv.tv              Portalseite 8 verbunden (4 insgesamt)
+23:00:06 INFO    opentv.tv              Portalseite 4 getrennt
+23:00:07 INFO    opentv.tv              Portalseite 9 verbunden (4 insgesamt)
+23:00:08 INFO    opentv.tv              Portalseite 2 getrennt
+23:00:09 INFO    opentv.tv              Portalseite 10 verbunden (4 insgesamt)
+23:00:36 INFO    opentv.tv              Portalseite 10 getrennt
+23:00:37 INFO    opentv.tv              Portalseite 9 getrennt
+23:00:39 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+23:00:39 INFO    opentv.channels        144 Sender geladen aus channels.json
+23:00:39 INFO    opentv.recorder        2 Aufnahmen aus der Liste gelesen
+23:00:39 INFO    opentv.grabbers        Aufnahme ueber mss
+23:00:39 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+23:00:40 INFO    opentv                 Fester Name nicht moeglich: NonUniqueNameException: 
+23:00:55 INFO    opentv.epg             Programmdaten: 1118 Sender, 132291 Sendungen in 15.4 s
+23:01:02 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+23:02:41 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+23:02:41 INFO    opentv.tv              Portalseite 1 getrennt
+23:08:10 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+23:08:10 INFO    opentv.grabbers        Aufnahme ueber mss
+23:08:11 INFO    opentv.channels        144 Sender geladen aus channels.json
+23:21:56 INFO    opentv.tv              Portalseite 7 getrennt
+23:21:56 INFO    opentv.tv              Portalseite 8 getrennt
+23:21:56 INFO    opentv.tv              Portalseite 11 verbunden (1 insgesamt)
+23:21:57 INFO    opentv.tv              Portalseite 12 verbunden (2 insgesamt)
+23:22:12 INFO    opentv.tv              Portalseite 12 getrennt
+23:22:12 INFO    opentv.tv              Portalseite 13 verbunden (2 insgesamt)
+23:22:58 INFO    opentv.tv              Portalseite 11 getrennt
+23:22:58 INFO    opentv.tv              Portalseite 14 verbunden (2 insgesamt)
+23:23:08 INFO    opentv.tv              Portalseite 13 getrennt
+23:23:09 INFO    opentv.tv              Portalseite 15 verbunden (2 insgesamt)
+23:24:00 INFO    opentv.tv              Portalseite 14 getrennt
+23:24:00 INFO    opentv.tv              Portalseite 16 verbunden (2 insgesamt)
+23:24:04 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+23:24:04 INFO    opentv.channels        144 Sender geladen aus channels.json
+23:24:04 INFO    opentv.recorder        2 Aufnahmen aus der Liste gelesen
+23:24:04 INFO    opentv.grabbers        Aufnahme ueber mss
+23:24:04 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+23:24:05 INFO    opentv                 Fester Name nicht moeglich: NonUniqueNameException: 
+23:24:16 INFO    opentv.epg             Programmdaten: 1118 Sender, 132291 Sendungen in 11.0 s
+23:24:26 INFO    opentv.security        Neue Sitzung fuer 192.168.40.6, gueltig bis 26.08.2026 11:24
+23:24:35 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+23:25:26 INFO    opentv.tv              Portalseite 15 getrennt
+23:25:27 INFO    opentv.tv              Portalseite 17 verbunden (2 insgesamt)
+23:25:48 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+23:25:48 INFO    opentv.tv              Portalseite 1 getrennt
+23:27:18 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+23:27:18 INFO    opentv.grabbers        Aufnahme ueber mss
+23:27:19 INFO    opentv.channels        144 Sender geladen aus channels.json
+23:27:34 INFO    opentv.server          Verbindung geschlossen (1735 Bilder, 92.3 MB gesendet)
+23:27:37 INFO    opentv.tv              Portalseite 2 getrennt
+23:27:52 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+23:27:52 INFO    opentv.channels        144 Sender geladen aus channels.json
+23:27:52 INFO    opentv.recorder        2 Aufnahmen aus der Liste gelesen
+23:27:52 INFO    opentv.grabbers        Aufnahme ueber mss
+23:27:52 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+23:27:53 INFO    opentv                 Fester Name nicht moeglich: NonUniqueNameException: 
+23:27:54 INFO    opentv                 TV-Portal geoeffnet: http://127.0.0.1:8080/tv
+23:27:55 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+23:28:11 INFO    opentv.epg             Programmdaten: 1118 Sender, 132291 Sendungen in 18.1 s
+23:29:33 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+23:29:33 INFO    opentv.grabbers        Aufnahme ueber mss
+23:29:34 INFO    opentv.channels        144 Sender geladen aus channels.json
+23:29:37 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+23:29:37 INFO    opentv.grabbers        Aufnahme ueber mss
+23:29:37 INFO    opentv.channels        144 Sender geladen aus channels.json
+23:31:32 INFO    opentv.tv              Portalseite 17 getrennt
+23:31:32 INFO    opentv.tv              Portalseite 18 verbunden (2 insgesamt)
+23:34:19 INFO    opentv.tv              Portalseite 19 verbunden (3 insgesamt)
+23:34:34 INFO    opentv.tv              Portalseite 18 getrennt
+23:34:35 INFO    opentv.tv              Portalseite 20 verbunden (3 insgesamt)
+23:35:02 INFO    opentv.tv              Portalseite 16 getrennt
+23:35:03 INFO    opentv.tv              Portalseite 21 verbunden (3 insgesamt)
+23:35:35 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+23:35:35 INFO    opentv.grabbers        Aufnahme ueber mss
+23:35:35 INFO    opentv.channels        144 Sender geladen aus channels.json
+23:35:38 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+23:35:38 INFO    opentv.grabbers        Aufnahme ueber mss
+23:35:39 INFO    opentv.channels        144 Sender geladen aus channels.json
+23:35:45 INFO    opentv.tv              Portalseite 19 getrennt
+23:47:56 INFO    opentv.tv              Portalseite 20 getrennt
+23:47:58 INFO    opentv.tv              Portalseite 22 verbunden (2 insgesamt)
+23:48:04 INFO    opentv.tv              Portalseite 21 getrennt
+23:48:06 INFO    opentv.tv              Portalseite 23 verbunden (2 insgesamt)
+23:48:40 INFO    opentv.tv              Portalseite 24 verbunden (3 insgesamt)
+23:48:57 INFO    opentv.tv              Portalseite 22 getrennt
+23:48:58 INFO    opentv.tv              Portalseite 25 verbunden (3 insgesamt)
+23:49:07 INFO    opentv.tv              Portalseite 23 getrennt
+23:49:08 INFO    opentv.tv              Portalseite 26 verbunden (3 insgesamt)
+23:50:47 INFO    opentv.tv              Portalseite 24 getrennt
+23:50:47 INFO    opentv.tv              Portalseite 27 verbunden (3 insgesamt)
+23:52:21 INFO    opentv.recorder        Aufnahme laeuft: Fast blind durch Deutschland – Ein Roadtrip mit Comedian Timur Turga -> 2026-08-25_2352_ARD Das Erste_Fast blind durch Deutschland – Ein Roadtrip mit Comedian Tim.mp4
+23:53:01 INFO    opentv.tv              Portalseite 25 getrennt
+23:53:01 INFO    opentv.tv              Portalseite 27 getrennt
+23:53:02 INFO    opentv.tv              Portalseite 28 verbunden (2 insgesamt)
+23:53:04 INFO    opentv.tv              Portalseite 29 verbunden (3 insgesamt)
+23:53:10 INFO    opentv.tv              Portalseite 26 getrennt
+23:53:11 INFO    opentv.tv              Portalseite 30 verbunden (3 insgesamt)
+23:54:15 INFO    opentv.recorder        Aufnahme 1d71d550ec39: ffmpeg endete mit 0, Datei vorhanden, 56757370 Byte
+23:54:16 INFO    opentv.recorder        2026-08-25_2352_ARD Das Erste_Fast blind durch Deutschland – Ein Roadtrip mit Comedian Tim.mp4 umgepackt - Index steht jetzt vorn
+23:54:17 INFO    opentv.recorder        Aufnahme beendet: Fast blind durch Deutschland – Ein Roadtrip mit Comedian Timur Turga (fertig, 54.2 MB)
+23:54:21 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+23:54:21 INFO    opentv.channels        144 Sender geladen aus channels.json
+23:54:21 INFO    opentv.recorder        3 Aufnahmen aus der Liste gelesen
+23:54:22 INFO    opentv.grabbers        Aufnahme ueber mss
+23:54:22 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+23:54:22 INFO    opentv                 Fester Name nicht moeglich: NonUniqueNameException: 
+23:54:38 INFO    opentv.tv              Portalseite 28 getrennt
+23:54:39 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+23:54:54 INFO    opentv.epg             Programmdaten: 1118 Sender, 132291 Sendungen in 31.5 s
+23:55:51 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+23:55:51 INFO    opentv.grabbers        Aufnahme ueber mss
+23:55:52 INFO    opentv.channels        144 Sender geladen aus channels.json
+23:56:01 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+23:56:01 INFO    opentv.grabbers        Aufnahme ueber mss
+23:56:02 INFO    opentv.channels        144 Sender geladen aus channels.json
+23:56:15 INFO    opentv.tv              Portalseite 1 getrennt
+23:58:59 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+23:58:59 INFO    opentv.channels        144 Sender geladen aus channels.json
+23:58:59 INFO    opentv.recorder        3 Aufnahmen aus der Liste gelesen
+23:58:59 INFO    opentv.grabbers        Aufnahme ueber mss
+23:58:59 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+23:59:00 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.40.6)
+23:59:03 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+23:59:04 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+23:59:06 INFO    opentv                 TV-Portal geoeffnet: http://127.0.0.1:5000/tv
+23:59:11 INFO    opentv.tv              Portalseite 3 verbunden (3 insgesamt)
+23:59:27 INFO    opentv.epg             Programmdaten: 1118 Sender, 132291 Sendungen in 26.4 s
+00:01:51 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:01:51 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:01:51 INFO    opentv.recorder        3 Aufnahmen aus der Liste gelesen
+00:01:51 INFO    opentv.grabbers        Aufnahme ueber mss
+00:01:51 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+00:01:53 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.40.6)
+00:01:53 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+00:01:54 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+00:01:54 INFO    opentv                 Portal ist schon offen (2 Seite(n)) - kein zweites Fenster
+00:01:55 INFO    opentv.tv              Portalseite 3 verbunden (3 insgesamt)
+00:02:18 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:02:18 INFO    opentv.grabbers        Aufnahme ueber mss
+00:02:19 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:02:25 INFO    opentv.epg             Programmdaten: 1118 Sender, 132291 Sendungen in 31.7 s
+00:10:12 INFO    opentv.tv              Portalseite 1 getrennt
+00:10:13 INFO    opentv.tv              Portalseite 4 verbunden (3 insgesamt)
+00:10:48 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:10:48 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:10:48 INFO    opentv.recorder        3 Aufnahmen aus der Liste gelesen
+00:10:49 INFO    opentv.grabbers        Aufnahme ueber mss
+00:10:49 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+00:10:50 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.40.6)
+00:10:51 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+00:10:51 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+00:10:51 INFO    opentv                 Portal ist schon offen (2 Seite(n)) - kein zweites Fenster
+00:10:52 INFO    opentv.tv              Portalseite 3 verbunden (3 insgesamt)
+00:10:57 INFO    opentv.tv              Portalseite 1 getrennt
+00:10:58 INFO    opentv.tv              Portalseite 3 getrennt
+00:11:02 INFO    opentv.tv              Portalseite 4 verbunden (2 insgesamt)
+00:11:02 INFO    opentv.tv              Portalseite 5 verbunden (3 insgesamt)
+00:11:15 INFO    opentv.tv              Portalseite 2 getrennt
+00:11:17 INFO    opentv.tv              Portalseite 6 verbunden (3 insgesamt)
+00:11:17 INFO    opentv.epg             Programmdaten: 1118 Sender, 132291 Sendungen in 27.1 s
+00:11:21 INFO    opentv.tv              Portalseite 7 verbunden (4 insgesamt)
+00:14:10 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:14:10 INFO    opentv.grabbers        Aufnahme ueber mss
+00:14:11 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:14:28 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:14:28 INFO    opentv.grabbers        Aufnahme ueber mss
+00:14:29 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:15:11 INFO    opentv.tv              Portalseite 6 getrennt
+00:15:12 INFO    opentv.tv              Portalseite 8 verbunden (4 insgesamt)
+00:15:15 INFO    opentv.tv              Portalseite 7 getrennt
+00:15:15 INFO    opentv.tv              Portalseite 9 verbunden (4 insgesamt)
+00:15:37 INFO    opentv.tv              Portalseite 9 getrennt
+00:16:02 INFO    opentv.tv              Portalseite 5 getrennt
+00:16:02 INFO    opentv.tv              Portalseite 4 getrennt
+00:16:04 INFO    opentv.tv              Portalseite 10 verbunden (2 insgesamt)
+00:16:04 INFO    opentv.tv              Portalseite 11 verbunden (3 insgesamt)
+00:24:55 INFO    opentv.tv              Portalseite 11 getrennt
+00:25:03 INFO    opentv.tv              Portalseite 10 getrennt
+00:25:14 INFO    opentv.tv              Portalseite 8 getrennt
+00:26:15 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:26:15 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:26:15 INFO    opentv.recorder        3 Aufnahmen aus der Liste gelesen
+00:26:15 INFO    opentv.grabbers        Aufnahme ueber mss
+00:26:15 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+00:26:17 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.40.6)
+00:26:25 INFO    opentv                 TV-Portal geoeffnet: http://127.0.0.1:5000/tv
+00:26:39 INFO    opentv.epg             Programmdaten: 1118 Sender, 132291 Sendungen in 22.7 s
+00:26:50 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:26:50 INFO    opentv.grabbers        Aufnahme ueber mss
+00:26:51 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:30:26 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+00:30:29 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:30:29 INFO    opentv.grabbers        Aufnahme ueber mss
+00:30:30 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:30:30 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+00:30:32 INFO    opentv.tv              Portalseite 3 verbunden (3 insgesamt)
+00:30:38 INFO    opentv.tv              Portalseite 4 verbunden (4 insgesamt)
+00:30:54 INFO    opentv.tv              Portalseite 5 verbunden (5 insgesamt)
+00:30:54 INFO    opentv.tv              Portalseite 3 getrennt
+00:31:00 INFO    opentv.tv              Portalseite 6 verbunden (5 insgesamt)
+00:31:54 INFO    opentv.tv              Portalseite 2 getrennt
+00:32:18 INFO    opentv.tv              Portalseite 5 getrennt
+00:32:18 INFO    opentv.tv              Portalseite 4 getrennt
+00:32:19 INFO    opentv.tv              Portalseite 7 verbunden (3 insgesamt)
+00:32:57 INFO    opentv.tv              Portalseite 6 getrennt
+00:33:19 INFO    opentv.tv              Portalseite 7 getrennt
+00:33:20 INFO    opentv.tv              Portalseite 8 verbunden (2 insgesamt)
+00:36:09 INFO    opentv.tv              Portalseite 1 getrennt
+00:36:09 INFO    opentv.tv              Portalseite 9 verbunden (2 insgesamt)
+00:38:00 INFO    opentv.tv              Portalseite 10 verbunden (3 insgesamt)
+00:38:10 INFO    opentv.tv              Portalseite 9 getrennt
+00:38:11 INFO    opentv.tv              Portalseite 11 verbunden (3 insgesamt)
+00:38:22 INFO    opentv.tv              Portalseite 8 getrennt
+00:38:22 INFO    opentv.tv              Portalseite 12 verbunden (3 insgesamt)
+00:39:15 INFO    opentv.tv              Portalseite 10 getrennt
+00:39:44 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:39:44 INFO    opentv.grabbers        Aufnahme ueber mss
+00:39:45 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:40:07 INFO    opentv.server          Verbindung geschlossen (604 Bilder, 32.5 MB gesendet)
+00:44:12 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:44:12 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:44:12 INFO    opentv.recorder        3 Aufnahmen aus der Liste gelesen
+00:44:13 INFO    opentv.grabbers        Aufnahme ueber mss
+00:44:13 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (1920x1080), Monitor 1 (1920x1080)
+00:44:14 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.40.6)
+00:44:15 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+00:44:15 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+00:44:15 INFO    opentv                 Portal ist schon offen (2 Seite(n)) - kein zweites Fenster
+00:44:38 INFO    opentv.epg             Programmdaten: 1118 Sender, 132211 Sendungen in 24.1 s
+00:45:13 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:45:13 INFO    opentv.grabbers        Aufnahme ueber mss
+00:45:14 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:48:55 INFO    opentv.tv              Portalseite 1 getrennt
+00:48:56 INFO    opentv.tv              Portalseite 3 verbunden (2 insgesamt)
+00:49:02 INFO    opentv.tv              Portalseite 3 getrennt
+00:49:03 INFO    opentv.tv              Portalseite 4 verbunden (2 insgesamt)
+03:33:51 INFO    opentv.tv              Portalseite 4 getrennt
+03:33:51 INFO    opentv.tv              Portalseite 2 getrennt
+10:40:26 INFO    opentv.discovery       Adresse gewechselt: 192.168.40.6 -> 192.168.152.22, kuendige neu an
+10:40:26 WARNING zeroconf               Error with socket 1656 (('192.168.40.6', 5353))): [WinError 59] Unerwarteter Netzwerkfehler
+Traceback (most recent call last):
+  File "C:\Users\manue\AppData\Local\Programs\Python\Python312\Lib\asyncio\proactor_events.py", line 523, in _loop_writing
+    fut.result()
+  File "C:\Users\manue\AppData\Local\Programs\Python\Python312\Lib\asyncio\windows_events.py", line 803, in _poll
+    value = callback(transferred, key, ov)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\manue\AppData\Local\Programs\Python\Python312\Lib\asyncio\windows_events.py", line 462, in finish_socket_func
+    return ov.getresult()
+           ^^^^^^^^^^^^^^
+OSError: [WinError 59] Unerwarteter Netzwerkfehler
+10:40:30 INFO    opentv.tv              Portalseite 5 verbunden (1 insgesamt)
+10:40:47 INFO    opentv.epg             Programmdaten: 1119 Sender, 127882 Sendungen in 17.1 s
+10:41:05 INFO    opentv.tv              Portalseite 6 verbunden (2 insgesamt)
+10:41:05 INFO    opentv.tv              Portalseite 5 getrennt
+10:53:44 INFO    opentv.tv              Portalseite 7 verbunden (2 insgesamt)
+10:56:06 INFO    opentv.tv              Portalseite 8 verbunden (3 insgesamt)
+10:56:06 INFO    opentv.tv              Portalseite 7 getrennt
+10:56:39 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+10:56:39 INFO    opentv.grabbers        Aufnahme ueber mss
+10:56:40 INFO    opentv.channels        144 Sender geladen aus channels.json
+10:56:50 INFO    opentv.tv              Portalseite 6 getrennt
+10:56:50 INFO    opentv.tv              Portalseite 9 verbunden (2 insgesamt)
+10:59:03 INFO    opentv.tv              Portalseite 8 getrennt
+10:59:21 INFO    opentv.tv              Portalseite 9 getrennt
+10:59:21 INFO    opentv.tv              Portalseite 10 verbunden (1 insgesamt)
+11:13:31 INFO    opentv.recorder        Aufnahme vorgemerkt: WELT-Spezial, 26.08. 11:28 bis 12:05
+11:20:04 INFO    opentv.channels        Sky Sport Austria 1: Wiedergabe meldet Fehler (liefert kein Bild)
+11:20:08 INFO    opentv.channels        Sky Sport Austria 1: Wiedergabe meldet laeuft
+11:26:59 INFO    opentv.tv              Portalseite 11 verbunden (2 insgesamt)
+11:27:22 INFO    opentv.tv              Portalseite 10 getrennt
+11:27:23 INFO    opentv.tv              Portalseite 12 verbunden (2 insgesamt)
+11:28:00 INFO    opentv.tv              Portalseite 11 getrennt
+11:28:01 INFO    opentv.tv              Portalseite 13 verbunden (2 insgesamt)
+11:28:01 INFO    opentv.tv              Portalseite 14 verbunden (3 insgesamt)
+11:28:02 INFO    opentv.tv              Portalseite 13 getrennt
+11:28:24 INFO    opentv.tv              Portalseite 15 verbunden (3 insgesamt)
+11:28:24 INFO    opentv.tv              Portalseite 12 getrennt
+11:30:17 INFO    opentv.tv              Portalseite 16 verbunden (3 insgesamt)
+11:30:17 INFO    opentv.tv              Portalseite 15 getrennt
+11:33:44 INFO    opentv.recorder        Aufnahme laeuft: Schau dich schlau: Apotheke im Körper -> 2026-08-26_1133_Welt der Wunder TV_Schau dich schlau Apotheke im Körper.mp4
+11:34:18 INFO    opentv.tv              Portalseite 16 getrennt
+11:34:19 INFO    opentv.tv              Portalseite 17 verbunden (2 insgesamt)
+11:35:02 INFO    opentv.tv              Portalseite 18 verbunden (3 insgesamt)
+11:35:03 INFO    opentv.tv              Portalseite 14 getrennt
+11:35:18 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+11:35:18 INFO    opentv.channels        144 Sender geladen aus channels.json
+11:35:18 INFO    opentv.recorder        5 Aufnahmen aus der Liste gelesen
+11:35:18 INFO    opentv.grabbers        Aufnahme ueber mss
+11:35:18 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+11:35:19 INFO    opentv                 Fester Name nicht moeglich: NonUniqueNameException: 
+11:35:19 ERROR   opentv                 Port 5000 ist belegt ([WinError 10048] Normalerweise darf jede Socketadresse (Protokoll, Netzwerkadresse oder Anschluss) nur jeweils einmal verwendet werden)
+11:35:19 ERROR   opentv                 Vermutlich laeuft OpenTV bereits. Beenden mit stop.bat, oder mit --port einen anderen Port waehlen.
+11:35:20 INFO    opentv.tv              Portalseite 19 verbunden (3 insgesamt)
+11:35:20 INFO    opentv.tv              Portalseite 17 getrennt
+11:36:33 INFO    opentv.tv              Portalseite 18 getrennt
+11:36:33 INFO    opentv.tv              Portalseite 20 verbunden (2 insgesamt)
+11:39:08 INFO    opentv.tv              Portalseite 21 verbunden (3 insgesamt)
+11:39:08 INFO    opentv.tv              Portalseite 20 getrennt
+11:39:21 INFO    opentv.tv              Portalseite 19 getrennt
+11:39:21 INFO    opentv.tv              Portalseite 22 verbunden (2 insgesamt)
+11:40:08 INFO    opentv.tv              Portalseite 23 verbunden (3 insgesamt)
+11:40:08 INFO    opentv.tv              Portalseite 21 getrennt
+11:40:23 INFO    opentv.tv              Portalseite 24 verbunden (3 insgesamt)
+11:40:23 INFO    opentv.tv              Portalseite 22 getrennt
+11:41:15 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+11:41:15 INFO    opentv.grabbers        Aufnahme ueber mss
+11:41:16 INFO    opentv.channels        144 Sender geladen aus channels.json
+11:42:10 INFO    opentv.tv              Portalseite 23 getrennt
+13:28:02 INFO    opentv.recorder        Aufnahme laeuft: WELT-Spezial -> 2026-08-26_1328_Welt_WELT-Spezial.mp4
+14:04:35 INFO    opentv.recorder        Aufnahme 6017b70102e5: ffmpeg endete mit 0, Datei vorhanden, 993071585 Byte
+14:04:39 INFO    opentv.recorder        2026-08-26_1328_Welt_WELT-Spezial.mp4 umgepackt - Index steht jetzt vorn
+14:04:39 INFO    opentv.recorder        Aufnahme beendet: WELT-Spezial (fertig, 947.3 MB)
+14:36:52 INFO    opentv.recorder        Aufnahme a4ea77ef3e11: ffmpeg endete mit 0, Datei vorhanden, 4262351423 Byte
+14:37:24 INFO    opentv.recorder        2026-08-26_1133_Welt der Wunder TV_Schau dich schlau Apotheke im Körper.mp4 umgepackt - Index steht jetzt vorn
+14:37:25 INFO    opentv.recorder        Aufnahme beendet: Schau dich schlau: Apotheke im Körper (fertig, 4062.9 MB)
+16:42:33 INFO    opentv.epg             Programmdaten: 1119 Sender, 127882 Sendungen in 10.9 s
+18:35:37 INFO    opentv.tv              Portalseite 24 getrennt
+18:35:39 INFO    opentv.tv              Portalseite 25 verbunden (1 insgesamt)
+18:36:12 INFO    opentv.tv              Portalseite 25 getrennt
+18:36:13 INFO    opentv.tv              Portalseite 26 verbunden (1 insgesamt)
+18:51:00 INFO    opentv.tv              Portalseite 26 getrennt
+18:51:02 INFO    opentv.tv              Portalseite 27 verbunden (1 insgesamt)
+18:57:24 INFO    opentv.tv              Portalseite 27 getrennt
+18:57:24 INFO    opentv.tv              Portalseite 28 verbunden (1 insgesamt)
+18:58:15 INFO    opentv.security        Neue Sitzung fuer 192.168.152.26, gueltig bis 27.08.2026 06:58
+18:58:25 INFO    opentv.tv              Portalseite 28 getrennt
+18:58:25 INFO    opentv.tv              Portalseite 29 verbunden (1 insgesamt)
+18:58:38 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+18:58:38 INFO    opentv.channels        144 Sender geladen aus channels.json
+18:58:38 INFO    opentv.recorder        5 Aufnahmen aus der Liste gelesen
+18:58:39 INFO    opentv.grabbers        Aufnahme ueber mss
+18:58:39 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+18:58:41 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+18:58:41 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+18:58:41 INFO    opentv                 Portal ist schon offen (1 Seite(n)) - kein zweites Fenster
+18:58:52 INFO    opentv.epg             Programmdaten: 1118 Sender, 132069 Sendungen in 11.6 s
+18:59:01 INFO    opentv.security        Neue Sitzung fuer 192.168.152.26, gueltig bis 27.08.2026 06:59
+18:59:31 INFO    opentv.recorder        Aufnahme laeuft: Stopptest OpenTV -> 2026-08-26_1859_Dokusat_Stopptest OpenTV.mp4
+18:59:57 INFO    opentv.recorder        Aufnahme 272b9e1b7bc5: ffmpeg endete mit 0, Datei vorhanden, 10145439 Byte
+18:59:58 INFO    opentv.display         Fernsehmodus an (Nur Fernseher), aktive Anzeigen: \\.\DISPLAY3, Rueckweg: Erweitert
+18:59:58 INFO    opentv.recorder        2026-08-26_1859_Dokusat_Stopptest OpenTV.mp4 umgepackt - Index steht jetzt vorn
+18:59:58 INFO    opentv.recorder        Aufnahme beendet: Stopptest OpenTV (fertig, 9.7 MB)
+19:00:04 INFO    opentv.display         Fernsehmodus aus (Erweitert) - Knopf gedrueckt
+19:00:32 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+19:00:43 INFO    opentv.recorder        Aufnahme laeuft: Knopftest OpenTV -> 2026-08-26_1900_Dokusat_Knopftest OpenTV.mp4
+19:00:56 INFO    opentv.tv              Portalseite 3 verbunden (3 insgesamt)
+19:00:56 INFO    opentv.tv              Portalseite 2 getrennt
+19:01:21 INFO    opentv.recorder        Aufnahme 4a455633655a: ffmpeg endete mit 0, Datei vorhanden, 12804605 Byte
+19:01:22 INFO    opentv.recorder        2026-08-26_1900_Dokusat_Knopftest OpenTV.mp4 umgepackt - Index steht jetzt vorn
+19:01:22 INFO    opentv.recorder        Aufnahme beendet: Knopftest OpenTV (fertig, 12.2 MB)
+19:01:26 INFO    opentv.recorder        Aufnahme laeuft: Saarland Fernsehen 1 -> 2026-08-26_1901_Saarland Fernsehen 1_Saarland Fernsehen 1.mp4
+19:03:34 INFO    opentv.recorder        Aufnahme d68a04902865: ffmpeg endete mit 0, Datei vorhanden, 47031871 Byte
+19:03:34 INFO    opentv.recorder        2026-08-26_1901_Saarland Fernsehen 1_Saarland Fernsehen 1.mp4 umgepackt - Index steht jetzt vorn
+19:03:35 INFO    opentv.recorder        Aufnahme beendet: Saarland Fernsehen 1 (fertig, 44.9 MB)
+19:04:11 INFO    opentv.recorder        Aufnahme laeuft: K 11 – Kommissare im Einsatz -> 2026-08-26_1904_SAT.1 Gold_K 11 – Kommissare im Einsatz.mp4
+19:04:30 INFO    opentv.recorder        Aufnahme laeuft: Listentest OpenTV -> 2026-08-26_1904_ARD Das Erste_Listentest OpenTV.mp4
+19:05:35 INFO    opentv.recorder        Aufnahme dfd354933090: ffmpeg endete mit 0, Datei vorhanden, 26253485 Byte
+19:05:35 INFO    opentv.recorder        2026-08-26_1904_ARD Das Erste_Listentest OpenTV.mp4 umgepackt - Index steht jetzt vorn
+19:05:35 INFO    opentv.recorder        Aufnahme beendet: Listentest OpenTV (fertig, 25.1 MB)
+19:05:40 INFO    opentv.recorder        Aufnahme laeuft: Bibel TV Musik -> 2026-08-26_1905_Bibel TV Musik_Bibel TV Musik.mp4
+19:07:01 INFO    opentv.recorder        Aufnahme 3bd0eec325b4: ffmpeg endete mit 0, Datei vorhanden, 31369200 Byte
+19:07:01 INFO    opentv.recorder        2026-08-26_1905_Bibel TV Musik_Bibel TV Musik.mp4 umgepackt - Index steht jetzt vorn
+19:07:01 INFO    opentv.recorder        Aufnahme beendet: Bibel TV Musik (fertig, 29.9 MB)
+19:07:07 INFO    opentv.recorder        Aufnahme laeuft: Bibel TV Impuls -> 2026-08-26_1907_Bibel TV Impuls_Bibel TV Impuls.mp4
+19:08:48 INFO    opentv.tv              Portalseite 3 getrennt
+19:08:48 INFO    opentv.tv              Portalseite 4 verbunden (2 insgesamt)
+19:09:48 INFO    opentv.recorder        Aufnahme laeuft: Stoppknopf OpenTV -> 2026-08-26_1909_3Sat_Stoppknopf OpenTV.mp4
+19:10:13 INFO    opentv.recorder        Aufnahme 44fd8c29739a: ffmpeg endete mit 0, Datei vorhanden, 10988799 Byte
+19:10:13 INFO    opentv.recorder        2026-08-26_1909_3Sat_Stoppknopf OpenTV.mp4 umgepackt - Index steht jetzt vorn
+19:10:14 INFO    opentv.recorder        Aufnahme beendet: Stoppknopf OpenTV (fertig, 10.5 MB)
+19:11:09 INFO    opentv.tv              Portalseite 4 getrennt
+19:11:24 INFO    opentv.recorder        Aufnahme vorgemerkt: Fußball: League Cup, 26.08. 18:38 bis 20:50
+19:11:29 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+19:11:29 INFO    opentv.grabbers        Aufnahme ueber mss
+19:11:29 INFO    opentv.channels        144 Sender geladen aus channels.json
+19:12:45 INFO    opentv.server          Verbindung geschlossen (6667 Bilder, 276.6 MB gesendet)
+19:18:27 INFO    opentv.tv              Portalseite 1 getrennt
+19:18:27 INFO    opentv.tv              Portalseite 5 verbunden (1 insgesamt)
+19:19:28 INFO    opentv.tv              Portalseite 6 verbunden (2 insgesamt)
+19:19:28 INFO    opentv.tv              Portalseite 5 getrennt
+19:20:22 INFO    opentv.server          Verbindung geschlossen (605 Bilder, 23.1 MB gesendet)
+19:20:29 INFO    opentv.tv              Portalseite 7 verbunden (2 insgesamt)
+19:20:30 INFO    opentv.tv              Portalseite 6 getrennt
+19:20:35 INFO    opentv.tv              Portalseite 8 verbunden (2 insgesamt)
+19:21:16 INFO    opentv.recorder        Aufnahme vorgemerkt: Wetter vor acht, 26.08. 17:48 bis 18:00
+19:21:24 INFO    opentv.server          Verbindung geschlossen (650 Bilder, 31.8 MB gesendet)
+19:22:07 INFO    opentv.tv              Portalseite 9 verbunden (3 insgesamt)
+19:22:07 INFO    opentv.tv              Portalseite 8 getrennt
+19:22:27 INFO    opentv.server          Verbindung geschlossen (712 Bilder, 38.3 MB gesendet)
+19:22:31 INFO    opentv.tv              Portalseite 10 verbunden (3 insgesamt)
+19:22:31 INFO    opentv.tv              Portalseite 7 getrennt
+19:22:53 INFO    opentv.tv              Portalseite 9 getrennt
+19:23:15 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+19:23:15 INFO    opentv.grabbers        Aufnahme ueber mss
+19:23:16 INFO    opentv.channels        144 Sender geladen aus channels.json
+19:24:54 INFO    opentv.server          Verbindung geschlossen (1379 Bilder, 54.8 MB gesendet)
+19:28:54 INFO    opentv.tv              Portalseite 11 verbunden (2 insgesamt)
+19:32:37 INFO    opentv.server          Verbindung geschlossen (750 Bilder, 39.5 MB gesendet)
+19:39:21 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+19:39:21 INFO    opentv.grabbers        Aufnahme ueber mss
+19:39:21 INFO    opentv.channels        144 Sender geladen aus channels.json
+19:49:53 INFO    opentv.tv              Portalseite 11 getrennt
+19:52:01 INFO    opentv.tv              Portalseite 10 getrennt
+19:55:53 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+19:55:53 INFO    opentv.channels        144 Sender geladen aus channels.json
+19:55:53 INFO    opentv.recorder        10 Aufnahmen aus der Liste gelesen
+19:55:53 INFO    opentv.grabbers        Aufnahme ueber mss
+19:55:53 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+19:55:55 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+19:56:03 INFO    opentv                 TV-Portal geoeffnet: http://127.0.0.1:5000/tv
+19:56:06 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+19:56:11 INFO    opentv.epg             Programmdaten: 1118 Sender, 132069 Sendungen in 15.9 s
+19:58:16 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+19:58:16 INFO    opentv.channels        144 Sender geladen aus channels.json
+19:58:16 INFO    opentv.recorder        10 Aufnahmen aus der Liste gelesen
+19:58:17 INFO    opentv.grabbers        Aufnahme ueber mss
+19:58:17 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+19:58:18 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+19:58:19 INFO    opentv.recorder        2026-08-26_1904_SAT.1 Gold_K 11 – Kommissare im Einsatz.mp4 umgepackt - Index steht jetzt vorn
+19:58:19 INFO    opentv.recorder        Nach Abbruch gerettet: K 11 – Kommissare im Einsatz (4 Min., 39 MB)
+19:58:19 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+19:58:19 INFO    opentv                 Portal ist schon offen (1 Seite(n)) - kein zweites Fenster
+19:58:31 INFO    opentv.recorder        2026-08-26_1907_Bibel TV Impuls_Bibel TV Impuls.mp4 umgepackt - Index steht jetzt vorn
+19:58:35 INFO    opentv.epg             Programmdaten: 1118 Sender, 132069 Sendungen in 16.7 s
+19:58:35 INFO    opentv.recorder        Nach Abbruch gerettet: Bibel TV Impuls (45 Min., 1181 MB)
+19:59:15 INFO    opentv.recorder        Aufnahme laeuft: Tontest OpenTV -> 2026-08-26_1959_Welt_Tontest OpenTV.mp4
+20:00:17 INFO    opentv.recorder        Aufnahme 410793ad1b4d: ffmpeg endete mit 0, Datei vorhanden, 40897553 Byte
+20:00:18 INFO    opentv.recorder        2026-08-26_1959_Welt_Tontest OpenTV.mp4 umgepackt - Index steht jetzt vorn
+20:00:18 INFO    opentv.recorder        Aufnahme beendet: Tontest OpenTV (fertig, 39.0 MB)
+20:03:10 INFO    opentv.recorder        Aufnahme laeuft: Die Welt am Abend -> 2026-08-26_2003_Welt_Die Welt am Abend.mp4
+20:10:47 INFO    opentv.recorder        Aufnahme 455f13d6fb1e: ffmpeg endete mit 0, Datei vorhanden, 213159888 Byte
+20:10:48 INFO    opentv.recorder        2026-08-26_2003_Welt_Die Welt am Abend.mp4 umgepackt - Index steht jetzt vorn
+20:10:48 INFO    opentv.recorder        Aufnahme beendet: Die Welt am Abend (fertig, 203.4 MB)
+20:13:00 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+20:14:39 INFO    opentv.tv              Portalseite 2 getrennt
+20:14:52 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+20:14:52 INFO    opentv.grabbers        Aufnahme ueber mss
+20:14:52 INFO    opentv.channels        144 Sender geladen aus channels.json
+20:20:21 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+20:20:21 INFO    opentv.channels        144 Sender geladen aus channels.json
+20:20:21 INFO    opentv.recorder        12 Aufnahmen aus der Liste gelesen
+20:20:21 INFO    opentv.grabbers        Aufnahme ueber mss
+20:20:21 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+20:20:23 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+20:20:23 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+20:20:24 INFO    opentv                 Portal ist schon offen (1 Seite(n)) - kein zweites Fenster
+20:20:50 INFO    opentv.epg             Programmdaten: 1118 Sender, 132069 Sendungen in 27.1 s
+20:21:03 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+20:21:03 INFO    opentv.grabbers        Aufnahme ueber mss
+20:21:04 INFO    opentv.channels        144 Sender geladen aus channels.json
+20:25:12 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+20:25:12 INFO    opentv.grabbers        Aufnahme ueber mss
+20:25:13 INFO    opentv.channels        144 Sender geladen aus channels.json
+20:25:41 INFO    opentv.channels        Sky Sport Austria 1: Wiedergabe meldet Fehler (liefert kein Bild)
+20:25:47 INFO    opentv.channels        Sky Sport Austria 1: Wiedergabe meldet laeuft
+20:37:33 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+20:37:33 INFO    opentv.grabbers        Aufnahme ueber mss
+20:37:34 INFO    opentv.channels        144 Sender geladen aus channels.json
+20:37:47 INFO    opentv.tv              Portalseite 1 getrennt
+20:37:47 INFO    opentv.tv              Portalseite 2 verbunden (1 insgesamt)
+20:38:06 INFO    opentv.recorder        Aufnahme laeuft: Fußball: League Cup -> 2026-08-26_2038_Sky Sport Top Event_Fußball League Cup.mp4
+20:39:46 INFO    opentv.tv              Portalseite 3 verbunden (2 insgesamt)
+20:39:46 INFO    opentv.tv              Portalseite 2 getrennt
+20:42:53 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+20:42:53 INFO    opentv.grabbers        Aufnahme ueber mss
+20:42:54 INFO    opentv.channels        144 Sender geladen aus channels.json
+20:47:57 INFO    opentv.channels        Prueflauf: 143 von 144 erreichbar in 8.7s
+20:52:28 INFO    opentv.recorder        Aufnahme cc4081daef07: ffmpeg endete mit 0, Datei vorhanden, 452881278 Byte
+20:52:29 INFO    opentv.recorder        2026-08-26_2038_Sky Sport Top Event_Fußball League Cup.mp4 umgepackt - Index steht jetzt vorn
+20:52:29 INFO    opentv.recorder        Aufnahme beendet: Fußball: League Cup (fertig, 432.0 MB)
+20:53:31 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+20:53:31 INFO    opentv.channels        144 Sender geladen aus channels.json
+20:53:31 INFO    opentv.recorder        12 Aufnahmen aus der Liste gelesen
+20:53:31 INFO    opentv.grabbers        Aufnahme ueber mss
+20:53:31 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+20:53:33 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+20:53:33 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+20:53:34 INFO    opentv                 Portal ist schon offen (1 Seite(n)) - kein zweites Fenster
+20:53:52 INFO    opentv.epg             Programmdaten: 1118 Sender, 132069 Sendungen in 19.2 s
+20:55:13 INFO    opentv.channels        Prueflauf: 140 von 144 erreichbar in 80.5s
+21:00:01 INFO    opentv.tv              Portalseite 1 getrennt
+21:00:01 INFO    opentv.tv              Portalseite 2 verbunden (1 insgesamt)
+21:02:48 INFO    opentv.tv              Portalseite 2 getrennt
+21:02:48 INFO    opentv.tv              Portalseite 3 verbunden (1 insgesamt)
+21:13:12 INFO    opentv.tv              Portalseite 4 verbunden (2 insgesamt)
+21:13:12 INFO    opentv.tv              Portalseite 3 getrennt
+21:20:35 INFO    opentv.tv              Portalseite 5 verbunden (2 insgesamt)
+21:22:13 INFO    opentv.tv              Portalseite 5 getrennt
+21:22:22 INFO    opentv.tv              Portalseite 4 getrennt
+21:25:52 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+21:25:52 INFO    opentv.channels        144 Sender geladen aus channels.json
+21:25:52 INFO    opentv.recorder        0 Aufnahmen aus der Liste gelesen
+21:25:52 INFO    opentv.grabbers        Aufnahme ueber mss
+21:25:52 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+21:25:52 INFO    opentv                 Fester Name nicht moeglich: NonUniqueNameException: 
+21:25:52 ERROR   opentv                 Port 5000 ist belegt ([WinError 10048] Normalerweise darf jede Socketadresse (Protokoll, Netzwerkadresse oder Anschluss) nur jeweils einmal verwendet werden)
+21:25:52 ERROR   opentv                 Vermutlich laeuft OpenTV bereits. Beenden mit stop.bat, oder mit --port einen anderen Port waehlen.
+21:26:04 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+21:26:04 INFO    opentv.channels        144 Sender geladen aus channels.json
+21:26:04 INFO    opentv.recorder        0 Aufnahmen aus der Liste gelesen
+21:26:04 INFO    opentv.grabbers        Aufnahme ueber mss
+21:26:04 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+21:26:04 INFO    opentv                 Fester Name nicht moeglich: NonUniqueNameException: 
+21:26:04 ERROR   opentv                 Port 5000 ist belegt ([WinError 10048] Normalerweise darf jede Socketadresse (Protokoll, Netzwerkadresse oder Anschluss) nur jeweils einmal verwendet werden)
+21:26:04 ERROR   opentv                 Vermutlich laeuft OpenTV bereits. Beenden mit stop.bat, oder mit --port einen anderen Port waehlen.
+21:34:07 INFO    opentv.security        Neue Sitzung fuer 192.168.152.22, gueltig bis 27.08.2026 09:34
+21:34:08 INFO    opentv.tv              Portalseite 6 verbunden (1 insgesamt)
+21:34:39 INFO    opentv.channels        DELUXE RAP: Wiedergabe meldet laeuft
+21:34:43 INFO    opentv.channels        DELUXE DANCE: Wiedergabe meldet laeuft
+21:37:45 INFO    opentv.channels        Prueflauf: 140 von 144 erreichbar in 86.2s
+21:47:19 INFO    opentv.tv              Portalseite 6 getrennt
+21:47:45 INFO    opentv.tv              Portalseite 7 verbunden (1 insgesamt)
+00:11:13 INFO    opentv.tv              Portalseite 8 verbunden (2 insgesamt)
+00:11:13 INFO    opentv.tv              Portalseite 7 getrennt
+00:18:41 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:18:41 INFO    opentv.grabbers        Aufnahme ueber mss
+00:18:41 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:33:14 INFO    opentv.tv              Portalseite 9 verbunden (2 insgesamt)
+00:33:14 INFO    opentv.tv              Portalseite 8 getrennt
+00:33:26 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:33:26 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:33:26 INFO    opentv.recorder        0 Aufnahmen aus der Liste gelesen
+00:33:26 INFO    opentv.grabbers        Aufnahme ueber mss
+00:33:26 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+00:33:28 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+00:33:28 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+00:33:29 INFO    opentv                 Portal ist schon offen (1 Seite(n)) - kein zweites Fenster
+00:33:39 INFO    opentv.epg             Programmdaten: 1118 Sender, 132069 Sendungen in 10.7 s
+00:33:48 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:33:48 INFO    opentv.grabbers        Aufnahme ueber mss
+00:33:49 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:41:17 INFO    opentv.channels        Prueflauf: 133 von 144 erreichbar in 443.4s
+00:50:57 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+00:50:57 INFO    opentv.channels        144 Sender geladen aus channels.json
+00:50:57 INFO    opentv.recorder        0 Aufnahmen aus der Liste gelesen
+00:50:57 INFO    opentv.grabbers        Aufnahme ueber mss
+00:50:57 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+00:50:59 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+00:50:59 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+00:51:00 INFO    opentv                 Portal ist schon offen (1 Seite(n)) - kein zweites Fenster
+00:51:10 INFO    opentv.epg             Programmdaten: 1118 Sender, 131440 Sendungen in 11.2 s
+00:51:16 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+00:51:16 INFO    opentv.tv              Portalseite 1 getrennt
+01:04:06 INFO    opentv.channels        Prueflauf: 135 von 144 erreichbar in 769.3s
+01:07:14 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+01:07:14 INFO    opentv.grabbers        Aufnahme ueber mss
+01:07:14 INFO    opentv.channels        144 Sender geladen aus channels.json
+01:09:29 INFO    opentv.server          Allgau TV nicht aufloesbar nach 1 Versuchen: HTTP 404
+01:32:49 INFO    opentv.channels        Prueflauf: 137 von 144 erreichbar in 1276.3s
+01:42:17 INFO    opentv.tv              Portalseite 3 verbunden (2 insgesamt)
+01:42:18 INFO    opentv.tv              Portalseite 2 getrennt
+01:45:49 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+01:45:49 INFO    opentv.channels        144 Sender geladen aus channels.json
+01:45:49 INFO    opentv.recorder        0 Aufnahmen aus der Liste gelesen
+01:45:49 INFO    opentv.grabbers        Aufnahme ueber mss
+01:45:49 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+01:45:51 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+01:45:51 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+01:45:51 INFO    opentv                 Portal ist schon offen (1 Seite(n)) - kein zweites Fenster
+01:46:07 INFO    opentv.epg             Programmdaten: 1118 Sender, 131440 Sendungen in 16.6 s
+01:46:09 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+01:46:09 INFO    opentv.grabbers        Aufnahme ueber mss
+01:46:10 INFO    opentv.channels        144 Sender geladen aus channels.json
+01:50:15 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+01:50:15 INFO    opentv.channels        144 Sender geladen aus channels.json
+01:50:15 INFO    opentv.recorder        0 Aufnahmen aus der Liste gelesen
+01:50:15 INFO    opentv.grabbers        Aufnahme ueber mss
+01:50:15 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+01:50:18 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+01:50:28 INFO    opentv                 TV-Portal geoeffnet: http://127.0.0.1:5000/tv
+01:50:37 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+01:50:43 INFO    opentv.epg             Programmdaten: 1118 Sender, 131440 Sendungen in 24.8 s
+01:52:04 INFO    opentv.channels        Prueflauf: 137 von 144 erreichbar in 72.5s
+01:52:11 INFO    opentv.server          Niederbayern TV Passau nicht aufloesbar nach 1 Versuchen: HTTP 404
+01:52:17 INFO    opentv.server          Niederbayern TV Deggendorf & Straubing nicht aufloesbar nach 1 Versuchen: HTTP 404
+01:58:38 INFO    opentv.tv              Portalseite 2 verbunden (2 insgesamt)
+01:58:38 INFO    opentv.tv              Portalseite 1 getrennt
+01:59:06 INFO    opentv.channels        K-TV: Wiedergabe meldet laeuft
+02:01:45 INFO    opentv.server          Allgau TV nicht aufloesbar nach 1 Versuchen: HTTP 404
+02:02:10 INFO    opentv.server          Niederbayern TV Passau nicht aufloesbar nach 1 Versuchen: HTTP 404
+02:03:07 INFO    opentv.tv              Portalseite 3 verbunden (2 insgesamt)
+02:03:31 INFO    opentv.tv              Portalseite 2 getrennt
+02:03:31 INFO    opentv.tv              Portalseite 4 verbunden (2 insgesamt)
+02:04:21 INFO    opentv.tv              Portalseite 5 verbunden (3 insgesamt)
+02:04:21 INFO    opentv.tv              Portalseite 3 getrennt
+02:04:29 INFO    opentv.recorder        Aufnahme laeuft: Der Fall Barschel -> 2026-08-27_0204_ARD Das Erste_Der Fall Barschel.mp4
+02:04:32 INFO    opentv.tv              Portalseite 4 getrennt
+02:04:32 INFO    opentv.tv              Portalseite 6 verbunden (2 insgesamt)
+02:04:53 INFO    opentv.recorder        Aufnahme f6775a937582: ffmpeg endete mit 0, Datei vorhanden, 13254044 Byte
+02:04:54 INFO    opentv.recorder        2026-08-27_0204_ARD Das Erste_Der Fall Barschel.mp4 umgepackt - Index steht jetzt vorn
+02:04:55 INFO    opentv.recorder        Aufnahme beendet: Der Fall Barschel (fertig, 12.6 MB)
+02:05:09 INFO    opentv.recorder        Aufnahme laeuft: OK Flensburg -> 2026-08-27_0205_OK Flensburg_OK Flensburg.mp4
+02:08:11 INFO    opentv.tv              Portalseite 7 verbunden (3 insgesamt)
+02:08:11 INFO    opentv.tv              Portalseite 5 getrennt
+02:08:34 INFO    opentv.tv              Portalseite 6 getrennt
+02:08:34 INFO    opentv.tv              Portalseite 8 verbunden (2 insgesamt)
+02:08:46 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+02:08:46 INFO    opentv.grabbers        Aufnahme ueber mss
+02:08:47 INFO    opentv.channels        144 Sender geladen aus channels.json
+02:27:35 INFO    opentv.tv              Portalseite 8 getrennt
+02:27:35 INFO    opentv.tv              Portalseite 9 verbunden (2 insgesamt)
+02:28:12 INFO    opentv.tv              Portalseite 10 verbunden (3 insgesamt)
+02:28:13 INFO    opentv.tv              Portalseite 7 getrennt
+02:28:36 INFO    opentv.tv              Portalseite 9 getrennt
+02:28:36 INFO    opentv.tv              Portalseite 11 verbunden (2 insgesamt)
+02:29:01 INFO    opentv.recorder        Aufnahme 32f949a91634: ffmpeg endete mit 0, Datei vorhanden, 132060542 Byte
+02:29:02 INFO    opentv.recorder        2026-08-27_0205_OK Flensburg_OK Flensburg.mp4 umgepackt - Index steht jetzt vorn
+02:29:02 INFO    opentv.recorder        Aufnahme beendet: OK Flensburg (fertig, 126.3 MB)
+03:06:48 INFO    opentv.security        Neue Sitzung fuer 192.168.152.26, gueltig bis 27.08.2026 15:06
+03:07:35 INFO    opentv.apps            Joyn gestartet (msedge)
+03:07:35 INFO    opentv.server          Fremd-App gestartet: Joyn
+03:09:21 INFO    opentv.apps            Joyn beendet
+03:09:30 INFO    opentv.tv              Portalseite 12 verbunden (3 insgesamt)
+03:09:30 INFO    opentv.tv              Portalseite 11 getrennt
+03:10:29 INFO    opentv.server          Verbindung geschlossen (1921 Bilder, 74.4 MB gesendet)
+03:11:20 INFO    opentv.tv              Portalseite 10 getrennt
+03:11:20 INFO    opentv.tv              Portalseite 13 verbunden (2 insgesamt)
+03:11:52 INFO    opentv.server          Verbindung geschlossen (702 Bilder, 41.2 MB gesendet)
+03:11:56 INFO    opentv.tv              Portalseite 12 getrennt
+03:11:56 INFO    opentv.tv              Portalseite 14 verbunden (2 insgesamt)
+03:12:18 INFO    opentv.apps            Joyn gestartet (msedge)
+03:12:18 INFO    opentv.server          Fremd-App gestartet: Joyn
+03:12:30 INFO    opentv.apps            Joyn beendet
+03:14:09 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+03:14:09 INFO    opentv.channels        144 Sender geladen aus channels.json
+03:14:09 INFO    opentv.recorder        1 Aufnahmen aus der Liste gelesen
+03:14:10 INFO    opentv.grabbers        Aufnahme ueber mss
+03:14:10 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+03:14:10 INFO    opentv                 Fester Name nicht moeglich: NonUniqueNameException: 
+03:14:10 ERROR   opentv                 Port 5000 ist belegt ([WinError 10048] Normalerweise darf jede Socketadresse (Protokoll, Netzwerkadresse oder Anschluss) nur jeweils einmal verwendet werden)
+03:14:10 ERROR   opentv                 Vermutlich laeuft OpenTV bereits. Beenden mit stop.bat, oder mit --port einen anderen Port waehlen.
+03:14:15 INFO    opentv.server          Verbindung geschlossen (1276 Bilder, 57.2 MB gesendet)
+03:14:40 INFO    opentv.security        Neue Sitzung fuer 192.168.152.22, gueltig bis 27.08.2026 15:14
+03:14:40 INFO    opentv.tv              Portalseite 15 verbunden (3 insgesamt)
+03:14:45 INFO    opentv.tv              Portalseite 14 getrennt
+03:16:13 INFO    opentv.server          Verbindung geschlossen (884 Bilder, 47.8 MB gesendet)
+03:17:06 INFO    opentv.apps            ARD Mediathek gestartet (msedge)
+03:17:06 INFO    opentv.server          Fremd-App gestartet: ARD Mediathek
+03:17:15 INFO    opentv.apps            ARD Mediathek beendet
+03:17:15 INFO    opentv.apps            ZDF Mediathek gestartet (msedge)
+03:17:15 INFO    opentv.server          Fremd-App gestartet: ZDF Mediathek
+03:17:29 INFO    opentv.apps            ZDF Mediathek beendet
+03:17:29 INFO    opentv.apps            Joyn gestartet (msedge)
+03:17:29 INFO    opentv.server          Fremd-App gestartet: Joyn
+03:17:39 INFO    opentv.apps            Joyn beendet
+03:20:10 INFO    opentv.server          Niederbayern TV nicht aufloesbar nach 1 Versuchen: HTTP 404
+03:20:18 INFO    opentv.server          Niederbayern TV Deggendorf & Straubing nicht aufloesbar nach 1 Versuchen: HTTP 404
+03:22:54 INFO    opentv.recorder        Aufnahme laeuft: OK Flensburg -> 2026-08-27_0322_OK Flensburg_OK Flensburg.mp4
+03:22:54 INFO    opentv.recorder        Aufnahme laeuft: OK Flensburg -> 2026-08-27_0322_OK Flensburg_OK Flensburg.mp4
+03:23:15 INFO    opentv.recorder        Aufnahme 172668a7c769: ffmpeg endete mit 0, Datei vorhanden, 3882263 Byte
+03:23:15 WARNING opentv.recorder        Neue Datei nicht ersetzbar: [WinError 5] Zugriff verweigert: 'D:\\Projekt_Surface_Fernbedienung\\OpenTV\\Aufnahmen\\Test\\2026-08-27_0322_OK Flensburg_OK Flensburg.neu.mp4' -> 'D:\\Projekt_Surface_Fernbedienung\\OpenTV\\Aufnahmen\\Test\\2026-08-27_0322_OK Flensburg_OK Flensburg.mp4'
+03:23:15 INFO    opentv.recorder        Aufnahme beendet: OK Flensburg (fertig, 3.7 MB)
+03:23:43 INFO    opentv.display         Fernsehmodus an (Nur Fernseher), aktive Anzeigen: \\.\DISPLAY1, Rueckweg: Erweitert
+03:24:45 INFO    opentv.security        Neue Sitzung fuer 192.168.152.26, gueltig bis 27.08.2026 15:24
+03:25:02 INFO    opentv.display         Fernsehmodus aus (Erweitert) - Knopf gedrueckt
+03:25:19 INFO    opentv.security        Neue Sitzung fuer 192.168.152.26, gueltig bis 27.08.2026 15:25
+03:25:46 INFO    opentv.server          Verbindung geschlossen (401 Bilder, 22.9 MB gesendet)
+03:26:41 INFO    opentv.server          Verbindung geschlossen (841 Bilder, 50.1 MB gesendet)
+03:27:11 INFO    opentv.server          Verbindung geschlossen (5642 Bilder, 237.8 MB gesendet)
+03:31:35 INFO    opentv.tv              Portalseite 13 getrennt
+03:33:35 INFO    opentv.recorder        Aufnahme laeuft: OK Magdeburg -> 2026-08-27_0333_OK Magdeburg_OK Magdeburg.mp4
+03:33:35 INFO    opentv.recorder        Aufnahme 955fa7044ea5: ffmpeg endete mit 3221225794, Datei FEHLT, 0 Byte
+03:33:35 INFO    opentv.recorder        Aufnahme beendet: OK Magdeburg (fehler, 0.0 MB)
+07:52:52 INFO    opentv.epg             Programmdaten: 1119 Sender, 127028 Sendungen in 13.2 s
+13:42:15 INFO    opentv.recorder        Aufnahme 52d046c2fe29: ffmpeg endete mit 0, Datei vorhanden, 3087347382 Byte
+13:42:16 WARNING opentv.recorder        umgepackt - Index steht jetzt vorn fehlgeschlagen - Aufnahme bleibt, wie sie war
+13:42:16 INFO    opentv.recorder        Aufnahme beendet: OK Flensburg (fehler, 2944.3 MB)
+17:44:16 INFO    opentv.tv              Portalseite 15 getrennt
+17:48:50 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+17:48:50 INFO    opentv.channels        144 Sender geladen aus channels.json
+17:48:50 INFO    opentv.recorder        1 Aufnahmen aus der Liste gelesen
+17:48:50 INFO    opentv.grabbers        Aufnahme ueber mss
+17:48:50 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+17:48:52 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+17:49:03 INFO    opentv.epg             Programmdaten: 1119 Sender, 127028 Sendungen in 11.3 s
+17:49:04 INFO    opentv                 TV-Portal geoeffnet: http://127.0.0.1:5000/tv
+17:49:06 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+18:03:50 INFO    opentv.security        Neue Sitzung fuer 192.168.152.26, gueltig bis 28.08.2026 06:03
+18:04:09 INFO    opentv.apps            Netflix gestartet (msedge)
+18:04:09 INFO    opentv.server          Fremd-App gestartet: Netflix
+18:06:15 INFO    opentv.apps            Netflix beendet
+18:06:15 INFO    opentv.apps            Netflix gestartet (msedge)
+18:06:15 INFO    opentv.server          Fremd-App gestartet: Netflix
+18:31:44 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+18:31:44 INFO    opentv.channels        144 Sender geladen aus channels.json
+18:31:44 INFO    opentv.recorder        0 Aufnahmen aus der Liste gelesen
+18:31:44 INFO    opentv.grabbers        Aufnahme ueber mss
+18:31:44 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+18:31:46 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+18:31:55 INFO    opentv.epg             Programmdaten: 1119 Sender, 127028 Sendungen in 9.0 s
+18:31:56 INFO    opentv                 TV-Portal geoeffnet: http://127.0.0.1:5000/tv
+18:31:58 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+18:35:43 INFO    opentv.security        Neue Sitzung fuer 192.168.152.26, gueltig bis 28.08.2026 06:35
+18:37:10 INFO    opentv.apps            Netflix gestartet (msedge)
+18:37:10 INFO    opentv.server          Fremd-App gestartet: Netflix
+18:39:25 INFO    opentv.apps            Netflix beendet
+18:39:25 INFO    opentv.tv              Portalseite 1 getrennt
+18:39:43 INFO    opentv.apps            Netflix gestartet (msedge)
+18:39:43 INFO    opentv.server          Fremd-App gestartet: Netflix
+18:39:52 INFO    opentv.apps            Netflix beendet
+18:42:44 INFO    opentv.server          Verbindung geschlossen (1613 Bilder, 63.1 MB gesendet)
+18:45:29 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+18:45:29 INFO    opentv.channels        144 Sender geladen aus channels.json
+18:45:29 INFO    opentv.recorder        0 Aufnahmen aus der Liste gelesen
+18:45:29 INFO    opentv.grabbers        Aufnahme ueber mss
+18:45:29 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+18:45:30 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+18:45:40 INFO    opentv.epg             Programmdaten: 1119 Sender, 131386 Sendungen in 9.2 s
+18:45:40 INFO    opentv.apps            Portal im Vollbild geoeffnet (msedge)
+18:45:41 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+18:47:57 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+18:47:57 INFO    opentv.channels        144 Sender geladen aus channels.json
+18:47:57 INFO    opentv.recorder        0 Aufnahmen aus der Liste gelesen
+18:47:57 INFO    opentv.grabbers        Aufnahme ueber mss
+18:47:57 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+18:47:59 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+18:48:08 INFO    opentv.epg             Programmdaten: 1119 Sender, 131386 Sendungen in 9.2 s
+18:48:08 INFO    opentv.apps            Portal im Vollbild geoeffnet (chrome)
+18:48:10 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+18:49:34 INFO    opentv.security        Neue Sitzung fuer 192.168.152.26, gueltig bis 28.08.2026 06:49
+18:55:20 INFO    opentv.server          Verbindung geschlossen (2546 Bilder, 113.0 MB gesendet)
+18:58:22 INFO    opentv.server          ARD Tagesschau24 nicht aufloesbar nach 115 Versuchen: [Errno 11001] getaddrinfo failed
+19:06:17 INFO    opentv.tv              Portalseite 1 getrennt
+19:06:18 INFO    opentv.tv              Portalseite 2 verbunden (1 insgesamt)
+19:07:04 INFO    opentv.tv              Portalseite 2 getrennt
+19:07:04 INFO    opentv.tv              Portalseite 3 verbunden (1 insgesamt)
+19:08:59 INFO    opentv.discovery       Adresse gewechselt: 192.168.152.22 -> 192.168.0.64, kuendige neu an
+19:08:59 WARNING zeroconf               Error with socket 1648 (('192.168.152.22', 5353))): [WinError 59] Unerwarteter Netzwerkfehler
+Traceback (most recent call last):
+  File "C:\Users\manue\AppData\Local\Programs\Python\Python312\Lib\asyncio\proactor_events.py", line 523, in _loop_writing
+    fut.result()
+  File "C:\Users\manue\AppData\Local\Programs\Python\Python312\Lib\asyncio\windows_events.py", line 803, in _poll
+    value = callback(transferred, key, ov)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\manue\AppData\Local\Programs\Python\Python312\Lib\asyncio\windows_events.py", line 462, in finish_socket_func
+    return ov.getresult()
+           ^^^^^^^^^^^^^^
+OSError: [WinError 59] Unerwarteter Netzwerkfehler
+19:10:28 INFO    opentv.security        Neue Sitzung fuer 192.168.0.100, gueltig bis 28.08.2026 07:10
+19:11:21 INFO    opentv.apps            Netflix gestartet (msedge)
+19:11:21 INFO    opentv.server          Fremd-App gestartet: Netflix
+19:11:38 INFO    opentv.apps            Netflix beendet
+19:17:48 WARNING opentv.capture         Aufnahme fehlgeschlagen (1. Mal): Windows graphics function failed (no error provided): BitBlt
+19:17:48 WARNING opentv.capture         Aufnahme fehlgeschlagen (2. Mal): Windows graphics function failed (no error provided): BitBlt
+19:17:48 WARNING opentv.capture         Aufnahme fehlgeschlagen (3. Mal): Windows graphics function failed (no error provided): BitBlt
+19:17:59 INFO    opentv.server          Verbindung geschlossen (778 Bilder, 30.8 MB gesendet)
+19:22:04 INFO    opentv.tv              Portalseite 3 getrennt
+19:22:05 INFO    opentv.tv              Portalseite 4 verbunden (1 insgesamt)
+19:22:21 INFO    opentv.tv              Portalseite 4 getrennt
+19:22:21 INFO    opentv.tv              Portalseite 5 verbunden (1 insgesamt)
+19:29:17 INFO    opentv.tv              Portalseite 5 getrennt
+19:29:18 INFO    opentv.tv              Portalseite 6 verbunden (1 insgesamt)
+20:02:54 INFO    opentv.tv              Portalseite 6 getrennt
+20:02:54 INFO    opentv.channels        ARTE DE braucht kuenftig den Umweg ueber die Spurliste
+20:02:59 INFO    opentv.tv              Portalseite 7 verbunden (1 insgesamt)
+20:57:28 INFO    opentv.tv              Portalseite 7 getrennt
+20:57:29 INFO    opentv.tv              Portalseite 8 verbunden (1 insgesamt)
+22:08:37 INFO    opentv.tv              Portalseite 8 getrennt
+22:23:47 INFO    opentv.tv              Portalseite 9 verbunden (1 insgesamt)
+22:23:52 INFO    opentv.discovery       Adresse gewechselt: 192.168.0.64 -> 192.168.152.22, kuendige neu an
+22:23:52 WARNING opentv.discovery       Neue Ankuendigung fehlgeschlagen: 
+22:24:02 INFO    opentv.discovery       Adresse gewechselt: 192.168.0.64 -> 192.168.152.22, kuendige neu an
+22:41:39 INFO    opentv.channels        DELUXE DANCE: Wiedergabe meldet laeuft
+22:43:06 INFO    opentv.tv              Portalseite 9 getrennt
+22:43:06 INFO    opentv.tv              Portalseite 10 verbunden (1 insgesamt)
+22:43:23 INFO    opentv.server          Verbindung geschlossen (18 Bilder, 0.9 MB gesendet)
+22:43:25 INFO    opentv.server          Verbindung geschlossen (29 Bilder, 1.5 MB gesendet)
+22:44:07 INFO    opentv.tv              Portalseite 11 verbunden (2 insgesamt)
+22:44:07 INFO    opentv.tv              Portalseite 10 getrennt
+22:44:24 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+22:44:24 INFO    opentv.channels        144 Sender geladen aus channels.json
+22:44:24 INFO    opentv.recorder        0 Aufnahmen aus der Liste gelesen
+22:44:24 INFO    opentv.grabbers        Aufnahme ueber mss
+22:44:24 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+22:44:26 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+22:44:35 INFO    opentv.epg             Programmdaten: 1119 Sender, 131386 Sendungen in 9.3 s
+22:44:35 INFO    opentv.apps            Portal im Vollbild geoeffnet (chrome)
+22:44:37 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+22:45:09 INFO    opentv.security        Neue Sitzung fuer 192.168.152.26, gueltig bis 24.08.2036 22:45
+22:51:40 INFO    opentv.inputs          Eingabe-Backend: Windows (SendInput)
+22:51:40 INFO    opentv.security        1 bekannte Geraet(e) aus geraete.json gelesen
+22:51:40 INFO    opentv.channels        144 Sender geladen aus channels.json
+22:51:40 INFO    opentv.recorder        0 Aufnahmen aus der Liste gelesen
+22:51:40 INFO    opentv.grabbers        Aufnahme ueber mss
+22:51:40 INFO    opentv.capture         Aufnahme bereit: mss | Alle Monitore (3840x1080), Monitor 1 (1920x1080), Monitor 2 (1920x1080)
+22:51:42 INFO    opentv.discovery       Im Netz erreichbar als opentv.local (192.168.152.22)
+22:51:51 INFO    opentv.server          Verbindung geschlossen (3 Bilder, 0.2 MB gesendet)
+22:51:52 INFO    opentv.epg             Programmdaten: 1119 Sender, 131386 Sendungen in 9.8 s
+22:51:52 INFO    opentv.apps            Portal im Vollbild geoeffnet (chrome)
+22:51:54 INFO    opentv.tv              Portalseite 1 verbunden (1 insgesamt)
+22:52:05 INFO    opentv.server          Verbindung geschlossen (161 Bilder, 6.2 MB gesendet)
+23:05:33 INFO    opentv.channels        DELUXE RAP: Wiedergabe meldet laeuft
+23:08:12 INFO    opentv.channels        Allgau TV: Wiedergabe meldet laeuft
+23:09:28 INFO    opentv.channels        Niederbayern TV: Wiedergabe meldet laeuft
+23:09:37 INFO    opentv.channels        Niederbayern TV Deggendorf & Straubing: Wiedergabe meldet laeuft
+23:09:46 INFO    opentv.channels        Niederbayern TV Passau: Wiedergabe meldet laeuft
+23:17:40 INFO    opentv.apps            Joyn gestartet (msedge)
+23:17:40 INFO    opentv.server          Fremd-App gestartet: Joyn
+23:18:14 INFO    opentv.apps            Joyn beendet
+23:18:15 INFO    opentv.apps            Joyn gestartet (msedge)
+23:18:15 INFO    opentv.server          Fremd-App gestartet: Joyn
+23:19:31 INFO    opentv.apps            Joyn beendet
+23:19:31 INFO    opentv.apps            Joyn gestartet (msedge)
+23:19:31 INFO    opentv.server          Fremd-App gestartet: Joyn
+23:21:11 INFO    opentv.server          Verbindung geschlossen (20866 Bilder, 900.4 MB gesendet)
+23:22:29 INFO    opentv.apps            Joyn beendet
+23:22:29 INFO    opentv.apps            Joyn gestartet (msedge)
+23:22:29 INFO    opentv.server          Fremd-App gestartet: Joyn
+23:23:50 INFO    opentv.apps            Joyn beendet
+23:25:15 INFO    opentv.server          Verbindung geschlossen (1263 Bilder, 63.6 MB gesendet)
+23:40:27 INFO    opentv.server          Verbindung geschlossen (273 Bilder, 9.2 MB gesendet)
+00:28:31 INFO    opentv.server          Verbindung geschlossen (237 Bilder, 8.6 MB gesendet)
+00:33:04 INFO    opentv.server          Verbindung geschlossen (55 Bilder, 2.2 MB gesendet)
+01:15:18 INFO    opentv.tv              Portalseite 1 getrennt

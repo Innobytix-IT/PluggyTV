@@ -1,7 +1,7 @@
 """Nachsehen, ob das Handy ueberhaupt durchkommen kann.
 
 Der haeufigste Fehler beim ersten Verbinden sieht aus wie ein Fehler von
-OpenTV, ist aber keiner: auf dem Fernseher laeuft alles, und das Handy
+PluggyTV, ist aber keiner: auf dem Fernseher laeuft alles, und das Handy
 bekommt nichts. Drei Ursachen kommen dafuer in Frage, und nur eine davon
 laesst sich vom Geraet selbst aus pruefen:
 
@@ -11,7 +11,7 @@ laesst sich vom Geraet selbst aus pruefen:
   3. Der Paketfilter laesst eingehende Verbindungen nicht durch. Das hier.
 
 Jede Plattform hat ihren eigenen Weg, und keiner davon braucht Rechte, die
-OpenTV nicht ohnehin hat - gefragt wird nur, nie geaendert:
+PluggyTV nicht ohnehin hat - gefragt wird nur, nie geaendert:
 
   Windows   Regeln fuer Port und Programm, fuer das Profil des aktuellen
             Netzes. Rund acht Sekunden, deshalb im Hintergrund.
@@ -150,7 +150,7 @@ $hafen = @(Get-NetFirewallPortFilter -ErrorAction SilentlyContinue |
 
 
 def _windows(port: int) -> dict:
-    rat = ('New-NetFirewallRule -DisplayName "OpenTV" -Direction Inbound '
+    rat = ('New-NetFirewallRule -DisplayName "PluggyTV" -Direction Inbound '
            f'-Action Allow -Protocol TCP -LocalPort {port} -Profile Any')
 
     # Zwei Programme, nicht eines: in einer virtuellen Umgebung ist
@@ -249,7 +249,7 @@ def _linux(port: int) -> dict:
                 "netz": "", "kategorie": "",
                 "was": "kein Paketfilter aktiv, eingehende Verbindungen sind frei"}
 
-    # Laeuft einer, waeren fuer die Regeln selbst Rechte noetig, die OpenTV
+    # Laeuft einer, waeren fuer die Regeln selbst Rechte noetig, die PluggyTV
     # nicht hat und auch nicht haben soll. Also ehrlich bleiben.
     name = aktiv[0]
     nachsehen, freigeben = _LINUX_BEFEHLE.get(name, (f"sudo {name} -L", ""))

@@ -45,7 +45,7 @@ from .config import SecurityConfig
 log = logging.getLogger(__name__)
 
 #: Name des Sitzungscookies.
-COOKIE_NAME = "opentv_session"
+COOKIE_NAME = "pluggytv_session"
 
 #: Wie lange ein bekanntes Geraet bekannt bleibt: zehn Jahre.
 #:

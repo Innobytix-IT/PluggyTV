@@ -26,8 +26,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from opentv.config import SecurityConfig          # noqa: E402
-from opentv.security import SecurityManager       # noqa: E402
+from pluggytv.config import SecurityConfig          # noqa: E402
+from pluggytv.security import SecurityManager       # noqa: E402
 
 fehler: list[str] = []
 

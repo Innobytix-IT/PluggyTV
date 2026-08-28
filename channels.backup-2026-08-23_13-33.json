@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "note": "Eigene Senderliste. Wird von OpenTV geschrieben.",
+  "note": "Eigene Senderliste. Wird von PluggyTV geschrieben.",
   "channels": [
     {
       "name": "BR Nord",

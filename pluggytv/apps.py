@@ -31,7 +31,7 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 #: Woran das Portalfenster zu erkennen ist - der Titel der Seite.
-PORTAL_TITEL = "OpenTV"
+PORTAL_TITEL = "PluggyTV"
 
 
 def bring_to_front(titel_teil: str = PORTAL_TITEL) -> tuple[bool, str]:
@@ -225,7 +225,7 @@ GEMEINSAM = [
 OHNE_BEIWERK = ["--disable-extensions"]
 
 #: Eigener Profilordner - zugleich das Erkennungsmerkmal unserer Fenster.
-PROFIL = Path(os.path.expanduser("~")) / ".opentv-kiosk"
+PROFIL = Path(os.path.expanduser("~")) / ".pluggytv-kiosk"
 
 
 class AppLauncher:

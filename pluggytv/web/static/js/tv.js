@@ -1,4 +1,4 @@
-/* OpenTV - TV-Portal auf dem Surface
+/* PluggyTV - TV-Portal auf dem Surface
  *
  * Im Vorgaengerprojekt war das Portal eine lose HTML-Datei ohne Verbindung zum
  * Server. Die Fernbedienung konnte es nur blind ueber Pfeiltasten steuern.
@@ -31,12 +31,12 @@
   let current = "";           // laufender Sender
   let cursor = 0;             // Auswahlbalken der Pfeiltasten
   let showHidden = false;
-  let closedGroups = new Set(load("opentv.closedGroups", []));
+  let closedGroups = new Set(load("pluggytv.closedGroups", []));
 
   //: Will der Anwender Ton hoeren? Ueberdauert Senderwechsel und Neuladen.
   //: Getrennt vom tatsaechlichen muted-Zustand des Videoelements, weil der
   //: auch automatisch gesetzt wird, wenn der Browser die Wiedergabe sperrt.
-  let tonGewuenscht = load("opentv.tonGewuenscht", true);
+  let tonGewuenscht = load("pluggytv.tonGewuenscht", true);
 
   //: True, solange die Stummschaltung von uns kommt und nicht vom Anwender.
   let automatischStumm = false;
@@ -54,7 +54,7 @@
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const schluessel = localStorage.key(i);
         if (!schluessel || !schluessel.startsWith("zuse.")) continue;
-        const neuer = "opentv." + schluessel.slice(5);
+        const neuer = "pluggytv." + schluessel.slice(5);
         if (localStorage.getItem(neuer) === null) {
           localStorage.setItem(neuer, localStorage.getItem(schluessel));
         }
@@ -110,7 +110,7 @@
     if (automatischStumm) return;
     if (tonGewuenscht !== !video.muted) {
       tonGewuenscht = !video.muted;
-      store("opentv.tonGewuenscht", tonGewuenscht);
+      store("pluggytv.tonGewuenscht", tonGewuenscht);
     }
   });
 
@@ -289,7 +289,7 @@
     generation += 1;
     current = name;
     markPlaying(name);
-    store("opentv.lastChannel", name);
+    store("pluggytv.lastChannel", name);
 
     const eintrag = channels.find((c) => c.name === name);
     overlay(name, eintrag && eintrag.resolution ? eintrag.resolution : "wird geladen…");
@@ -481,7 +481,7 @@
   /** Senderliste ein- oder ausblenden. Eine Stelle fuer Griff und Vollbild. */
   function setSidebar(sichtbar) {
     document.body.classList.toggle("collapsed", !sichtbar);
-    store("opentv.collapsed", !sichtbar);
+    store("pluggytv.collapsed", !sichtbar);
     // Ist die Liste da, gehoert der Griff dazu - sonst gaebe es keinen Weg,
     // sie wieder zuzuklappen.
     if (sichtbar) setHandle(true);
@@ -490,7 +490,7 @@
   /** Dritte Stufe: auch den Griff ausblenden. */
   function setHandle(sichtbar) {
     document.body.classList.toggle("nohandle", !sichtbar);
-    store("opentv.nohandle", !sichtbar);
+    store("pluggytv.nohandle", !sichtbar);
   }
 
   function markPlaying(name) {
@@ -507,7 +507,7 @@
     mute() {
       automatischStumm = false;
       tonGewuenscht = video.muted;          // umgekehrt: war stumm -> ab jetzt Ton
-      store("opentv.tonGewuenscht", tonGewuenscht);
+      store("pluggytv.tonGewuenscht", tonGewuenscht);
       video.muted = !tonGewuenscht;
       overlay(current || "TV", video.muted ? "Ton aus" : "Ton an");
     },
@@ -729,7 +729,7 @@
       kopf.addEventListener("click", () => {
         if (closedGroups.has(gruppe.name)) closedGroups.delete(gruppe.name);
         else closedGroups.add(gruppe.name);
-        store("opentv.closedGroups", [...closedGroups]);
+        store("pluggytv.closedGroups", [...closedGroups]);
         renderChannels();
       });
       liste.appendChild(kopf);
@@ -989,12 +989,12 @@
                                        Math.max(0, (i < 0 ? 2 : i) + richtung))];
       if (neu === this.PX_JE_STUNDE) return;
       this.PX_JE_STUNDE = neu;
-      store("opentv.guideZoom", neu);
+      store("pluggytv.guideZoom", neu);
       this.zeichnen();
     },
 
     async oeffnen() {
-      const gemerkt = load("opentv.guideZoom", 0);
+      const gemerkt = load("pluggytv.guideZoom", 0);
       if (this.STUFEN.includes(gemerkt)) this.PX_JE_STUNDE = gemerkt;
       $("#guide").classList.add("open");
       $("#guide-liste").innerHTML =
@@ -1613,7 +1613,7 @@
       const ziel = this.naechsterPuffer(video.currentTime);
       if (ziel === null) { this.steht = 0; return; }
 
-      console.warn(`OpenTV: Abspielkopf steht bei ${video.currentTime.toFixed(1)}, `
+      console.warn(`PluggyTV: Abspielkopf steht bei ${video.currentTime.toFixed(1)}, `
                    + `springe auf ${ziel.toFixed(1)}`);
       video.currentTime = ziel;
       this.steht = 0;
@@ -1689,7 +1689,7 @@
   //: wiedersehen - aber beim naechsten Einschalten des Fernsehers sehr wohl,
   //: solange noch keine Fernbedienung angelernt ist. Der Startzeitpunkt des
   //: Servers trennt beides sauber.
-  const WEGGETIPPT = "opentv.kopplung-weg";
+  const WEGGETIPPT = "pluggytv.kopplung-weg";
 
   const Kopplung = {
     offen: false,
@@ -1771,7 +1771,7 @@
      * heisst, haengt vom Rechner ab - auf diesem etwa traegt sie noch den
      * Namen eines Vorgaengerprojekts, und ein unbekannter Eigenname auf dem
      * Fernseher verwirrt mehr, als er hilft. Der Name steht im Bericht von
-     * "python -m opentv check", wo er hingehoert.
+     * "python -m pluggytv check", wo er hingehoert.
      */
     firewallSatz(f) {
       if (!f || !f.geprueft || !f.was) return "";
@@ -2351,7 +2351,7 @@
 
     automatischStumm = false;
     tonGewuenscht = true;
-    store("opentv.tonGewuenscht", true);
+    store("pluggytv.tonGewuenscht", true);
     video.muted = false;
     video.play().then(() => {
       $("#tapstart").classList.remove("show");
@@ -2371,7 +2371,7 @@
    * Stelle. Genau das ist passiert, bei Hoch/Runter/OK.
    */
   function versionsWache(vorAufFrischen) {
-    const meta = document.querySelector('meta[name="opentv-assets"]');
+    const meta = document.querySelector('meta[name="pluggytv-assets"]');
     const meins = meta ? meta.content : "";
     if (!meins) return;                    // Vorlage ohne Kennung: nichts tun
 
@@ -2403,8 +2403,8 @@
   Dialoge.beobachten();
   Kopplung.beimStart();
 
-  if (load("opentv.collapsed", false)) document.body.classList.add("collapsed");
-  if (load("opentv.nohandle", false)) document.body.classList.add("nohandle");
+  if (load("pluggytv.collapsed", false)) document.body.classList.add("collapsed");
+  if (load("pluggytv.nohandle", false)) document.body.classList.add("nohandle");
 
   // Wer das Vollbild mit Esc verlaesst, soll die Liste zurueckbekommen -
   // sonst bliebe sie eingeklappt und man sucht den Griff.
@@ -2644,7 +2644,7 @@
     // Es laeuft IMMER sofort ein Sender - das Portal soll nach dem Hochfahren
     // Fernsehen zeigen, keine Startseite. Bevorzugt der zuletzt gesehene;
     // beim allerersten Mal der erste der Liste, so wie im alten Portal.
-    const zuletzt = load("opentv.lastChannel", "");
+    const zuletzt = load("pluggytv.lastChannel", "");
     let start = channels.find((c) => c.name === zuletzt);
     if (!start) {
       // Tote Sender ueberspringen - sonst startet das Portal ins Schwarze.

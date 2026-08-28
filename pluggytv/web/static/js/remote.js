@@ -1,4 +1,4 @@
-/* OpenTV - Bedienung im Handy-Browser
+/* PluggyTV - Bedienung im Handy-Browser
  *
  * Gegenueber dem Vorgaengerprojekt aendern sich zwei Dinge grundlegend:
  *
@@ -43,7 +43,7 @@
    * Stelle. Genau das ist passiert, bei Hoch/Runter/OK.
    */
   function versionsWache(vorAufFrischen) {
-    const meta = document.querySelector('meta[name="opentv-assets"]');
+    const meta = document.querySelector('meta[name="pluggytv-assets"]');
     const meins = meta ? meta.content : "";
     if (!meins) return;                    // Vorlage ohne Kennung: nichts tun
 

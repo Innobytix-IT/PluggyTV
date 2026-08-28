@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OpenTV - Anmeldung</title>
+  <title>PluggyTV - Anmeldung</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
 <body class="login">
   <form class="login-card" method="post"
         action="{{ url_for('do_login') }}{% if request.args.get('next') %}?next={{ request.args.get('next')|urlencode }}{% endif %}">
-    <h1>OpenTV</h1>
+    <h1>PluggyTV</h1>
     <p class="sub">PIN eingeben</p>
 
     {% if error %}<div class="error">{{ error }}</div>{% endif %}

@@ -54,7 +54,7 @@ QUELLEN = (
     "epg_ripper_CH1.xml.gz",
 )
 
-USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OpenTV/10"
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PluggyTV/10"
 
 #: Wie lange die Daten gelten, bevor neu geholt wird.
 #:

@@ -1,4 +1,4 @@
-"""OpenTV - Fernsteuerung fuer Windows ueber den Handy-Browser.
+"""PluggyTV - Fernsteuerung fuer Windows ueber den Handy-Browser.
 
 Nachfolger des Projekts "Projekt Surface Fernbedienung" (Versionen 1 bis 9,
 die dort als 17 nebeneinanderliegende Dateikopien existierten).

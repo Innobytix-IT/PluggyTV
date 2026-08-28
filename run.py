@@ -5,12 +5,12 @@ gewoehnliche Skriptdatei als Einstieg. Beim Arbeiten direkt aus den Quellen
 funktioniert beides:
 
     python run.py
-    python -m opentv
+    python -m pluggytv
 """
 
 import sys
 
-from opentv.__main__ import main
+from pluggytv.__main__ import main
 
 if __name__ == "__main__":
     sys.exit(main())

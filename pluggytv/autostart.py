@@ -3,9 +3,9 @@
 Auf dem Surface an der Wand lief die alte Fassung ueber die Aufgabenplanung -
 das soll so bleiben, nur eingerichtet per Befehl statt von Hand geklickt:
 
-    python -m opentv autostart install
-    python -m opentv autostart status
-    python -m opentv autostart uninstall
+    python -m pluggytv autostart install
+    python -m pluggytv autostart status
+    python -m pluggytv autostart uninstall
 
 Je Plattform:
 
@@ -40,7 +40,7 @@ log = logging.getLogger(__name__)
 
 #: Name des Eintrags. Bewusst anders als alles, was das Vorgaengerprojekt
 #: angelegt haben koennte, damit nichts versehentlich ueberschrieben wird.
-TASK_NAME = "OpenTV"
+TASK_NAME = "PluggyTV"
 
 #: Namen aus frueheren Fassungen.
 #:
@@ -68,7 +68,7 @@ class Result:
 
 
 def launch_command() -> list[str]:
-    """Befehl ermitteln, mit dem sich OpenTV starten laesst."""
+    """Befehl ermitteln, mit dem sich PluggyTV starten laesst."""
     if getattr(sys, "frozen", False):
         return [str(Path(sys.executable).resolve())]
 
@@ -83,7 +83,7 @@ def launch_command() -> list[str]:
         candidates = [project / ".venv" / "bin" / "python"]
 
     python = next((c for c in candidates if c.exists()), Path(sys.executable))
-    return [str(python), "-m", "opentv"]
+    return [str(python), "-m", "pluggytv"]
 
 
 def working_directory() -> Path:
@@ -326,7 +326,7 @@ def _win_find_legacy() -> list[str]:
 
 SYSTEMD_UNIT = """\
 [Unit]
-Description=OpenTV - Fernsteuerung ueber den Handy-Browser
+Description=PluggyTV - Fernsteuerung ueber den Handy-Browser
 After=graphical-session.target
 PartOf=graphical-session.target
 
@@ -344,7 +344,7 @@ WantedBy=default.target
 
 def _systemd_path() -> Path:
     base = os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")
-    return Path(base) / "systemd" / "user" / "opentv.service"
+    return Path(base) / "systemd" / "user" / "pluggytv.service"
 
 
 def _linux_install(extra_args: list[str]) -> Result:
@@ -355,7 +355,7 @@ def _linux_install(extra_args: list[str]) -> Result:
                     encoding="utf-8")
 
     for args in (["systemctl", "--user", "daemon-reload"],
-                 ["systemctl", "--user", "enable", "--now", "opentv.service"]):
+                 ["systemctl", "--user", "enable", "--now", "pluggytv.service"]):
         try:
             done = subprocess.run(args, capture_output=True, text=True, timeout=30)
             if done.returncode != 0:
@@ -370,7 +370,7 @@ def _linux_install(extra_args: list[str]) -> Result:
 
 
 def _linux_uninstall() -> Result:
-    for args in (["systemctl", "--user", "disable", "--now", "opentv.service"],):
+    for args in (["systemctl", "--user", "disable", "--now", "pluggytv.service"],):
         try:
             subprocess.run(args, capture_output=True, text=True, timeout=30)
         except (subprocess.SubprocessError, OSError):
@@ -387,7 +387,7 @@ def _linux_status() -> Result:
     if not unit.exists():
         return Result(False, "Kein Autostart eingerichtet")
     try:
-        done = subprocess.run(["systemctl", "--user", "is-active", "opentv.service"],
+        done = subprocess.run(["systemctl", "--user", "is-active", "pluggytv.service"],
                               capture_output=True, text=True, timeout=15)
         zustand = done.stdout.strip() or "unbekannt"
     except (subprocess.SubprocessError, OSError):
@@ -403,7 +403,7 @@ LAUNCH_AGENT = """\
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>Label</key>            <string>de.opentv</string>
+    <key>Label</key>            <string>de.pluggytv</string>
     <key>ProgramArguments</key> <array>{arguments}</array>
     <key>WorkingDirectory</key> <string>{workdir}</string>
     <key>RunAtLoad</key>        <true/>
@@ -416,7 +416,7 @@ LAUNCH_AGENT = """\
 
 
 def _agent_path() -> Path:
-    return Path.home() / "Library" / "LaunchAgents" / "de.opentv.plist"
+    return Path.home() / "Library" / "LaunchAgents" / "de.pluggytv.plist"
 
 
 def _mac_install(extra_args: list[str]) -> Result:
@@ -427,7 +427,7 @@ def _mac_install(extra_args: list[str]) -> Result:
     plist.write_text(LAUNCH_AGENT.format(
         arguments=arguments,
         workdir=working_directory(),
-        log=working_directory() / "opentv.log",
+        log=working_directory() / "pluggytv.log",
     ), encoding="utf-8")
 
     try:

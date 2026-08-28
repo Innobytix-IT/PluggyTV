@@ -12,13 +12,15 @@ build/
 dist/
 
 # Laufzeitdaten - enthaelt die PIN, gehoert nicht ins Repository
+# Auch jede Sicherungskopie davon - darin steht dieselbe PIN.
 config.json
+config.json.*
 
 # Bekannte Fernbedienungen. Darin stehen Dauerschluessel - wer sie hat, ist
 # angemeldet, ohne die PIN je gesehen zu haben. Sie gehoeren auf dieses eine
 # Geraet und in kein Archiv.
 geraete.json
-opentv.log
+pluggytv.log
 
 # Editor / OS
 .vscode/

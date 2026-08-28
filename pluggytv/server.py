@@ -430,7 +430,7 @@ def create_app(config: Config,
     def api_record_browse():
         """Einen Ordner mit dem Dateidialog des Betriebssystems waehlen.
 
-        Der Dialog erscheint auf dem Geraet, auf dem OpenTV laeuft - also auf
+        Der Dialog erscheint auf dem Geraet, auf dem PluggyTV laeuft - also auf
         dem Fernseher. Das ist Absicht: einen Pfad dieses Rechners kann ein
         Browser auf dem Handy gar nicht kennen, und abtippen will ihn
         niemand.

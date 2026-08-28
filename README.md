@@ -1,4 +1,4 @@
-# OpenTV
+# PluggyTV
 
 Fernsteuerung für den PC über den Handy-Browser: Bildschirm ansehen, Maus und
 Tastatur bedienen, Fernsehsender umschalten. Nachfolger von
@@ -30,7 +30,7 @@ PIN eingeben, fertig.
 Ohne Startskript:
 
 ```bash
-python -m opentv
+python -m pluggytv
 ```
 
 Beenden mit Strg+C im Konsolenfenster. Laeuft es im Hintergrund oder gleich
@@ -41,16 +41,16 @@ stop.bat
 ```
 
 Das Skript filtert bewusst auf Prozessname **und** Modulaufruf. Ein Filter auf
-"alles, dessen Kommandozeile opentv enthaelt" trifft naemlich auch die
+"alles, dessen Kommandozeile pluggytv enthaelt" trifft naemlich auch die
 Konsole, in der man gerade danach sucht - und beendet sich selbst mit.
 
 ### Nachsehen, ob alles stimmt
 
 ```bash
-python -m opentv check
+python -m pluggytv check
 ```
 
-Geht durch, was OpenTV braucht, und nennt bei jedem Punkt die gemessene
+Geht durch, was PluggyTV braucht, und nennt bei jedem Punkt die gemessene
 Zahl statt nur "in Ordnung": welches Aufnahmeverfahren greift und wie lange es
 je Bild braucht, ob Eingabeereignisse angenommen werden, wie viele Sender tot
 sind, ob ein Autostart eingerichtet ist und ob noch Altlasten herumliegen.
@@ -86,17 +86,17 @@ Auf dem Surface an der Wand soll die Fernbedienung nach jedem Start von selbst
 bereitstehen. Dafür gibt es einen eigenen Befehl:
 
 ```bash
-python -m opentv autostart install
+python -m pluggytv autostart install
 ```
 
 Prüfen und wieder entfernen:
 
 ```bash
-python -m opentv autostart status
+python -m pluggytv autostart status
 ```
 
 ```bash
-python -m opentv autostart uninstall
+python -m pluggytv autostart uninstall
 ```
 
 **Windows** legt einen Eintrag in der Aufgabenplanung an, ausgelöst 20 Sekunden
@@ -127,7 +127,7 @@ kein Beiwerk: Läuft die alte Fassung weiter, belegt sie Port 5000, und die
 neue bleibt mit einer Fehlermeldung stehen. In dem Fall den alten Eintrag in
 der Aufgabenplanung deaktivieren.
 
-Bleibt der Start trotzdem aus, steht der Grund in `opentv.log` neben dem
+Bleibt der Start trotzdem aus, steht der Grund in `pluggytv.log` neben dem
 Programm — beim Start ohne Konsole ist das die einzige Spur.
 
 ---
@@ -154,7 +154,7 @@ Daraus folgt eine harte Anforderung: Der Knopf muss nach dem Umschalten in
 **derselben Ecke** liegen. Schaltet das Surface-Display ab, schrumpft der
 Desktop — aus 3840 Pixeln Breite werden 1920. Ein Fenster auf einer fest
 ausgerechneten Koordinate klebt dann mitten im Bild, und der blinde Tipp geht
-ins Leere. OpenTV merkt sich die Position deshalb als *Anteil* der
+ins Leere. PluggyTV merkt sich die Position deshalb als *Anteil* der
 Bildschirmfläche und setzt sie nach jeder Änderung neu.
 
 Im Fernsehmodus wird der Knopf außerdem blass (Deckkraft 0,30 statt 0,85) —
@@ -304,7 +304,7 @@ ist.
 Browser lassen Ton erst zu, wenn jemand die Seite einmal berührt hat. Beim
 Portal ist das nicht gegeben: Es öffnet sich beim Hochfahren von selbst und
 nimmt den zuletzt gesehenen Sender wieder auf, ohne Zutun. Wird die Wiedergabe
-abgelehnt, versucht OpenTV es stumm weiter und blendet groß
+abgelehnt, versucht PluggyTV es stumm weiter und blendet groß
 **„Antippen zum Starten"** ein. Ein Tipp aufs Bild schaltet den Ton frei.
 
 Wer das ganz vermeiden will, startet den Browser auf dem Surface mit
@@ -382,7 +382,7 @@ kehrt zu dieser zurück.
 
 Ein Hinweis zu `max_width`: Verkleinern um einen **ganzzahligen** Faktor ist in
 Pillow um ein Vielfaches billiger. Bei einem 1920 Pixel breiten Schirm kostet
-`1920 → 960` nur 1,7 ms, `1920 → 1280` dagegen 8,4 ms. OpenTV wählt
+`1920 → 960` nur 1,7 ms, `1920 → 1280` dagegen 8,4 ms. PluggyTV wählt
 deshalb automatisch den Ganzzahlfaktor, wenn das Ergebnis nicht mehr als 30 %
 unter der eingestellten Breite liegt.
 
@@ -399,7 +399,7 @@ weiter — ist ein Projekt geworden. Die Oberfläche steckt nicht mehr als
 zu einer neuen Dateikopie gemacht.
 
 ```
-opentv/
+pluggytv/
 ├── __main__.py     Start, Konsolenausgabe, QR-Code, Unterbefehle
 ├── config.py       Einstellungen laden und speichern
 ├── security.py     PIN, Sitzungen, Herkunftsprüfung
@@ -482,7 +482,7 @@ vom eingestellten Tastaturlayout, bis hin zu Emoji.
 - Automatisches Wiederverbinden nach dem Standby
 - Ziehen per Doppeltippen-und-halten
 - QR-Code in der Konsole
-- Protokolldatei `opentv.log` neben dem Programm
+- Protokolldatei `pluggytv.log` neben dem Programm
 
 ---
 
@@ -490,10 +490,10 @@ vom eingestellten Tastaturlayout, bis hin zu Emoji.
 
 ```bash
 .venv\Scripts\pip install pyinstaller
-.venv\Scripts\pyinstaller opentv.spec
+.venv\Scripts\pyinstaller pluggytv.spec
 ```
 
-Ergebnis: `dist/OpenTV.exe`. Die `config.json` legt sich beim ersten Start
+Ergebnis: `dist/PluggyTV.exe`. Die `config.json` legt sich beim ersten Start
 neben der `.exe` an, nicht im Entpackordner.
 
 ---

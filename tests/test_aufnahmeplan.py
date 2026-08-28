@@ -2,7 +2,7 @@
 
     python tests/test_aufnahmeplan.py
 
-Eine vorgemerkte Aufnahme endet von selbst: beim Start rechnet OpenTV aus,
+Eine vorgemerkte Aufnahme endet von selbst: beim Start rechnet PluggyTV aus,
 wie lange noch aufzunehmen ist, und gibt ffmpeg ein "-t" mit. Das gilt aber
 nur, solange die Sendung ueberhaupt noch laeuft.
 
@@ -27,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from opentv.recorder import (Auftrag, Recorder,          # noqa: E402
+from pluggytv.recorder import (Auftrag, Recorder,          # noqa: E402
                              STATUS_ABGEBROCHEN, STATUS_GEPLANT)
 
 fehler: list[str] = []
@@ -48,7 +48,7 @@ jetzt = datetime.now(timezone.utc)
 def vormerken(name: str, von: datetime, bis: datetime) -> Auftrag:
     # Eine Adresse, an der nichts horcht: der Versuch scheitert sofort. Was
     # der Strom liefert, ist hier ohne Belang - gefragt ist allein, ob
-    # OpenTV die Aufnahme ueberhaupt anfasst.
+    # PluggyTV die Aufnahme ueberhaupt anfasst.
     auftrag = Auftrag(id=name, channel="Testsender", title=name,
                       url="http://127.0.0.1:1/nichts.m3u8",
                       start=von.isoformat(), stop=bis.isoformat(),
@@ -67,7 +67,7 @@ pruefe("und sie sagt auch, warum", "vorbei" in (vorbei.error or ""),
 pruefe("es entsteht keine Datei", not list(ordner.glob("*.mp4")),
        f"{len(list(ordner.glob('*.mp4')))} Dateien")
 
-# 2. Die Sendung laeuft noch - da muss OpenTV loslegen, auch wenn der
+# 2. Die Sendung laeuft noch - da muss PluggyTV loslegen, auch wenn der
 #    Anfang schon verpasst ist.
 laeuft = vormerken("laeuft-noch", jetzt - timedelta(minutes=5),
                    jetzt + timedelta(minutes=30))

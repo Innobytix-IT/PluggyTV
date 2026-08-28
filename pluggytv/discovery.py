@@ -1,4 +1,4 @@
-"""Einen festen Namen im Netz ankuendigen: opentv.local.
+"""Einen festen Namen im Netz ankuendigen: pluggytv.local.
 
 Das Problem, gegen das dies gebaut ist: die Adresse aendert sich staendig.
 Zu Hause 192.168.x.x, am Handy-Hotspot 192.168.43.x oder 172.20.10.x, im
@@ -6,8 +6,8 @@ Hotel wieder anders. Wer die Fernbedienung oeffnen will, muss also jedes Mal
 nachsehen, welche Adresse gerade gilt - und der QR-Code beim Programmstart
 zeigt nur die, die beim Starten galt.
 
-Mit mDNS geht das anders herum: OpenTV ruft ins lokale Netz "ich heisse
-opentv.local und liege gerade unter dieser Adresse". Wer den Namen eingibt,
+Mit mDNS geht das anders herum: PluggyTV ruft ins lokale Netz "ich heisse
+pluggytv.local und liege gerade unter dieser Adresse". Wer den Namen eingibt,
 landet richtig, egal in welchem Netz.
 
 **Wer das versteht und wer nicht** - das gehoert dazugesagt, sonst sucht man
@@ -32,14 +32,14 @@ import threading
 
 log = logging.getLogger(__name__)
 
-#: Unter diesem Namen meldet sich OpenTV.
-HOSTNAME = "opentv"
+#: Unter diesem Namen meldet sich PluggyTV.
+HOSTNAME = "pluggytv"
 
 #: Wie oft nachgesehen wird, ob sich die Adresse geaendert hat.
 #:
 #: Genau dafuer ist das da: verbindet sich das Geraet unterwegs mit einem
 #: Handy-Hotspot, bekommt es eine voellig andere Adresse. Ohne diese
-#: Nachschau kuendigte OpenTV weiter die alte an - und der Name fuehrte ins
+#: Nachschau kuendigte PluggyTV weiter die alte an - und der Name fuehrte ins
 #: Leere, was schlimmer waere als gar kein Name.
 NACHSCHAU_SEKUNDEN = 10.0
 
@@ -62,7 +62,7 @@ def eigene_adresse() -> str:
 
 
 class NameImNetz:
-    """Kuendigt opentv.local an und haelt die Ankuendigung aktuell."""
+    """Kuendigt pluggytv.local an und haelt die Ankuendigung aktuell."""
 
     def __init__(self, port: int, name: str = HOSTNAME) -> None:
         self._port = port
@@ -129,7 +129,7 @@ class NameImNetz:
         """
         return ServiceInfo(
             "_http._tcp.local.",
-            f"OpenTV._http._tcp.local.",
+            f"PluggyTV._http._tcp.local.",
             addresses=[socket.inet_aton(adresse)],
             port=self._port,
             properties={"path": "/"},

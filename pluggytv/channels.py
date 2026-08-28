@@ -40,7 +40,7 @@ from .config import app_dir
 log = logging.getLogger(__name__)
 
 #: Manche CDNs weisen Anfragen ohne erkennbaren Browser ab.
-USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OpenTV/10"
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PluggyTV/10"
 
 #: So viele Sender werden gleichzeitig geprueft. Hoeher bringt kaum noch etwas
 #: und belastet die Leitung unnoetig.
@@ -112,7 +112,7 @@ class Channel:
 
     #: Kennung in den Programmdaten, von Hand gesetzt.
     #:
-    #: Leer heisst: OpenTV sucht sie selbst (siehe epg.zuordnen). Steht hier
+    #: Leer heisst: PluggyTV sucht sie selbst (siehe epg.zuordnen). Steht hier
     #: etwas, gilt das und nichts anderes - auch wenn es nichts trifft, denn
     #: dann hat jemand es so gewollt. Damit laesst sich jede Fehlzuordnung von
     #: Hand richten, ohne den Code anzufassen.
@@ -213,7 +213,7 @@ class ChannelStore:
         with self._lock:
             daten = {
                 "version": 2,
-                "note": "Eigene Senderliste. Wird von OpenTV geschrieben.",
+                "note": "Eigene Senderliste. Wird von PluggyTV geschrieben.",
                 "channels": [k.as_dict() for k in self._channels],
             }
         try:

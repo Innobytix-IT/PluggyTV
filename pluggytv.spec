@@ -1,14 +1,14 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller-Bauanleitung fuer OpenTV.
+"""PyInstaller-Bauanleitung fuer PluggyTV.
 
 Anders als im Vorgaengerprojekt muessen hier Dateien mitgepackt werden: die
 Oberflaeche liegt nicht mehr als Zeichenkette in der Python-Datei, sondern in
 templates/, static/ und data/. Genau dafuer ist "datas" da.
 
 Bauen:
-    pyinstaller opentv.spec
+    pyinstaller pluggytv.spec
 
-Ergebnis: dist/OpenTV.exe - eine einzelne Datei. Die config.json legt sich
+Ergebnis: dist/PluggyTV.exe - eine einzelne Datei. Die config.json legt sich
 beim ersten Start daneben an, nicht in den Entpackordner (siehe config.app_dir).
 """
 
@@ -17,22 +17,22 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_submodules
 
 projekt = Path(SPECPATH)
-paket = projekt / "opentv"
+paket = projekt / "pluggytv"
 
 # Die Oberflaeche und die Senderliste gehoeren mit in die .exe.
 datas = [
-    (str(paket / "web" / "templates"), "opentv/web/templates"),
-    (str(paket / "web" / "static"), "opentv/web/static"),
-    (str(paket / "data"), "opentv/data"),
+    (str(paket / "web" / "templates"), "pluggytv/web/templates"),
+    (str(paket / "web" / "static"), "pluggytv/web/static"),
+    (str(paket / "data"), "pluggytv/data"),
 ]
 
 # PyInstaller findet Importe nicht, die erst zur Laufzeit passieren - und
 # genau so werden die Backends geladen (siehe inputs/__init__.py und
 # grabbers.py). Ohne diese Liste fehlen sie in der fertigen Datei.
 hiddenimports = [
-    "opentv.inputs.win32",
+    "pluggytv.inputs.win32",
     "zeroconf",         # fester Name im Netz, erst zur Laufzeit geladen
-    "opentv.inputs.portable",
+    "pluggytv.inputs.portable",
     "mss",
     "tkinter",          # schwebender Umschaltknopf
     "PIL._tkinter_finder",
@@ -79,7 +79,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="OpenTV",
+    name="PluggyTV",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
