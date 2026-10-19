@@ -74,9 +74,13 @@ def check_dependencies() -> Section:
     pflicht = [("flask", "Webserver"), ("flask_sock", "WebSocket"),
                ("PIL", "JPEG-Kodierung"), ("mss", "Bildschirmaufnahme")]
     for modul, wofuer in pflicht:
-        vorhanden, version = _import_version(modul)
-        if vorhanden:
+        zustand, version = _import_version(modul)
+        if zustand == "ok":
             s.add(OK, modul, f"{version}   ({wofuer})")
+        elif zustand == "kaputt":
+            s.add(FAIL, modul, f"installiert, laedt aber nicht: {version}",
+                  f"Wird gebraucht fuer: {wofuer}. Neu installieren hilft "
+                  f"hier nicht - die Ursache steht in der Meldung.")
         else:
             s.add(FAIL, modul, "fehlt", f"Wird gebraucht fuer: {wofuer}. "
                                         f"Nachinstallieren: pip install -r requirements.txt")
@@ -92,24 +96,41 @@ def check_dependencies() -> Section:
          "Ohne tkinter kein Knopf. Unter Linux: python3-tk nachinstallieren."),
     ]
     for modul, wofuer, hinweis in optional:
-        vorhanden, version = _import_version(modul)
-        if vorhanden:
+        zustand, version = _import_version(modul)
+        if zustand == "ok":
             s.add(OK, modul, f"{version}   ({wofuer})")
+        elif zustand == "kaputt":
+            s.add(WARN, modul, f"installiert, laedt aber nicht   ({wofuer})",
+                  f"{version}. Neu installieren hilft hier nicht.")
         else:
             s.add(WARN, modul, f"fehlt   ({wofuer})", hinweis)
     return s
 
 
-def _import_version(name: str) -> tuple[bool, str]:
+def _import_version(name: str) -> tuple[str, str]:
+    """Drei Antworten statt zwei: da, nicht da, oder da und doch unbrauchbar.
+
+    Vorher gab es nur ja und nein. Auf dem Linux-Pruefstand meldete der
+    Selbsttest daraufhin "pynput fehlt" und riet zu "pip install pynput" -
+    dabei war pynput in Fassung 1.8.2 installiert. Es wirft beim Import eine
+    Ausnahme, wenn kein X-Server erreichbar ist.
+
+    Wer dem Rat folgt, installiert etwas Vorhandenes ein zweites Mal, sieht
+    dieselbe Meldung und sucht danach an der falschen Stelle weiter. Genau
+    das soll ein Selbsttest verhindern. "Fehlt" und "laesst sich nicht
+    laden" sind zwei verschiedene Befunde mit zwei verschiedenen Abhilfen.
+    """
     try:
         modul = importlib.import_module(name)
-    except Exception:
-        return False, ""
+    except ModuleNotFoundError:
+        return "fehlt", ""
+    except Exception as exc:
+        return "kaputt", str(exc).strip().splitlines()[0][:70]
     for attribut in ("__version__", "version", "VERSION"):
         wert = getattr(modul, attribut, None)
         if isinstance(wert, str):
-            return True, wert
-    return True, "vorhanden"
+            return "ok", wert
+    return "ok", "vorhanden"
 
 
 def check_input() -> Section:
@@ -228,6 +249,17 @@ def check_display() -> Section:
             return s
 
         geraete = regler.devices()
+        if not geraete:
+            # xrandr liegt im Pfad, erreicht aber keine Anzeige. Vorher stand
+            # hier [ok] direkt neben "0 Anzeige(n) aktiv" - eine Umschaltung,
+            # die nichts umschalten kann, ist keine funktionierende
+            # Umschaltung. supported prueft nur, ob das Programm existiert,
+            # nicht ob es etwas findet.
+            s.add(WARN, "Umschalten", "keine Anzeige erreichbar",
+                  "xrandr ist vorhanden, findet aber keinen Bildschirm. Ohne "
+                  "gesetztes DISPLAY ist das erwartbar - auf der Fernsehbox "
+                  "waere es ein Fehler.")
+            return s
         s.add(OK, "Umschalten moeglich", f"{len(geraete)} Anzeige(n) aktiv")
         for geraet in geraete:
             s.add(INFO, f"  {geraet.name}",
@@ -247,14 +279,25 @@ def check_display() -> Section:
 
 def check_clipboard() -> Section:
     s = Section("Zwischenablage")
+    # Bewusst nicht ueber get_clipboard() pruefen. Das faengt jeden Fehler
+    # ab, schreibt eine Warnung ins Protokoll und liefert "" zurueck - im
+    # Betrieb genau richtig, denn eine fehlende Zwischenablage darf die
+    # Fernbedienung nicht anhalten.
+    #
+    # Fuer den Selbsttest ist dieselbe Nachsicht toedlich. Auf dem
+    # Linux-Pruefstand fand pyperclip ueberhaupt kein Verfahren zum Lesen,
+    # get_clipboard() lieferte brav "", und hier stand daraufhin [ok] neben
+    # "0 Zeichen enthalten". Ein Fehlschlag, als Erfolg gemeldet - das ist
+    # schlimmer als gar keine Pruefung, weil man ihm glaubt.
     try:
-        from .inputs import get_clipboard
+        import pyperclip
 
-        inhalt = get_clipboard()
-        s.add(OK, "Lesen", f"{len(inhalt)} Zeichen enthalten")
+        inhalt = pyperclip.paste() or ""
     except Exception as exc:
-        s.add(WARN, "Zwischenablage", str(exc),
-              "Unter Linux xclip oder xsel nachinstallieren.")
+        s.add(WARN, "Lesen", str(exc).strip().splitlines()[0][:80],
+              "Unter Linux fehlt das Hilfsprogramm: sudo apt install xclip")
+        return s
+    s.add(OK, "Lesen", f"{len(inhalt)} Zeichen enthalten")
     return s
 
 
