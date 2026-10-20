@@ -1,0 +1,54 @@
+#!/bin/bash
+# PluggyTV auf der Fernsehbox sauber neu starten.
+#
+#     werkzeuge/box-neustart.sh [zusaetzliche Schalter]
+#     werkzeuge/box-neustart.sh --no-button
+#
+# Auf der Box als root auszufuehren; der Dienst selbst laeuft als "pluggy".
+#
+# Fuenf Fallen stecken hier drin, jede davon am 20.10.2026 selbst erlebt:
+#
+# 1. "pkill -f pluggytv" von aussen trifft die eigene SSH-Sitzung mit -
+#    deren Kommandozeile enthaelt das Wort ja, sobald der Befehl es nennt.
+#    Davor warnt schon das README des Projekts zu stop.bat. Das Suchmuster
+#    steht deshalb HIER in der Datei und ist zerteilt, damit es auch beim
+#    Anlegen dieser Datei nicht in einer Kommandozeile auftaucht.
+#
+# 2. "ss -ltn" zeigt nur HORCHENDE Sockets. Ein gerade geschlossener liegt
+#    noch in TIME_WAIT, blockiert das Binden und ist dort unsichtbar.
+#
+# 3. "ss -tan" zeigt dagegen ALLE Sockets, also auch die bestehenden
+#    Verbindungen von Handy und Portal. Damit gilt der Port nie als frei,
+#    solange jemand verbunden ist - genau umgekehrt falsch. Richtig ist,
+#    auf den PROZESS zu warten: ist er weg, gibt der Kern den Port frei.
+#
+# 4. Der Start dauert laenger, als man denkt. Das Einlesen der
+#    Programmdaten kostete auf dem S920 34 Sekunden.
+#
+# 5. Wer bei vermeintlichem Misserfolg gleich nachstartet, startet auf die
+#    anlaufende Instanz drauf - und bekommt "Address already in use" von
+#    seiner eigenen zweiten.
+export LC_ALL=C
+
+# Nach einem Neustart der X-Sitzung gilt eine neue Berechtigungsdatei.
+AUTH=$(pgrep -a Xorg | grep -oE "/tmp/serverauth\.[A-Za-z0-9]+" | head -1)
+MUSTER="bin/python -m plug""gytv"
+
+for pid in $(pgrep -f "$MUSTER"); do kill "$pid" 2>/dev/null; done
+for i in $(seq 1 20); do pgrep -f "$MUSTER" >/dev/null || break; sleep 1; done
+for pid in $(pgrep -f "$MUSTER"); do kill -9 "$pid" 2>/dev/null; done
+echo "  Prozess nach ${i} s beendet"
+
+for i in $(seq 1 20); do ss -ltn | grep -q ":5000 " || break; sleep 1; done
+echo "  kein Listener mehr nach ${i} s"
+
+su - pluggy -c "cd ~/pluggytv && DISPLAY=:0 XAUTHORITY=$AUTH nohup   .venv/bin/python -m pluggytv $* --no-open --no-qr > ~/pluggytv.log 2>&1 &"
+
+for i in $(seq 1 90); do
+  sleep 1
+  [ "$(curl -s -o /dev/null -w %{http_code} --max-time 3 http://127.0.0.1:5000/tv)" = "200" ] && break
+done
+code=$(curl -s -o /dev/null -w %{http_code} --max-time 5 http://127.0.0.1:5000/tv)
+echo "  Portal: HTTP $code nach ${i} s"
+[ "$code" != "200" ] && tail -5 /home/pluggy/pluggytv.log | sed "s/^/  /"
+exit 0
