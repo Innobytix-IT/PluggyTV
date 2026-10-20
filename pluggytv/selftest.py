@@ -125,7 +125,7 @@ def _import_version(name: str) -> tuple[str, str]:
     except ModuleNotFoundError:
         return "fehlt", ""
     except Exception as exc:
-        return "kaputt", str(exc).strip().splitlines()[0][:70]
+        return "kaputt", str(exc).strip().splitlines()[0][:100]
     for attribut in ("__version__", "version", "VERSION"):
         wert = getattr(modul, attribut, None)
         if isinstance(wert, str):

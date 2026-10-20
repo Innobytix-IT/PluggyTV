@@ -32,9 +32,27 @@ log = logging.getLogger(__name__)
 try:
     from pynput.keyboard import Controller as KeyboardController, Key, KeyCode
     from pynput.mouse import Button, Controller as MouseController
-except ImportError as exc:  # pragma: no cover
+except ModuleNotFoundError as exc:  # pragma: no cover
     raise RuntimeError(
         "pynput fehlt - fuer macOS und Linux erforderlich: pip install pynput"
+    ) from exc
+except ImportError as exc:  # pragma: no cover
+    # pynput ist da, laesst sich aber nicht laden. Unter Linux heisst das
+    # fast immer: keine erreichbare X11-Sitzung. pynput meldet das als
+    # ImportError ("failed to acquire X connection"), und ImportError ist
+    # auch die Oberklasse von ModuleNotFoundError - die erste Fassung warf
+    # deshalb beide Faelle in einen Topf und riet zu "pip install pynput".
+    #
+    # Auf dem Linux-Pruefstand war pynput in Fassung 1.8.2 installiert und
+    # bekam trotzdem diesen Rat. Wer ihm folgt, installiert etwas
+    # Vorhandenes neu, sieht dieselbe Meldung und sucht die Ursache danach
+    # an der falschen Stelle. Die Reihenfolge der beiden Zweige ist Absicht:
+    # der engere zuerst.
+    raise RuntimeError(
+        f"pynput ist installiert, laesst sich aber nicht laden: {exc}. "
+        "Unter Linux braucht es eine erreichbare X11-Sitzung - DISPLAY muss "
+        "gesetzt sein. Unter Wayland ist das Einspeisen von Eingaben "
+        "gesperrt."
     ) from exc
 
 
