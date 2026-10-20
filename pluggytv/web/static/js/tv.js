@@ -2176,6 +2176,50 @@
     }
   }
 
+  /** Suchlauf ueber Antenne oder Kabel - auf dem Fernseher mitlesbar.
+   *
+   * Dieselbe Leiste wie beim Prueflauf der Stroeme, und aus demselben
+   * Grund: Wer am Geraet steht, soll sehen, was es tut. Beim DVB-Suchlauf
+   * wiegt das sogar schwerer - dort richtet jemand womoeglich gerade die
+   * Antenne aus, und genau dabei braucht er die Guete jeder Frequenz vor
+   * Augen. Auf dem Handy nuetzt sie ihm nichts, wenn er hinter dem
+   * Fernseher kniet.
+   *
+   * Angezeigt wird deshalb nicht nur ein Fortschritt, sondern zu jeder
+   * eingerasteten Frequenz das Urteil: gut, grenzwertig, zu schwach.
+   */
+  function dvbProgress(msg) {
+    const bar = $("#scanbar");
+    if (msg.phase === "start") {
+      bar.classList.add("on");
+      $("#scanfill").style.width = "0%";
+      $("#scantext").textContent = "Frequenzen werden gemessen…";
+      return;
+    }
+    if (msg.phase === "messen") {
+      $("#scanfill").style.width = Math.round(msg.nr / msg.total * 100) + "%";
+      $("#scantext").textContent = msg.lock
+        ? `${msg.mhz} MHz · ${msg.cn} dB · ${msg.urteil}`
+        : `${msg.nr} / ${msg.total} · ${msg.mhz} MHz`;
+      return;
+    }
+    if (msg.phase === "done") {
+      $("#scanfill").style.width = "100%";
+      if (msg.channels) applyChannels(filterHidden(msg.channels));
+      if (msg.hinweis) {
+        $("#scantext").textContent = msg.hinweis_kurz || msg.hinweis;
+        toast(msg.hinweis_kurz || msg.hinweis);
+      } else {
+        $("#scantext").textContent =
+          `${msg.gefunden} Sender gefunden, ${msg.uebernommen} neu`;
+        toast(`${msg.uebernommen} Sender in die Liste aufgenommen`);
+      }
+      // Laenger stehen lassen als beim Prueflauf: ein Hinweis zur Antenne
+      // will gelesen werden, und wer gerade danebensteht, braucht Zeit.
+      setTimeout(() => bar.classList.remove("on"), 15000);
+    }
+  }
+
   function scanProgress(msg) {
     const bar = $("#scanbar");
     if (msg.phase === "start") {
@@ -2290,6 +2334,7 @@
         try { msg = JSON.parse(event.data); } catch (err) { return; }
         if (msg.t === "play") play(msg.name, msg.url);
         else if (msg.t === "scan") scanProgress(msg);
+        else if (msg.t === "dvb-scan") dvbProgress(msg);
         else if (msg.t === "channels") loadChannels();
         else if (msg.t === "paired") Kopplung.gekoppelt(msg.remotes);
         else if (actions[msg.t]) actions[msg.t]();
