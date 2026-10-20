@@ -41,6 +41,25 @@ class CaptureConfig:
     show_cursor: bool = True    # Mauszeiger ins Bild zeichnen
     idle_fps: int = 2           # Bildrate, wenn sich auf dem Schirm nichts aendert
     backend: str = "auto"       # "auto", "dxgi" (nur Windows, schnell) oder "mss"
+    enabled: bool = True        # Bildvorschau fuers Handy; auf der Fernsehbox aus
+
+    # Warum es diesen Schalter gibt, mit Zahlen:
+    #
+    # Gemessen am 20.10.2026 auf einem Fujitsu S920 (zwei Kerne, 2,0 GHz),
+    # echter 1080p-Sender im Portal, Werte aus getVideoPlaybackQuality():
+    #
+    #                        Aufnahme an    Aufnahme aus
+    #     verworfene Bilder     17,1 %         0,27 %
+    #     Wiedergabe in 30 s    25,5 s         30,0 s
+    #     Prozessor frei         0,2 %        45,6 %
+    #
+    # Die Aufnahme allein zog 40 % der Maschine. Die eingebaute Drosselung
+    # auf idle_fps half nicht - sie greift, "wenn sich am Bild nichts
+    # aendert", und auf einem Fernseher aendert sich immer etwas.
+    #
+    # Das Handy verliert damit nur die Bildvorschau. Senderliste,
+    # Umschalten, Programm und Aufnahmesteuerung laufen ueber die
+    # WebSocket-Verbindung und kosten nichts.
 
 
 @dataclass

@@ -186,6 +186,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-qr", action="store_true", help="Keinen QR-Code anzeigen")
     parser.add_argument("--no-open", action="store_true",
                         help="Das TV-Portal nicht von selbst oeffnen")
+    parser.add_argument("--no-preview", action="store_true",
+                        help="Keine Bildvorschau aufs Handy (Fernsehbox-Betrieb)")
     parser.add_argument("--no-button", action="store_true",
                         help="Ohne schwebenden Umschaltknopf starten")
     parser.add_argument("--verbose", "-v", action="store_true", help="Ausfuehrliche Meldungen")
@@ -304,6 +306,8 @@ def main(argv: list[str] | None = None) -> int:
         config.server.host = args.host
     if args.backend:
         config.capture.backend = args.backend
+    if args.no_preview:
+        config.capture.enabled = False
     if args.no_button:
         config.ui.floating_button = False
     if args.no_open:

@@ -165,7 +165,40 @@
   const Link = {
     ws: null,
     retry: 0,
-    wantVideo: true,
+    //: Ob gerade Bilder angefordert werden. Ergibt sich aus den beiden
+    //: Werten darunter - nie von Hand setzen, sondern videoPruefen() rufen.
+    wantVideo: false,
+
+    //: Darf ueberhaupt ein Bild kommen? Der Schalter in den Einstellungen.
+    videoErlaubt: true,
+
+    //: Wird gerade eines gebraucht? Haengt am offenen Reiter.
+    videoNoetig: false,
+
+    /** Bilduebertragung an den tatsaechlichen Bedarf anpassen.
+     *
+     * Das Bild ist nicht umsonst zu haben. Gemessen auf der Fernsehbox
+     * (Fujitsu S920, zwei Kerne), echter 1080p-Sender:
+     *
+     *     Bild an:   17,1 Prozent der Einzelbilder verworfen, 0,2 % CPU frei
+     *     Bild aus:   0,27 Prozent verworfen,                45,6 % CPU frei
+     *
+     * Die Bildschirmaufnahme allein zog 40 Prozent der Maschine. Frueher
+     * forderte jede verbundene Fernbedienung das Bild sofort an - auch wenn
+     * sie in der Hosentasche lag und niemand hinsah.
+     *
+     * Gebraucht wird es nur dort, wo man ohne es blind waere: beim
+     * Touchfeld (wohin zielt die Maus?) und bei der Tastatur (kommt an, was
+     * ich tippe?). Auf der Tastenseite, in der Senderliste und in den
+     * Einstellungen braucht es niemand - dort steuert man das Portal ueber
+     * Befehle, nicht ueber den Zeiger.
+     */
+    videoPruefen() {
+      const soll = this.videoErlaubt && this.videoNoetig;
+      if (soll === this.wantVideo) return;
+      this.wantVideo = soll;
+      this.send({ t: "video", on: soll });
+    },
     frames: 0,
     bytes: 0,
     lastStatsAt: 0,
@@ -671,12 +704,19 @@
 
     init() {
       // Reiter
+      //: Reiter, auf denen man ohne Bild blind waere.
+      const BILD_NOETIG = new Set(["touch", "text"]);
+
       $$(".tab").forEach((tab) => {
         tab.addEventListener("click", () => {
           $$(".tab").forEach((t) => t.classList.remove("active"));
           $$(".view").forEach((v) => v.classList.remove("active"));
           tab.classList.add("active");
           $("#view-" + tab.dataset.view).classList.add("active");
+
+          // Bild nur anfordern, wo es gebraucht wird - siehe videoPruefen().
+          Link.videoNoetig = BILD_NOETIG.has(tab.dataset.view);
+          Link.videoPruefen();
         });
       });
 
@@ -803,9 +843,14 @@
         Link.send({ t: "set", cursor: e.target.checked });
       });
       $("#opt-video").addEventListener("change", (e) => {
-        Link.wantVideo = e.target.checked;
-        Link.send({ t: "video", on: Link.wantVideo });
-        toast(e.target.checked ? "Video an" : "Video aus – spart Akku und Funk");
+        // Der Schalter erlaubt oder verbietet das Bild grundsaetzlich. Ob
+        // es tatsaechlich flieszt, entscheidet zusaetzlich der offene
+        // Reiter - siehe videoPruefen().
+        Link.videoErlaubt = e.target.checked;
+        Link.videoPruefen();
+        toast(e.target.checked
+              ? "Bild erlaubt – erscheint auf Touchfeld und Tastatur"
+              : "Bild aus – spart Akku, Funk und Rechenzeit am Fernseher");
       });
       $("#save-settings").addEventListener("click", () => {
         Link.send({ t: "set", save: true });

@@ -148,6 +148,13 @@ class ScreenCapture:
     # --- Lebenszyklus -------------------------------------------------------
 
     def start(self) -> None:
+        if not self._cfg.enabled:
+            # Nicht drosseln, sondern gar nicht erst anlaufen lassen. Ein
+            # schlafender Faden kostet zwar nichts, aber add_viewer() wuerde
+            # ihn wecken, sobald sich irgendwo ein Zuschauer anmeldet - und
+            # auf der Fernsehbox soll genau das nie passieren.
+            log.info("Bildschirmaufnahme ist abgeschaltet (Fernsehbox-Betrieb)")
+            return
         if self._thread is not None:
             return
         self._stop.clear()
@@ -167,6 +174,8 @@ class ScreenCapture:
 
     def add_viewer(self) -> None:
         """Anmelden. Beim ersten Zuschauer laeuft die Aufnahme an."""
+        if not self._cfg.enabled:
+            return
         with self._viewer_lock:
             self._viewers += 1
             if self._viewers == 1:
