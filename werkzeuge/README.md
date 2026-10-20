@@ -65,6 +65,28 @@ Fallen fest, in die beim Aufbau jede einzeln getappt wurde:
 * der Start dauert länger als die Geduld, die man ihm gibt
 * nach einem X-Neustart gilt eine neue Berechtigungsdatei
 * ohne `--autoplay-policy` wartet der Browser ewig auf ein Antippen
+* Debians **Chromium hat kein Widevine** — Joyn zeigt dort nur
+  „CODE: GENERIC". Die Box braucht **Google Chrome**
+* ohne `--disable-session-crashed-bubble` steht nach jedem harten Beenden
+  „Restore pages?" quer über dem Fernsehbild
+* `pgrep -f "a\|b"` trifft nichts — dort gelten erweiterte reguläre
+  Ausdrücke, die mit `|` trennen
+
+### `frage.py` + `widevine.js`
+
+Wertet beliebiges JavaScript in der laufenden Portalseite aus.
+
+```bash
+.venv/bin/python werkzeuge/frage.py werkzeuge/widevine.js
+```
+
+`widevine.js` beantwortet die Frage, an der Joyn und Netflix hängen:
+
+```
+chrome       True
+widevine     True
+system       com.widevine.alpha
+```
 
 ### `pin-zeigen.py` — überholt
 
