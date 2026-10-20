@@ -1691,6 +1691,20 @@
   //: Servers trennt beides sauber.
   const WEGGETIPPT = "pluggytv.kopplung-weg";
 
+  /** Wie lange nach dem Einschalten die PIN notfalls zu sehen ist.
+   *
+   * Der Notausgang gegen das Aussperren. Ist ein Handy angelernt, aber
+   * verloren oder kaputt, bleibt sein Eintrag stehen - ohne diese Frist
+   * erschiene die Kopplungsanzeige nie wieder, und ohne Tastatur am Geraet
+   * kaeme niemand mehr hinein.
+   *
+   * Fuenf Minuten reichen zum Koppeln und sind kurz genug, dass die Nummer
+   * nicht den Abend ueber im Bild steht. Wer den Stecker ziehen kann, steht
+   * ohnehin im Wohnzimmer - das ist dieselbe Schwelle, die auch ein
+   * Fernseher ansetzt.
+   */
+  const ANLERNFENSTER = 5 * 60;
+
   const Kopplung = {
     offen: false,
     start: 0,                // Kennung des laufenden Servers
@@ -1820,12 +1834,62 @@
       const daten = await this.holen();
       if (!daten) return;
       this.start = daten.start || 0;
-      if (daten.bekannt > 0 || daten.remotes > 0) return;
       if (this.start && load(WEGGETIPPT, 0) === this.start) return;
+      if (!this.noetig(daten)) return;
       this.fuellen(daten);
       this.offen = true;
       this.hilfeSpaeter(daten);
       $("#pair").classList.add("open");
+      this.wache();
+    },
+
+    /** Soll die PIN jetzt zu sehen sein?
+     *
+     * Drei Faelle, und die Reihenfolge zaehlt:
+     *
+     *   1. Ist gerade eine Fernbedienung verbunden, braucht niemand die
+     *      Nummer - dann ist jemand drin.
+     *   2. Ist ueberhaupt keine angelernt, muss sie zu sehen sein, und
+     *      zwar dauerhaft: sonst kommt niemand hinein. Das ist der Fall
+     *      beim Auspacken und nach einem Abmelden.
+     *   3. Ist eine angelernt, hat sich aber seit dem Einschalten nicht
+     *      gemeldet, zeigen wir sie fuer ANLERNFENSTER. Das ist der
+     *      Notausgang fuer ein verlorenes oder kaputtes Handy: Geraet kurz
+     *      vom Strom nehmen, und die PIN steht wieder da.
+     *
+     * Im laufenden Betrieb - Handy gekoppelt, liegt aber in der Tasche -
+     * bleibt sie aus. Sonst stuende sie die meiste Zeit im Bild, und das
+     * waere nicht nur haesslich: Die PIN ist nur so vertraulich wie das
+     * Wohnzimmer.
+     */
+    noetig(daten) {
+      if (daten.remotes > 0) return false;
+      if (!daten.bekannt) return true;
+      if (daten.remote_gesehen) return false;
+      if (!daten.start) return false;
+      return (Date.now() / 1000 - daten.start) < ANLERNFENSTER;
+    },
+
+    /** Waehrend des Anlernfensters nachsehen, ob die Anzeige noch noetig ist.
+     *
+     * Die Entscheidung einmal beim Seitenaufbau zu treffen genuegt nicht:
+     * Das Fenster laeuft ab, waehrend die Seite offen steht. Ohne diese
+     * Wache bliebe die Nummer bis zum naechsten Neuladen stehen - also
+     * womoeglich tagelang.
+     *
+     * Dass eine Fernbedienung sich meldet, faengt gekoppelt() ab; das kommt
+     * ueber die offene Verbindung und braucht kein Nachfragen.
+     */
+    wache() {
+      if (this.wacheTimer) return;
+      this.wacheTimer = setInterval(async () => {
+        if (!this.offen || this.vonHand) return;
+        const daten = await this.holen();
+        if (!daten || this.noetig(daten)) return;
+        this.schliessen();
+        clearInterval(this.wacheTimer);
+        this.wacheTimer = null;
+      }, 15000);
     },
   };
 

@@ -66,13 +66,21 @@ Fallen fest, in die beim Aufbau jede einzeln getappt wurde:
 * nach einem X-Neustart gilt eine neue Berechtigungsdatei
 * ohne `--autoplay-policy` wartet der Browser ewig auf ein Antippen
 
-### `pin-zeigen.py`
+### `pin-zeigen.py` — überholt
 
 Zeigt die Kopplungs-PIN groß auf dem Fernsehbild und blendet sie aus,
-sobald gekoppelt wurde.
+sobald ein **neues** Gerät dazugekommen ist.
 
-**Behelf.** Richtig wäre, dass das Portal das selbst übernimmt. Die
-Fernbedienung verweist bei falscher PIN auf „das Konsolenfenster des
-Servers" — eine Box hat keines. Wer sich in den Einstellungen
-versehentlich abmeldet, sperrt sich ohne Tastatur am Gerät sonst
-endgültig aus.
+**Wird im Normalbetrieb nicht mehr gebraucht.** Das Portal übernimmt die
+Einblendung inzwischen selbst, nach drei Regeln:
+
+* keine Fernbedienung angelernt → PIN dauerhaft
+* angelernt, aber seit dem Einschalten hat sich keine gemeldet → PIN für
+  fünf Minuten
+* eine meldet sich → sofort weg
+
+Die mittlere Regel ist der Notausgang gegen das Aussperren: Handy
+verloren, Box kurz vom Strom nehmen, neu koppeln.
+
+Das Skript bleibt als Nothelfer liegen — etwa wenn die Portalseite selbst
+nicht startet.

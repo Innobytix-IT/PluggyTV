@@ -258,6 +258,23 @@ def create_app(config: Config,
     remotes: set = set()
     remotes_lock = threading.Lock()
 
+    #: Hat sich seit dem Einschalten ueberhaupt schon eine Fernbedienung
+    #: gemeldet?
+    #:
+    #: Daran haengt der Notausgang gegen das Aussperren. Ist ein Handy
+    #: angelernt, aber verloren oder kaputt, bleibt sein Eintrag stehen -
+    #: die Kopplungsanzeige erschiene nie wieder, und ohne Tastatur am
+    #: Geraet kaeme niemand mehr hinein.
+    #:
+    #: Deshalb zeigt die Portalseite die PIN nach dem Einschalten noch
+    #: einige Minuten, solange sich nichts gemeldet hat. Wer den Stecker
+    #: ziehen kann, steht im Wohnzimmer - das ist dieselbe Schwelle, die
+    #: auch ein Fernseher ansetzt, und eine angemessene.
+    #:
+    #: Als Behaelter und nicht als blosse Variable, damit die
+    #: WebSocket-Funktion weiter unten ihn ohne nonlocal setzen kann.
+    seit_start = {"remote_gesehen": False}
+
     def _broadcast_all(payload: dict) -> None:
         """An Handys UND Portalseiten schicken.
 
@@ -533,6 +550,7 @@ def create_app(config: Config,
         # er kennt kein Handy, das an einem anderen Abend gekoppelt wurde.
         daten["bekannt"] = len(security.active_sessions())
         daten["start"] = gestartet
+        daten["remote_gesehen"] = seit_start["remote_gesehen"]
         # Der Firewallbefund beschreibt diesen Rechner - er geht denselben
         # Weg wie die PIN und bleibt beim Geraet selbst.
         if lokal:
@@ -839,6 +857,7 @@ def create_app(config: Config,
         with remotes_lock:
             remotes.add(connection)
             anzahl = len(remotes)
+            seit_start["remote_gesehen"] = True
         # Der Portalseite Bescheid geben: sie blendet die Kopplungsanzeige
         # aus, sobald wirklich jemand verbunden ist. Erst dieser Moment
         # belegt, dass die Kopplung geklappt hat - eine Zeitschaltung wuerde
