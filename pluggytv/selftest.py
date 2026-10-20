@@ -747,6 +747,55 @@ def _sicher(titel: str, pruefung):
         return s
 
 
+def check_dvb() -> Section:
+    """Antenne und Kabel: ist ein Tuner da, und kann er arbeiten?
+
+    Bewusst OHNE Frequenzdurchlauf. Ein Messdurchgang ueber 28 Frequenzen
+    dauert zwei Minuten; ein Selbsttest, der so lange braucht, wird nicht
+    benutzt. Geprueft wird nur, was in Sekunden feststeht: Werkzeuge,
+    Geraet, Faehigkeiten, Firmware. Das Messen hat seinen eigenen Weg
+    ueber dvb.signal_messen().
+    """
+    s = Section("Antenne und Kabel")
+    try:
+        from . import dvb
+
+        tuner = dvb.tuner_finden()
+        if not tuner:
+            s.add(INFO, "Kein Tuner", "nichts unter /dev/dvb",
+                  "Ohne Tuner spielt PluggyTV nur Internetstroeme - das ist "
+                  "kein Fehler, sondern der Normalfall.")
+            return s
+
+        gut, meldung = dvb.werkzeuge_da()
+        if not gut:
+            s.add(FAIL, "Werkzeuge fehlen", meldung)
+
+        for geraet in tuner:
+            s.add(OK, f"Adapter {geraet.adapter}", geraet.name)
+            kann = []
+            if geraet.kann_t2:
+                kann.append("Antenne (DVB-T2)")
+            if geraet.kann_kabel:
+                kann.append("Kabel (DVB-C)")
+            s.add(INFO if kann else WARN, "  Empfangsarten",
+                  ", ".join(kann) if kann else "keine erkannt")
+
+        fehlt = dvb.firmware_fehlt()
+        if fehlt:
+            s.add(FAIL, "Firmware fehlt", fehlt,
+                  dvb.FIRMWARE_HINWEIS)
+        else:
+            s.add(OK, "Firmware", "keine Fehlanforderung im Protokoll")
+
+        s.add(INFO, "Suchlauf", "ueber das Portal starten",
+              "Dauert einige Minuten: erst wird jede Frequenz gemessen, "
+              "dann werden nur die tragfaehigen durchsucht.")
+    except Exception as exc:                     # noqa: BLE001
+        s.add(FAIL, "Antenne und Kabel", str(exc))
+    return s
+
+
 def run_all(config) -> list[Section]:
     return [
         _sicher("Umgebung", check_environment),
@@ -757,6 +806,7 @@ def run_all(config) -> list[Section]:
         _sicher("Zwischenablage", check_clipboard),
         _sicher("Konfiguration", lambda: check_config(config)),
         _sicher("Senderliste", check_channels),
+        _sicher("Antenne und Kabel", check_dvb),
         _sicher("Netzwerk", lambda: check_network(config)),
         _sicher("Oberflaeche", lambda: check_web(config)),
         _sicher("Autostart", check_autostart),
