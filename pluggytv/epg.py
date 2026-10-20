@@ -41,6 +41,9 @@ import time
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from .config import app_dir
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +58,23 @@ QUELLEN = (
 )
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PluggyTV/10"
+
+#: Wohin die geholten Dateien gelegt werden.
+#:
+#: Ohne diesen Zwischenspeicher lebten die Programmdaten nur im
+#: Arbeitsspeicher - und waren nach jedem Neustart weg. Faellt die Quelle
+#: dann gerade aus, steht das Geraet ohne Programmzeitschrift da, obwohl
+#: Minuten zuvor noch alles vorhanden war.
+#:
+#: Genau das ist am 20.10.2026 passiert: epgshare01.online lieferte auf
+#: alle drei Dateien einen 404 - und zwar die Fehlerseite einer
+#: pfSense-Firewall, die Weiterleitung beim Betreiber zeigte also ins
+#: Leere. Cloudflare hatte diesen 404 zusaetzlich fuer vier Stunden
+#: zwischengespeichert. Ein Geraet beim Kunden haette einen halben Tag
+#: ohne Programm dagestanden.
+#:
+#: Die Dateien bleiben komprimiert liegen, das sind wenige Megabyte.
+ZWISCHENSPEICHER = "epg-zwischenspeicher"
 
 #: Wie lange die Daten gelten, bevor neu geholt wird.
 #:
@@ -121,6 +141,7 @@ class EpgStore:
         self._namen: dict[str, str] = {}      # normalisierter Name -> Kennung
         self._kennungen: dict[str, str] = {}  # normalisierte Kennung -> Kennung
         self._geladen = 0.0
+        self._aus_speicher: list[str] = []
         self._laedt = False
         self._fehler = ""
 
@@ -141,6 +162,7 @@ class EpgStore:
                 "programmes": sum(len(v) for v in self._sendungen.values()),
                 "age_seconds": int(alter) if alter is not None else None,
                 "error": self._fehler,
+                "from_cache": list(self._aus_speicher),
             }
 
     def veraltet(self) -> bool:
@@ -169,9 +191,14 @@ class EpgStore:
         kennungen: dict[str, str] = {}
         fehler = []
 
+        aus_speicher = []
         for datei in QUELLEN:
             try:
-                roh = self._hole(BASIS + datei)
+                roh, alt_benutzt = self._hole(BASIS + datei, datei)
+                if alt_benutzt:
+                    aus_speicher.append(datei)
+                    log.warning("Programmdaten %s aus dem Zwischenspeicher - "
+                                "die Quelle antwortet nicht", datei)
             except Exception as exc:
                 fehler.append(f"{datei}: {type(exc).__name__}")
                 log.warning("Programmdaten %s nicht ladbar: %s", datei, exc)
@@ -192,6 +219,7 @@ class EpgStore:
                 self._kennungen = kennungen
                 self._geladen = time.time()
             self._fehler = "; ".join(fehler)
+            self._aus_speicher = list(aus_speicher)
             self._laedt = False
 
         log.info("Programmdaten: %d Sender, %d Sendungen in %.1f s%s",
@@ -200,10 +228,59 @@ class EpgStore:
                  f" ({'; '.join(fehler)})" if fehler else "")
 
     @staticmethod
-    def _hole(url: str) -> bytes:
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=90) as antwort:
-            return gzip.decompress(antwort.read())
+    def _speicherpfad(datei: str) -> Path:
+        return app_dir() / ZWISCHENSPEICHER / datei
+
+    def _hole(self, url: str, datei: str) -> tuple[bytes, bool]:
+        """Eine Datei holen - notfalls aus dem Zwischenspeicher.
+
+        Liefert (inhalt, aus_zwischenspeicher). Geworfen wird nur, wenn
+        weder das Netz noch die Platte etwas hergeben.
+
+        Alte Daten sind besser als gar keine: eine Programmzeitschrift von
+        gestern beantwortet die Frage "was laeuft jetzt" immer noch
+        brauchbar, eine leere beantwortet sie gar nicht.
+
+        **Der zweite Anlauf mit angehaengtem Zeitstempel** hat einen
+        genauen Grund. Am 20.10.2026 lieferte die Quelle auf
+        epg_ripper_DE1.xml.gz einen 404 - die Datei lag aber da, alle 4,1
+        Megabyte davon. Cloudflare hatte eine Fehlerseite des Betreibers
+        eingefangen und gab sie vier Stunden lang an jeden weiter:
+
+            ohne Zusatz     HTTP 404,     2.661 Byte (pfSense-Fehlerseite)
+            mit ?frisch=..  HTTP 200, 4.127.546 Byte
+
+        Ein anderer Adresszusatz ergibt einen anderen Schluessel im
+        Zwischenspeicher, und schon kommt die echte Datei.
+
+        Deshalb nur im ZWEITEN Anlauf: Den Zwischenspeicher grundsaetzlich
+        zu umgehen waere unhoeflich - er traegt die Last der Quelle, die
+        uns die Daten umsonst ueberlaesst. Eine zusaetzliche Anfrage im
+        Stoerungsfall ist etwas anderes als eine bei jedem Abruf.
+        """
+        pfad = self._speicherpfad(datei)
+
+        for versuch, adresse in enumerate((url, url + "?frisch=" + str(int(time.time())))):
+            try:
+                req = urllib.request.Request(
+                    adresse, headers={"User-Agent": USER_AGENT})
+                with urllib.request.urlopen(req, timeout=90) as antwort:
+                    roh = antwort.read()
+                inhalt = gzip.decompress(roh)   # erst pruefen, dann ablegen
+                pfad.parent.mkdir(parents=True, exist_ok=True)
+                pfad.write_bytes(roh)
+                if versuch:
+                    log.info("Programmdaten %s erst im zweiten Anlauf - der "
+                             "Zwischenspeicher der Quelle war veraltet", datei)
+                return inhalt, False
+            except Exception as exc:
+                log.debug("Programmdaten %s, Versuch %d: %s",
+                          datei, versuch + 1, exc)
+
+        if pfad.exists():
+            return gzip.decompress(pfad.read_bytes()), True
+        raise OSError(f"{datei} weder vom Server noch aus dem "
+                      f"Zwischenspeicher zu bekommen")
 
     def _einlesen(self, roh: bytes, sendungen: dict, namen: dict,
                   kennungen: dict) -> None:
