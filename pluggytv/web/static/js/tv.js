@@ -482,6 +482,11 @@
   function setSidebar(sichtbar) {
     document.body.classList.toggle("collapsed", !sichtbar);
     store("pluggytv.collapsed", !sichtbar);
+    // Sicherheitsnetz: Falls doch einmal etwas die Seite seitlich gerollt
+    // hat, wird das hier zurueckgenommen. Siehe mittigZeigen() - dort
+    // steht, warum das ueberhaupt passieren kann.
+    document.body.scrollLeft = 0;
+    document.documentElement.scrollLeft = 0;
     // Ist die Liste da, gehoert der Griff dazu - sonst gaebe es keinen Weg,
     // sie wieder zuzuklappen.
     if (sichtbar) setHandle(true);
@@ -668,8 +673,55 @@
     const el = $(`.chan[data-name="${CSS.escape(ziel.name)}"]`);
     if (el) {
       el.classList.add("cursor");
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      mittigZeigen(el);
     }
+  }
+
+  /** Den naechsten Vorfahren finden, der tatsaechlich rollt. */
+  function rollbarerVorfahr(el) {
+    for (let v = el.parentElement; v && v !== document.body; v = v.parentElement) {
+      const art = getComputedStyle(v).overflowY;
+      if ((art === "auto" || art === "scroll") && v.scrollHeight > v.clientHeight) {
+        return v;
+      }
+    }
+    return null;
+  }
+
+  /** Einen Eintrag in seiner Liste mittig zeigen - ohne die Seite zu bewegen.
+   *
+   * Hier stand lange das kuerzere scrollIntoView(). Es hat aber einen
+   * Nebeneffekt, der auf einem Fernseher teuer ist: ohne Angabe von
+   * "inline" gilt die Vorgabe "nearest", und die rollt AUCH WAAGERECHT.
+   *
+   * Ist die Senderliste eingeklappt, liegt sie dank margin-right: -400px
+   * rechts ausserhalb des Bildes. Der Browser holt den Eintrag dann
+   * pflichtschuldig ins Bild - indem er die ganze Seite dorthin zieht.
+   * Fuer den Zuschauer sieht das so aus, als schoebe sich die Senderliste
+   * von selbst wieder herein, ohne dass er etwas getan haette.
+   *
+   * Gemessen auf der Box am 20.10.2026, waehrend der Fehler sichtbar war:
+   *
+   *     klassen   portal collapsed nohandle   (also richtig gesetzt)
+   *     rand      -400px                      (also richtig angewandt)
+   *     buehne    -384..1536                  (um 384 nach links gerueckt)
+   *     scrollX   0/0/384                     (document.body.scrollLeft)
+   *
+   * overflow-x: hidden half nicht: das verhindert nur das Rollen von Hand,
+   * nicht das durch ein Programm.
+   *
+   * Deshalb wird jetzt die Liste selbst gerollt statt den Browser zu
+   * bitten, etwas ins Bild zu holen. Dabei kann sich die Seite gar nicht
+   * mehr bewegen - unabhaengig davon, wo die Liste gerade steht.
+   */
+  function mittigZeigen(el) {
+    const kasten = rollbarerVorfahr(el);
+    if (!kasten) return;
+    const eintrag = el.getBoundingClientRect();
+    const rahmen = kasten.getBoundingClientRect();
+    const ziel = kasten.scrollTop + (eintrag.top - rahmen.top)
+                 - (kasten.clientHeight - eintrag.height) / 2;
+    kasten.scrollTo({ top: Math.max(0, ziel), behavior: "smooth" });
   }
 
   // --- Senderliste ----------------------------------------------------------
