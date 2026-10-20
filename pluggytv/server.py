@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import logging
+import tempfile
 import threading
 import time
 from datetime import datetime
@@ -41,6 +42,7 @@ from .config import Config, app_dir
 from .display import DisplayController, Mode
 from .security import (COOKIE_NAME, SecurityManager, client_address,
                        require_origin, require_session, same_origin)
+from .tuner import Tunerverwaltung
 from .tv import TvService
 
 log = logging.getLogger(__name__)
@@ -205,6 +207,13 @@ def create_app(config: Config,
         display = DisplayController(Mode(config.display.tv_mode),
                                     Mode(config.display.normal_mode))
     security = SecurityManager(config.security, app_dir() / "geraete.json")
+
+    # Antenne und Kabel. Die Verwaltung wird immer angelegt, auch ohne
+    # angeschlossenen Tuner - dann ist ihre Senderliste eben leer. So
+    # muessen die Routen darunter nicht staendig pruefen, ob es sie gibt.
+    tuner_verwaltung = Tunerverwaltung(
+        conf_datei=app_dir() / "dvb-sender.conf",
+        arbeitsordner=Path(tempfile.gettempdir()) / "pluggytv-dvb")
 
     #: Wann dieser Server angefangen hat - auf ganze Sekunden.
     #:
@@ -646,6 +655,124 @@ def create_app(config: Config,
             _broadcast_all(ergebnis)
 
         threading.Thread(target=lauf, name="channel-scan", daemon=True).start()
+        return flask.jsonify(ok=True)
+
+    # --- Antenne und Kabel -------------------------------------------------
+
+    @app.get("/dvb/<kennung>/index.m3u8")
+    @require_session
+    def dvb_liste(kennung: str):
+        """Die Abspielliste eines Antennen- oder Kabelsenders.
+
+        Hier wird der Tuner angefordert. Das kann dauern: erst muss er
+        einrasten, dann sammelt ffmpeg zwei Sekunden Bild, bevor das erste
+        Segment fertig ist. Deshalb wird gewartet statt sofort eine leere
+        Datei auszuliefern - ein Abspieler, der eine leere Liste bekommt,
+        gibt auf und versucht es nicht noch einmal.
+        """
+        ordner, grund = tuner_verwaltung.anfordern(kennung)
+        if ordner is None:
+            return flask.jsonify(error=grund), 409
+
+        liste = ordner / "index.m3u8"
+        for _ in range(60):          # bis zu 15 Sekunden
+            if liste.exists() and liste.stat().st_size > 0:
+                break
+            time.sleep(0.25)
+        else:
+            return flask.jsonify(
+                error="Der Sender liefert kein Bild. Signal zu schwach?"), 504
+
+        antwort = flask.send_file(liste, mimetype="application/vnd.apple.mpegurl",
+                                  conditional=False)
+        antwort.headers["Cache-Control"] = "no-store"
+        return antwort
+
+    @app.get("/dvb/<kennung>/<datei>")
+    @require_session
+    def dvb_segment(kennung: str, datei: str):
+        """Ein einzelnes Segment ausliefern.
+
+        Jeder Abruf gilt als Lebenszeichen: solange jemand Segmente holt,
+        bleibt der Tuner bei diesem Sender. Hoert das auf, gibt die Wache
+        ihn nach kurzer Zeit frei.
+
+        Ausgeliefert wird nur, was im Arbeitsordner dieses Senders liegt -
+        ein Dateiname mit Schraegstrich oder Punkten kaeme sonst an
+        beliebige Stellen des Dateisystems.
+        """
+        if "/" in datei or "\\" in datei or ".." in datei:
+            return flask.jsonify(error="Ungueltiger Name"), 400
+
+        ordner, grund = tuner_verwaltung.ordner_von(kennung)
+        if ordner is None:
+            return flask.jsonify(error=grund or "Sender laeuft nicht"), 404
+
+        pfad = ordner / datei
+        if not pfad.exists():
+            return flask.jsonify(error="Segment nicht vorhanden"), 404
+
+        tuner_verwaltung.beruehren(kennung)
+        return flask.send_file(pfad, mimetype="video/mp2t", conditional=False)
+
+    @app.get("/api/dvb")
+    @require_session
+    def api_dvb():
+        """Zustand von Tuner und Suchlauf."""
+        from . import dvb as dvb_modul
+
+        geraete = dvb_modul.tuner_finden()
+        return flask.jsonify({
+            "tuner": [{"adapter": g.adapter, "name": g.name,
+                       "antenne": g.kann_t2, "kabel": g.kann_kabel}
+                      for g in geraete],
+            "werkzeuge": dvb_modul.werkzeuge_da()[0],
+            "firmware_fehlt": dvb_modul.firmware_fehlt(),
+            **tuner_verwaltung.status(),
+        })
+
+    @app.post("/api/dvb/scan")
+    @require_session
+    def api_dvb_scan():
+        """Suchlauf anstossen.
+
+        Laeuft im Hintergrund und meldet jede gemessene Frequenz ueber die
+        offene Verbindung. Das ist der Einrichtungsassistent: wer die
+        Antenne ausrichtet, sieht die Guete steigen, waehrend er sie dreht.
+        """
+        from . import dvb as dvb_modul
+
+        daten = flask.request.get_json(silent=True) or {}
+        system = "DVBC/ANNEX_A" if daten.get("quelle") == "kabel" else "DVBT2"
+
+        def lauf():
+            def melden(wert, nr, gesamt):
+                _broadcast_all({"t": "dvb-scan", "phase": "messen",
+                                "nr": nr, "total": gesamt, "mhz": wert.mhz,
+                                "lock": wert.eingerastet,
+                                "cn": wert.cn_db, "urteil": wert.urteil})
+
+            _broadcast_all({"t": "dvb-scan", "phase": "start"})
+            sender, hinweis = dvb_modul.suchlauf(
+                system, on_progress=melden,
+                conf_ziel=app_dir() / "dvb-sender.conf")
+
+            uebernommen = 0
+            if sender:
+                uebernommen = tv.store.dvb_uebernehmen(sender)
+                tuner_verwaltung.neu_laden()
+
+            # Die erste Zeile taugt als Einzeiler fuer die Anzeige, der
+            # ganze Text fuer eine ausfuehrliche Meldung. Beides hier zu
+            # trennen erspart es dem Handy.
+            _broadcast_all({"t": "dvb-scan", "phase": "done",
+                            "gefunden": len(sender),
+                            "uebernommen": uebernommen,
+                            "hinweis": hinweis,
+                            "hinweis_kurz": hinweis.splitlines()[0] if hinweis else "",
+                            "channels": tv.as_dict(include_hidden=True)})
+
+        threading.Thread(target=lauf, name="dvb-scan", daemon=True).start()
         return flask.jsonify(ok=True)
 
     @app.get("/api/status")

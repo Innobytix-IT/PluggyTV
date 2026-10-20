@@ -465,6 +465,9 @@
         case "scan":
           UI.scanProgress(msg);
           break;
+        case "dvb-scan":
+          UI.dvbProgress(msg);
+          break;
         case "video":
           document.body.classList.toggle("no-video", !msg.on);
           break;
@@ -868,6 +871,8 @@
       $("#channel-filter").addEventListener("input", () => this.renderChannels());
 
       $("#btn-scan").addEventListener("click", () => this.startScan());
+      $("#btn-dvb-antenne").addEventListener("click", () => this.dvbScan("antenne"));
+      $("#btn-dvb-kabel").addEventListener("click", () => this.dvbScan("kabel"));
       $("#btn-showdead").addEventListener("click", (e) => {
         this.showDead = !this.showDead;
         e.currentTarget.classList.toggle("pressed", this.showDead);
@@ -971,6 +976,72 @@
       } catch (err) {
         toast("Pr\u00fcflauf nicht startbar");
         $("#btn-scan").disabled = false;
+      }
+    },
+
+    /** Suchlauf ueber Antenne oder Kabel anstossen. */
+    async dvbScan(quelle) {
+      $("#btn-dvb-antenne").disabled = true;
+      $("#btn-dvb-kabel").disabled = true;
+      try {
+        const antwort = await fetch("/api/dvb/scan", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ quelle }),
+        });
+        if (!antwort.ok) throw new Error(antwort.status);
+      } catch (e) {
+        toast("Suchlauf liess sich nicht starten");
+        $("#btn-dvb-antenne").disabled = false;
+        $("#btn-dvb-kabel").disabled = false;
+      }
+    },
+
+    /** Fortschritt des DVB-Suchlaufs anzeigen.
+     *
+     * Gezeigt wird jede gemessene Frequenz samt Urteil, nicht nur ein
+     * Balken. Das ist Absicht: wer die Antenne ausrichtet, braucht genau
+     * diese Rueckmeldung, waehrend er sie dreht. Ein blosser Fortschritt
+     * sagt ihm nichts darueber, ob er sie besser oder schlechter stellt.
+     */
+    dvbProgress(msg) {
+      const bar = $("#scanbar-m");
+      const frei = () => {
+        $("#btn-dvb-antenne").disabled = false;
+        $("#btn-dvb-kabel").disabled = false;
+      };
+
+      if (msg.phase === "start") {
+        bar.classList.add("on");
+        $("#scanfill-m").style.width = "0%";
+        $("#scantext-m").textContent = "Frequenzen werden gemessen…";
+        return;
+      }
+
+      if (msg.phase === "messen") {
+        $("#scanfill-m").style.width = Math.round(msg.nr / msg.total * 100) + "%";
+        $("#scantext-m").textContent = msg.lock
+          ? `${msg.mhz} MHz · ${msg.cn} dB · ${msg.urteil}`
+          : `${msg.nr}/${msg.total} · ${msg.mhz} MHz`;
+        return;
+      }
+
+      if (msg.phase === "done") {
+        $("#scanfill-m").style.width = "100%";
+        frei();
+        if (msg.channels) this.applyChannels(msg.channels);
+        if (msg.hinweis) {
+          // Die Kurzfassung kommt fertig vom Server. Hier selbst am
+          // Zeilenumbruch zu trennen waere eine Zeile mehr und eine
+          // Fehlerquelle dazu.
+          $("#scantext-m").textContent = msg.hinweis_kurz || msg.hinweis;
+          toast(msg.hinweis_kurz || msg.hinweis);
+        } else {
+          $("#scantext-m").textContent =
+            `${msg.gefunden} Sender gefunden, ${msg.uebernommen} neu`;
+          toast(`${msg.uebernommen} Sender in die Liste aufgenommen`);
+        }
+        setTimeout(() => bar.classList.remove("on"), 10000);
       }
     },
 

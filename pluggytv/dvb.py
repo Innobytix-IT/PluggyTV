@@ -260,7 +260,8 @@ def _letzte_zahl(text: str, muster: str) -> float | None:
 
 
 def suchlauf(system: str = "DVBT2", frequenzen: list[int] | None = None,
-             adapter: int = 0, on_progress=None) -> tuple[list[dict], str]:
+             adapter: int = 0, on_progress=None,
+             conf_ziel: Path | None = None) -> tuple[list[dict], str]:
     """Sender suchen und als Eintraege fuer die Senderliste zurueckgeben.
 
     Erst wird gemessen, dann gesucht. Das ist kein Umweg, sondern spart
@@ -298,7 +299,8 @@ def suchlauf(system: str = "DVBT2", frequenzen: list[int] | None = None,
         return [], ("Auf keiner Frequenz ist etwas zu empfangen. Antenne "
                     "angeschlossen? Gibt es am Ort ueberhaupt Empfang?")
 
-    sender = _durchsuchen([m.frequenz_hz for m in brauchbar], system, adapter)
+    sender = _durchsuchen([m.frequenz_hz for m in brauchbar], system, adapter,
+                          conf_ziel)
     if not sender:
         return [], ("Signal ist da, aber die Sendertabelle liess sich nicht "
                     "lesen. Das deutet auf zu schwachen oder gestoerten "
@@ -306,8 +308,15 @@ def suchlauf(system: str = "DVBT2", frequenzen: list[int] | None = None,
     return sender, ""
 
 
-def _durchsuchen(frequenzen: list[int], system: str, adapter: int) -> list[dict]:
-    """dvbv5-scan auf den tragfaehigen Frequenzen laufen lassen."""
+def _durchsuchen(frequenzen: list[int], system: str, adapter: int,
+                 conf_ziel: Path | None = None) -> list[dict]:
+    """dvbv5-scan auf den tragfaehigen Frequenzen laufen lassen.
+
+    Das Ergebnis wird nicht nur gelesen, sondern bei Bedarf behalten: in
+    der Kanaldatei stehen Frequenz und Dienstkennung jedes Senders, und
+    ohne sie kann spaeter niemand abstimmen. tuner.py liest genau diese
+    Datei wieder ein.
+    """
     gruppe = GRUPPE.get(system, "Antenne")
     with tempfile.TemporaryDirectory(prefix="pluggytv-scan-") as ordner:
         eingabe = Path(ordner) / "start.conf"
@@ -323,6 +332,9 @@ def _durchsuchen(frequenzen: list[int], system: str, adapter: int) -> list[dict]
             return []
         if not ausgabe.exists():
             return []
+        if conf_ziel is not None:
+            conf_ziel.parent.mkdir(parents=True, exist_ok=True)
+            conf_ziel.write_bytes(ausgabe.read_bytes())
         return _ergebnis_lesen(ausgabe, gruppe)
 
 

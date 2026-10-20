@@ -496,6 +496,52 @@ class ChannelStore:
         return {"added": hinzu, "skipped": uebersprungen, "found": len(neu),
                 "questionable": gesperrt}
 
+    def dvb_uebernehmen(self, gefunden: list[dict]) -> int:
+        """Gefundene Antennen- oder Kabelsender in die Liste aufnehmen.
+
+        Zurueckgegeben wird, wie viele Eintraege neu dazukamen oder
+        aktualisiert wurden.
+
+        Zwei Faelle werden unterschieden, und das ist der Grund, warum es
+        diese Methode ueberhaupt gibt statt eines Aufrufs von add():
+
+        Ein Sender, den es dem Namen nach schon gibt, wird normalerweise
+        uebersprungen - so haelt es auch der M3U-Import, damit eigene
+        Einstellungen nicht ueberschrieben werden. Bei einem fruehreren
+        DVB-Eintrag waere das aber falsch: nach einem erneuten Suchlauf
+        kann sich seine Kennung geaendert haben, etwa weil der Sender auf
+        eine andere Frequenz gewandert ist. Dort wird die Adresse
+        aufgefrischt, alles andere bleibt stehen.
+        """
+        neu_dazu = 0
+        with self._lock:
+            for eintrag in gefunden:
+                name = (eintrag.get("name") or "").strip()
+                url = eintrag.get("url") or ""
+                if not name or not url:
+                    continue
+
+                vorhanden = next((k for k in self._channels
+                                  if k.name.casefold() == name.casefold()), None)
+                if vorhanden is not None:
+                    if vorhanden.url.startswith("/dvb/") and vorhanden.url != url:
+                        vorhanden.url = url
+                        neu_dazu += 1
+                    continue
+
+                order = max((k.order for k in self._channels), default=0) + 1
+                self._channels.append(Channel(
+                    name=name, url=url,
+                    group=eintrag.get("group") or "Antenne",
+                    tvg_id=eintrag.get("tvg_id") or "", order=order))
+                neu_dazu += 1
+
+        if neu_dazu:
+            self.save()
+        log.info("DVB-Suchlauf: %d von %d Sendern uebernommen",
+                 neu_dazu, len(gefunden))
+        return neu_dazu
+
     def import_from_url(self, url: str, default_group: str = "Importiert",
                         single_name: str = "") -> dict:
         """Playlist oder einzelnen Stream von einer Adresse laden."""
