@@ -76,6 +76,16 @@ Der Suchlauf bliebe wortlos leer.
 """ + FIRMWARE_PAKETE
 
 
+def _komma(wert: float, stellen: int = 1) -> str:
+    """Dezimalkomma statt Punkt.
+
+    Die Hinweise aus diesem Modul landen unveraendert in der Oberflaeche.
+    Ohne das stand dort "9.4 von 17 dB" direkt unter dem "9,4 dB" aus dem
+    Fortschrittsbalken, der die Umwandlung selbst erledigt.
+    """
+    return f"{wert:.{stellen}f}".replace(".", ",")
+
+
 @dataclasses.dataclass
 class Tuner:
     """Ein gefundenes Empfangsteil."""
@@ -118,6 +128,26 @@ class Messwert:
         if self.cn_db >= CN_GRENZE:
             return "grenzwertig - Aussetzer moeglich"
         return "zu schwach - Antenne hoeher oder ans Fenster"
+
+    @property
+    def kurz(self) -> str:
+        """Dasselbe Urteil in einem Wort.
+
+        Der Fortschrittsbalken ist 22 Pixel hoch und steht auf einem
+        Fernseher, den man aus drei Metern ansieht. Ein Satz wie
+        "grenzwertig - Aussetzer moeglich" wird dort zu einem grauen
+        Strich. Waehrend des Durchlaufs zaehlt ohnehin nur, ob die Zahl
+        steigt oder faellt - die Begruendung kann am Ende stehen.
+        """
+        if not self.eingerastet:
+            return "nichts"
+        if self.cn_db is None:
+            return "unbekannt"
+        if self.cn_db >= CN_GUT:
+            return "gut"
+        if self.cn_db >= CN_GRENZE:
+            return "grenzwertig"
+        return "zu schwach"
 
     @property
     def taugt(self) -> bool:
@@ -288,23 +318,23 @@ def suchlauf(system: str = "DVBT2", frequenzen: list[int] | None = None,
     if not brauchbar:
         if schwach:
             bester = max(schwach, key=lambda m: m.cn_db or 0)
+            # Erste Zeile kurz, Begruendung darunter: die erste landet im
+            # Fortschrittsbalken am Fernseher, und der ist 22 Pixel hoch.
             return [], (
-                f"Signal auf {bester.mhz} MHz gefunden, aber zu schwach "
-                f"({bester.cn_db:.1f} von {CN_GUT:.0f} dB). Antenne hoeher "
-                f"stellen, ans Fenster, oder eine verstaerkte verwenden.")
+                f"""Signal zu schwach: {_komma(bester.cn_db)} von {CN_GUT:.0f} dB
+Auf {bester.mhz} MHz ist etwas zu empfangen, aber zu verrauscht. Antenne hoeher stellen, ans Fenster, oder eine verstaerkte verwenden.""")
         fehlt = firmware_fehlt()
         if fehlt:
             return [], (f"Der Treiber vermisst die Datei {fehlt}.\n"
                         f"{FIRMWARE_PAKETE}")
-        return [], ("Auf keiner Frequenz ist etwas zu empfangen. Antenne "
-                    "angeschlossen? Gibt es am Ort ueberhaupt Empfang?")
+        return [], """Keine Frequenz liefert Empfang
+Ist die Antenne angeschlossen? Und gibt es am Ort ueberhaupt DVB-Empfang?"""
 
     sender = _durchsuchen([m.frequenz_hz for m in brauchbar], system, adapter,
                           conf_ziel)
     if not sender:
-        return [], ("Signal ist da, aber die Sendertabelle liess sich nicht "
-                    "lesen. Das deutet auf zu schwachen oder gestoerten "
-                    "Empfang hin.")
+        return [], """Sendertabelle nicht lesbar
+Signal ist da, reicht aber nicht zum Entziffern. Das deutet auf zu schwachen oder gestoerten Empfang hin."""
     return sender, ""
 
 

@@ -1020,8 +1020,11 @@
 
       if (msg.phase === "messen") {
         $("#scanfill-m").style.width = Math.round(msg.nr / msg.total * 100) + "%";
+        // Auf dem Handy ist mehr Platz als im Balken am Fernseher, aber
+        // auch nicht viel: die Kurzfassung genuegt hier ebenso.
+        const guete = (msg.cn || 0).toFixed(1).replace(".", ",");
         $("#scantext-m").textContent = msg.lock
-          ? `${msg.mhz} MHz · ${msg.cn} dB · ${msg.urteil}`
+          ? `${msg.mhz} MHz · ${guete} dB · ${msg.kurz || ""}`
           : `${msg.nr}/${msg.total} · ${msg.mhz} MHz`;
         return;
       }
@@ -1088,10 +1091,19 @@
           (this.showDead || c.status !== "dead"));
         if (!treffer.length) return;
 
+        /* Eigene Huelle je Gruppe: position:sticky klebt nur innerhalb des
+         * Elternelements. Als Geschwister in einer flachen Liste blieb jede
+         * Ueberschrift am oberen Rand haengen, sobald man an ihr vorbei war,
+         * und am Ende lagen sie alle uebereinander. Gleiche Stelle wie im
+         * Portal - siehe tv.js. */
+        const huelle = document.createElement("div");
+        huelle.className = "gruppe";
+        list.appendChild(huelle);
+
         const title = document.createElement("div");
         title.className = "group-title";
         title.textContent = group.name;
-        list.appendChild(title);
+        huelle.appendChild(title);
 
         treffer.forEach((channel) => {
           gezeigt += 1;
@@ -1129,7 +1141,7 @@
             this.setFlag(channel.name, "favourite", !channel.favourite);
           });
           row.appendChild(star);
-          list.appendChild(row);
+          huelle.appendChild(row);
         });
       });
 

@@ -8,6 +8,11 @@ Chromium beziehungsweise Chrome muss dafuer mit
 Das auszuwertende Skript gehoert in eine DATEI, nicht in die
 Kommandozeile: durch Shell, SSH und Python-Zeichenkette hindurch ueberlebt
 weder ein einfaches noch ein doppeltes Anfuehrungszeichen unbeschadet.
+
+Die Verbindung wird am Ende ausdruecklich geschlossen: simple_websocket
+haelt einen eigenen Faden, und ohne das Schliessen endet dieses Skript
+nie. Die Antwort steht dann laengst fest, man sieht sie aber nicht, weil
+die Ausgabe noch im Puffer haengt - es sieht nach einem Haenger aus.
 """
 
 from __future__ import annotations
@@ -42,13 +47,18 @@ def main() -> None:
         wert = antwort.get("result", {}).get("result", {}).get("value")
         if not wert:
             print("  unerwartet:", json.dumps(antwort)[:250])
+            ws.close()
             return
         try:
             for schluessel, inhalt in json.loads(wert).items():
                 print(f"  {schluessel:12s} {inhalt}")
         except (json.JSONDecodeError, AttributeError):
             print("  " + str(wert)[:300])
+        ws.close()
         return
+
+    ws.close()
+    print("  keine Antwort auf die Auswertung erhalten")
 
 
 if __name__ == "__main__":

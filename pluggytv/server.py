@@ -765,10 +765,12 @@ def create_app(config: Config,
 
         def lauf():
             def melden(wert, nr, gesamt):
+                # kurz fuer den Fortschrittsbalken, urteil fuer alles,
+                # wo Platz fuer einen ganzen Satz ist.
                 _broadcast_all({"t": "dvb-scan", "phase": "messen",
                                 "nr": nr, "total": gesamt, "mhz": wert.mhz,
-                                "lock": wert.eingerastet,
-                                "cn": wert.cn_db, "urteil": wert.urteil})
+                                "lock": wert.eingerastet, "cn": wert.cn_db,
+                                "kurz": wert.kurz, "urteil": wert.urteil})
 
             _broadcast_all({"t": "dvb-scan", "phase": "start"})
             sender, hinweis = dvb_modul.suchlauf(

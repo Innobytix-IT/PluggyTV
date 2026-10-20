@@ -774,6 +774,18 @@
 
       const zu = closedGroups.has(gruppe.name) && !filter;
 
+      /* Jede Gruppe bekommt eine eigene Huelle, und das ist keine Kosmetik:
+       * position:sticky klebt nur innerhalb des Elternelements. Solange alle
+       * Ueberschriften als Geschwister direkt in der Liste lagen, blieb jede
+       * einzelne am oberen Rand haengen, sobald man an ihr vorbeigerollt war.
+       * Nach sechs Gruppen lagen sechs Ueberschriften uebereinander und der
+       * Anfang der Liste war Matsch. In der eigenen Huelle klebt eine
+       * Ueberschrift nur so lange, wie ihre Gruppe zu sehen ist, und wird
+       * danach von der naechsten verdraengt. */
+      const huelle = document.createElement("div");
+      huelle.className = "gruppe";
+      liste.appendChild(huelle);
+
       const kopf = document.createElement("button");
       kopf.className = "group" + (zu ? " closed" : "");
       kopf.innerHTML = `<span class="caret">▼</span><span>${gruppe.name}</span>` +
@@ -784,10 +796,10 @@
         store("pluggytv.closedGroups", [...closedGroups]);
         renderChannels();
       });
-      liste.appendChild(kopf);
+      huelle.appendChild(kopf);
 
       if (zu) return;
-      treffer.forEach((kanal) => liste.appendChild(channelRow(kanal)));
+      treffer.forEach((kanal) => huelle.appendChild(channelRow(kanal)));
     });
 
     if (!liste.children.length) {
@@ -2198,8 +2210,11 @@
     }
     if (msg.phase === "messen") {
       $("#scanfill").style.width = Math.round(msg.nr / msg.total * 100) + "%";
+      // Kurzfassung, nicht der ganze Satz: der Balken ist 22 Pixel hoch
+      // und wird aus drei Metern angesehen.
+      const guete = (msg.cn || 0).toFixed(1).replace(".", ",");
       $("#scantext").textContent = msg.lock
-        ? `${msg.mhz} MHz · ${msg.cn} dB · ${msg.urteil}`
+        ? `${msg.mhz} MHz · ${guete} dB · ${msg.kurz || ""}`
         : `${msg.nr} / ${msg.total} · ${msg.mhz} MHz`;
       return;
     }

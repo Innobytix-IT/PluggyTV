@@ -268,6 +268,12 @@ body.suche #btn-more { color: var(--text); border-color: var(--border); }
   letter-spacing: 1px;
   text-transform: uppercase;
   cursor: pointer;
+
+  /* Klebt am oberen Rand, solange die eigene Gruppe zu sehen ist. Das geht
+     nur, weil tv.js jede Gruppe in ein eigenes <div class="gruppe"> packt:
+     sticky klebt immer innerhalb des Elternelements. Lagen die
+     Ueberschriften flach als Geschwister in der Liste, blieb jede fuer
+     immer oben haengen und sie stapelten sich uebereinander. */
   position: sticky;
   top: 0;
   background: var(--panel);
