@@ -6,7 +6,8 @@
 #
 # Auf der Box als root auszufuehren; der Dienst selbst laeuft als "pluggy".
 #
-# Fuenf Fallen stecken hier drin, jede davon am 20.10.2026 selbst erlebt:
+# Sechs Fallen stecken hier drin, jede davon selbst erlebt - die ersten
+# fuenf am 20.10.2026, die sechste am Tag danach:
 #
 # 1. "pkill -f pluggytv" von aussen trifft die eigene SSH-Sitzung mit -
 #    deren Kommandozeile enthaelt das Wort ja, sobald der Befehl es nennt.
@@ -28,6 +29,12 @@
 # 5. Wer bei vermeintlichem Misserfolg gleich nachstartet, startet auf die
 #    anlaufende Instanz drauf - und bekommt "Address already in use" von
 #    seiner eigenen zweiten.
+#
+# 6. Ueber SSH aufgerufen kehrte dieses Skript nicht zurueck. Der von "su"
+#    hinterlassene Elternprozess haelt die Ausgabeleitung der SSH-Sitzung
+#    offen, und SSH wartet darauf, dass sie sich schliesst - also bis der
+#    Server endet. Der Server lief dabei laengst richtig; es sah nur nach
+#    einem Haenger aus. Deshalb "setsid" und eigene Ein- und Ausgabe.
 export LC_ALL=C
 
 # Nach einem Neustart der X-Sitzung gilt eine neue Berechtigungsdatei.
@@ -42,7 +49,7 @@ echo "  Prozess nach ${i} s beendet"
 for i in $(seq 1 20); do ss -ltn | grep -q ":5000 " || break; sleep 1; done
 echo "  kein Listener mehr nach ${i} s"
 
-su - pluggy -c "cd ~/pluggytv && DISPLAY=:0 XAUTHORITY=$AUTH nohup   .venv/bin/python -m pluggytv $* --no-open --no-qr > ~/pluggytv.log 2>&1 &"
+setsid su - pluggy -c "cd ~/pluggytv && DISPLAY=:0 XAUTHORITY=$AUTH .venv/bin/python -m pluggytv $* --no-open --no-qr > ~/pluggytv.log 2>&1" < /dev/null > /dev/null 2>&1 &
 
 for i in $(seq 1 90); do
   sleep 1

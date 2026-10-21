@@ -40,6 +40,9 @@ for muster in "lib/chromium/chromium" "opt/google/chrome/chrome"; do
   for pid in $(pgrep -f "$muster"); do kill -9 "$pid" 2>/dev/null; done
 done
 
-su - pluggy -c "DISPLAY=:0 XAUTHORITY=$AUTH nohup google-chrome   --start-fullscreen --no-first-run --no-default-browser-check   --autoplay-policy=no-user-gesture-required   --remote-debugging-port=9222 --remote-allow-origins=*   --enable-features=VaapiVideoDecodeLinuxGL,VaapiIgnoreDriverChecks   --ignore-gpu-blocklist --enable-zero-copy   --user-data-dir=/home/pluggy/.pluggytv-chrome   http://127.0.0.1:5000/tv > ~/chrome.log 2>&1 &"
+# setsid und eigene Ein- und Ausgabe: sonst haelt der von "su"
+# hinterlassene Prozess die SSH-Leitung offen und der Aufruf kehrt nicht
+# zurueck, obwohl der Browser laeuft.
+setsid su - pluggy -c "DISPLAY=:0 XAUTHORITY=$AUTH google-chrome   --kiosk --no-first-run --no-default-browser-check   --autoplay-policy=no-user-gesture-required   --remote-debugging-port=9222 --remote-allow-origins=*   --enable-features=VaapiVideoDecodeLinuxGL,VaapiIgnoreDriverChecks   --ignore-gpu-blocklist --enable-zero-copy   --user-data-dir=/home/pluggy/.pluggytv-chrome   http://127.0.0.1:5000/tv > ~/chrome.log 2>&1" < /dev/null > /dev/null 2>&1 &
 sleep 28
 echo "  Fenster: $(su - pluggy -c "DISPLAY=:0 XAUTHORITY=$AUTH wmctrl -l" 2>/dev/null | head -1)"

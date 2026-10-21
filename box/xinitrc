@@ -1,0 +1,14 @@
+#!/bin/sh
+# Bildschirmschoner und Energiesparen aus: ein Fernseher soll nicht nach
+# zehn Minuten schwarz werden, nur weil niemand eine Taste drueckt.
+xset s off
+xset -dpms
+xset s noblank
+unclutter -idle 2 &
+
+# Server und Browser. Startet im Hintergrund und wartet selbst darauf, dass
+# das Portal antwortet - deshalb VOR exec openbox-session, aber ohne die
+# Sitzung aufzuhalten.
+"$HOME/pluggytv-start.sh" &
+
+exec openbox-session
