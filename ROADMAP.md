@@ -780,3 +780,189 @@ Zu prüfen wäre dort:
 - Greifen die Freigaben unter macOS (Bedienungshilfen, Bildschirmaufnahme)?
 - Unter Wayland ist das Einspeisen von Eingaben gesperrt — dort bleibt nur eine
   Xorg-Sitzung oder eine Umstellung auf uinput.
+
+---
+
+## Tuner: kaufen, nicht bauen
+
+Recherchiert am 21.10.2026, nachdem die Frage aufkam, ob sich ein eigenes
+Board, ein Nachbau des Xbox-Tuners oder eine eigene Kleinserie rechnet.
+Antwort auf alle drei: nein — und der Grund hat mit der Platine nichts zu tun.
+
+### Was in der Prototyp-Box steckt
+
+    ID 045e:02d5   Microsoft Xbox One Digital TV Tuner
+    Treiber        dvb_usb_dib0700
+    Demodulator    Panasonic MN88472
+    Tuner          NXP TDA18250BHN/M
+    Firmware       dvb-demod-mn88472-02.fw, aus Paket pve-firmware
+
+Microsoft hat das Gerät eingestellt. Es gibt es gebraucht und als Restbestand,
+als Serienteil fällt es damit aus.
+
+### Firmwarefrei gibt es für USB nicht
+
+Welche Demodulatoren ohne Blob arbeiten, sagt der Kernel selbst — aus den
+Moduldeklarationen in `drivers/media/dvb-frontends`, Kernel 6.8:
+
+    firmwarefrei   cxd2820r, cxd2841er, drxk, lgdt33xx, mn88443x,
+                   mxl5xx, rtl2830, rtl2832, tc90522, tda100xx
+    braucht Blob   mn88472, mn88473, mxl692, si2165, si2168, tda10071
+
+Nur sitzt keiner der firmwarefreien in einem kaufbaren USB-Stick:
+
+- **cxd2841er** steckt in PCIe-Karten (Digital Devices Cine C2/T2 V7, rund
+  159 €, vom Hersteller schon als abgelöst geführt). PCIe heißt anderes
+  Gehäuse — kein Thin Client.
+- **cxd2820r** war im PCTV nanoStick T2 290e von 2011. Längst weg, und DVB-C
+  war dort nie vollständig unterstützt, „especially QAM256" — genau das
+  benutzt deutsches Kabel.
+- **rtl2832** ist firmwarefrei, aber nur DVB-T. Kein T2, kein C.
+
+Alles, was heute DVB-T2 **und** DVB-C macht, benutzt `si2168`. Der Blob ist
+also nicht vermeidbar.
+
+### Der eigentlich offene Punkt: die Lizenz des Blobs
+
+Die Brücken-Firmware ist sauber. Nachgelesen auf der Box in
+`/usr/share/doc/pve-firmware/licenses/LICENSE.dib0700`:
+
+    "Permission to use, copy, modify, and/or distribute this software
+     for any purpose with or without fee is hereby granted..."
+
+ISC, keine Hardwarebindung. Für die **Demodulator**-Blobs — `mn88472` und
+`si2168` — gibt es dagegen keinen Lizenztext: `pve-firmware` bringt 25
+Lizenzdateien mit, für keinen der beiden eine. In der oberen Hälfte der
+WHENCE-Datei von linux-firmware kommt kein einziger `dvb-demod-`Eintrag vor.
+Verteilt werden sie über die non-free-Pakete der Distributionen und über die
+private Seite eines Entwicklers (palosaari.fi). Eine dokumentierte
+Weitergabeerlaubnis von Silicon Labs ließ sich nicht finden.
+
+**Das muss schriftlich geklärt sein, bevor eine Box mit vorinstalliertem Blob
+verkauft wird.** Beim Hersteller anfragen, nicht selbst auslegen.
+
+Nebenbei: der Blob liegt auf der Prototyp-Box nur deshalb, weil sie auf
+Proxmox aufsetzt. Ein saubereres Debian-Abbild braucht
+`firmware-misc-nonfree` und die Komponente `non-free-firmware` in den
+Paketquellen.
+
+### Der Stick, der in Frage kommt
+
+**Hauppauge WinTV-dualHD, Modell 01590.**
+
+    Geräte-Kennung   2040:0265 und 2040:8265 — BEIDE im offiziellen
+                     Treiber, em28xx-Karte 99 "Hauppauge WinTV-dualHD DVB"
+    Brücke           Empia EM28274
+    Demodulator      2x Silicon Labs Si2168-B40
+    Tuner            2x Si2157-A30
+    Standards        DVB-C, DVB-T, DVB-T2
+    Preis            ab rund 65 € (Oktober 2026), mehrere Händler lieferbar
+    Firmware         dvb-demod-si2168-b40-01.fw — liegt auf der Box schon
+
+Vier Gründe für genau diesen:
+
+1. Treiber **im offiziellen Kernel**, nicht als Hersteller-Patch. Beide
+   Hardware-Revisionen sind erfasst, man kauft also nicht an der
+   Unterstützung vorbei.
+2. **Zwei Tuner.** Damit lässt sich ein Programm aufnehmen und ein anderes
+   ansehen — das Verkaufsargument, das bisher nur behauptet ist.
+3. DVB-C und DVB-T2 in einem Gerät; beides bedient die Software schon.
+4. Der Blob, den er braucht, ist derselbe, den die Distributionen ausliefern.
+
+**Am gekauften Gerät zu prüfen, vor dem Festlegen:** Der em28xx-Patch von 2016
+unterstützte ausdrücklich nur den **ersten** Tuner. Ob der zweite inzwischen
+mitläuft, sagt die Kartenliste nicht. Läuft er nicht, ist Grund 2 hinfällig —
+und damit der halbe Grund für dieses Modell.
+
+### Keine eigene Kleinserie
+
+Gegen ein eigenes Board sprechen nicht die Stückkosten, sondern die
+Einmalkosten — und die fallen unabhängig davon an, wo gefertigt wird. Die
+Zahlen unten sind Größenordnungen, keine Angebote:
+
+- **Hochfrequenz-Entwurf.** Ein DVB-Frontend ist kein Durchsteckboard:
+  Impedanzen, Schirmung, EMV. Realistisch ein Ingenieurbüro, fünfstellig.
+- **Zulassung.** Jede eigene HF-Platine musst du selbst konformitätsbewerten
+  lassen (EMV, Funkanlagen-Richtlinie): vierstellig pro Variante im
+  Prüflabor, und bei jeder Änderung wieder. Ein gekaufter Stick bringt seine
+  CE-Kennzeichnung mit.
+- **USB-Kennung.** Eine eigene Vendor-ID beim USB-IF kostet einmalig
+  vierstellig. Die Kennung eines anderen Geräts zu benutzen ist keine Option.
+- **Treiber.** Mit eigener Kennung erkennt dich kein Kernel. Es braucht einen
+  Patch ins offizielle Media-Subsystem, und das dauert Monate.
+- **Gewährleistung.** Bei eigener Hardware gehört dir das Ausfallrisiko. Beim
+  gekauften Stick gehört es dem Hersteller.
+
+Dagegen die Ersparnis: ein Stick für 65 € im Einzelhandel, im Einkauf
+vielleicht 40 bis 50 €. Eigene Platine im niedrigen Hundertbereich vielleicht
+25 bis 35 € in Teilen und Bestückung. Macht 15 bis 25 € je Gerät. Um damit
+fünfstellige Einmalkosten zu tragen, müssen weit über tausend Geräte verkauft
+sein, bevor der erste Euro übrig bleibt.
+
+Schwerer als jede dieser Zahlen wiegt: **der Tuner ist nicht, wo der Wert
+dieses Produkts liegt.** Der liegt in der Software und in der Einrichtung beim
+Kunden. Entwicklungsgeld in ein eigenes Tuner-Board zu stecken kauft nichts,
+was der Kunde sieht.
+
+Eine eigene Kleinserie ergibt Sinn — aber als Kleinserie der **Box**, nicht
+des Tuners: gekauftes Tunermodul innen verbaut, nach außen ein Gerät. Dann
+bleibt die Zulassung eine Bewertung der Baugruppe statt einer Neuentwicklung.
+
+### Was daraus für das Produkt folgt
+
+**Den Tuner mitverkaufen.** Damit lösen sich drei Dinge gleichzeitig:
+
+- die Zulassung, weil das gekaufte Gerät seine Kennzeichnung mitbringt
+- die Firmware-Lizenz, weil der Blob dann zusammen mit Hardware reist, die du
+  selbst lieferst — die Situation, die solche Lizenzen vorsehen
+- die Beschaffung, weil ein Modellwechsel das Produkt nicht anfasst
+
+Die Zusage heißt dann „läuft mit dem Tuner, den wir mitliefern" statt „läuft
+mit jedem Tuner". Das ist auch die ehrlichere.
+
+Nicht dringend: die DVB-Wiedergabe ist noch nie mit echtem Bild gesehen
+worden, dafür fehlt eine Kabeldose. Beantwortet sein sollte die Lizenzfrage
+aber, bevor DVB schriftlich zum Verkaufsargument wird.
+
+### Und selbst löten?
+
+Naheliegende Frage, wenn die Einmalkosten das Problem sind. Sie ändert aber
+nur den Fertigungsposten, und der ist der kleinste.
+
+**Unverändert bleiben** der Hochfrequenz-Entwurf (Löten ist Fertigung, nicht
+Entwicklung) und die Zulassung. Letztere wird sogar schwieriger: eine
+Konformitätsbewertung setzt voraus, dass das geprüfte Muster für die Serie
+steht. Handgelötete Platinen unterscheiden sich in Lotmenge, Bauteillage und
+Masseführung — ist jedes Gerät ein Einzelstück, ist das Prüfmuster nicht
+repräsentativ.
+
+Dazu das Praktische. Si2168, Si2157 und MN88472 sitzen in leadless Gehäusen
+mit den Anschlussflächen **unter** dem Bauteil. Mit dem Kolben ist da keine
+einzige erreichbar — das ist Reflow mit Schablone und Paste, kein Löten. Und:
+
+- Die Lötstellen liegen unter dem Chip, prüfen heißt röntgen.
+- Ein Tunerfrontend gehört unter ein Abschirmblech, das mitgelötet werden muss.
+- HF-Leistung sieht man nicht am Bauteil. Jedes Gerät müsste durchgemessen
+  werden: rastet es ein, welches C/N schafft es? Beim gekauften Stick hat das
+  der Hersteller getan.
+- Datenblätter solcher Demodulatoren gibt es üblicherweise nur unter
+  Geheimhaltungsvereinbarung — ohne Geschäftsbeziehung kommt man nicht
+  einmal an die Unterlagen. Vor einem Versuch nachzuprüfen.
+
+Die Rechnung, die es entscheidet: Paste, rund dreißig Bauteile setzen,
+Reflow, prüfen, Buchsen und Abschirmung, durchmessen — ein bis zwei Stunden
+je Platine. Die eigene Stunde mit 40 € angesetzt, konservativ für jemanden,
+der sonst die Software dieses Produkts schreibt:
+
+    selbst gelötet   60-80 € eigene Zeit + 25-35 € Teile
+    gekauft          65 €, fertig, geprüft, CE-gekennzeichnet
+
+Also unter Mindestlohn bezahlt, um ein Teil zu ersetzen, das es fertig gibt —
+und die Entwicklungs- und Zulassungskosten fallen trotzdem an. Die Stunde
+fehlt dann an der Software, und dort ist sie das Vielfache wert.
+
+**Wo Selbstlöten sich lohnt:** Prototypen und Einzelstücke uneingeschränkt.
+Und alles Unkritische um das Modul herum — Adapterplatinen,
+Stromverteilung, Taster- und Infrarotplatine, Frontblende, Kabelbäume,
+Montage. Das macht aus einem gekauften Modul erst die eigene Box, und dort
+spart die eigene Arbeit in einer Kleinserie wirklich Geld.
