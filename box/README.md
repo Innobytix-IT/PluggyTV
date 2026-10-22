@@ -256,3 +256,67 @@ verträgt sich schlecht mit einer von Hand gepflegten Brücke in
 `/etc/network/interfaces`: auf **dieser** Box würde der NetworkManager mit
 `vmbr0` streiten. Die WLAN-Einrichtung wird deshalb für plain Debian gebaut
 und ist hier nur eingeschränkt erprobbar.
+
+---
+
+## WLAN: die Kette beim Einstecken
+
+Der Prototyp bekam am 22.10.2026 einen USB-Stick mit AICSemi-Chip. Er hat
+**keinen Treiber im offiziellen Kernel** — für das verkaufte Gerät bleibt
+deshalb die ath9k-Karte im freien Mini-PCIe-Steckplatz die Wahl (siehe
+ROADMAP). Für den Prototypen läuft er über den Herstellertreiber.
+
+### Was beim Einstecken passieren muss
+
+```
+1. Gerät meldet sich als a69c:5721        Speichermodus
+2. usb-storage bindet sich                → SCSI-Ziel entsteht
+3. udev wirft das Laufwerk aus            → schaltet um
+4. a69c:8d80 → a69c:8d81                  zwei Stufen!
+5. aic_load_fw lädt Firmware              chip_id=7
+6. Funkschnittstelle erscheint            wlx…
+```
+
+Gemessen: **sechs Sekunden** vom Stecken bis zum fertigen Funkgerät.
+
+### Drei Fallen, jede selbst erlebt
+
+**Eine udev-Regel auf dem USB-Add-Ereignis zerstört Schritt 2.** Ich hatte
+eine geschrieben, die sofort `usb_modeswitch --std-eject` aufrief. Zu dem
+Zeitpunkt gibt es noch kein SCSI-Ziel — der Auswurf lief in eine
+Zeitüberschreitung (`error -7`), und `usb-storage` band sich danach gar
+nicht mehr. Richtig ist die Regel des Treibers: sie wartet auf `KERNEL=="sd*"`,
+also darauf, dass das Laufwerk da ist.
+
+**Die Umschaltung läuft in zwei Stufen**, erst `8d80`, dann `8d81`. Eine
+Konfiguration, die auf `8d80` zielt, hält auf halbem Weg an.
+
+**`chip_id=0` bedeutet nicht "Chip defekt".** Diese Zahl stand stundenlang
+in jedem Protokoll und sah nach kaputter Hardware aus. Sie war nur die
+Folge davon, dass der Chip nie sauber in den Funkmodus kam. Nach dem ersten
+gelungenen Durchlauf steht dort `chip_id=7`.
+
+Nebenbei: `authorized` ab- und anschalten oder den Port über
+`/sys/.../disable` stromlos schalten reicht **nicht** für einen Kaltstart —
+das Gerät behält seinen Modus. Nur echtes Ausstecken hilft.
+
+### Was die Box dafür braucht
+
+```bash
+apt-get install -y usb-modeswitch usb-modeswitch-data network-manager iw wireless-regdb
+```
+
+Dazu zwei Konfigurationsdateien, ohne die nichts funktioniert:
+
+**`/etc/NetworkManager/conf.d/99-nur-wlan.conf`** — NetworkManager darf
+ausschließlich das Funkgerät verwalten. Die Kabelverbindung läuft über eine
+von Hand gepflegte Brücke; würde NetworkManager sie übernehmen, wäre die
+Box im selben Moment nicht mehr erreichbar.
+
+**`/etc/polkit-1/rules.d/50-pluggytv-wlan.rules`** — der Benutzer `pluggy`
+braucht fünf NetworkManager-Berechtigungen (`wifi.scan`,
+`settings.modify.own`, `settings.modify.system`, `network-control`,
+`enable-disable-wifi`). Ohne sie fragt polkit bei jedem Verbindungsversuch
+nach einer Anmeldung, und ein Dienst kann darauf nicht antworten — der
+Aufruf scheitert still. Bewusst namentlich und eng: kein pauschales
+`NetworkManager.*`, damit hier keine Rechte mitwachsen.
