@@ -170,7 +170,17 @@
     wantVideo: false,
 
     //: Darf ueberhaupt ein Bild kommen? Der Schalter in den Einstellungen.
-    videoErlaubt: true,
+    //:
+    //: Steht von sich aus auf AUS. Die Bildschirmaufnahme ist der teuerste
+    //: Posten im ganzen System - die Messung steht bei videoPruefen()
+    //: direkt darunter -, und wer nur umschalten, die Lautstaerke regeln
+    //: oder einen Sender waehlen will, braucht sie nie. Wer sie will,
+    //: setzt den Haken.
+    //:
+    //: Beim naechsten Aufruf steht er wieder auf aus, und das ist Absicht:
+    //: eine teure Betriebsart soll man wollen muessen, nicht erben. Die
+    //: Fernbedienung merkt sich ohnehin keine Einstellungen.
+    videoErlaubt: false,
 
     //: Wird gerade eines gebraucht? Haengt am offenen Reiter.
     videoNoetig: false,
@@ -720,6 +730,14 @@
           // Bild nur anfordern, wo es gebraucht wird - siehe videoPruefen().
           Link.videoNoetig = BILD_NOETIG.has(tab.dataset.view);
           Link.videoPruefen();
+
+          // Wer auf das Touchfeld wechselt und kein Bild bekommt, steht
+          // sonst vor einer leeren Flaeche und sucht den Fehler beim
+          // Geraet. Der Haken steht von sich aus auf aus - das muss man
+          // genau hier erfahren, nicht erst in den Einstellungen.
+          if (Link.videoNoetig && !Link.videoErlaubt) {
+            toast("Bild ist aus - Haken in den Einstellungen setzen");
+          }
         });
       });
 

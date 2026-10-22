@@ -32,9 +32,24 @@ def main() -> None:
     roh = urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=8).read()
     ziele = [z for z in json.loads(roh)
              if z.get("type") == "page" and "devtools" not in z.get("url", "")]
+
+    # Echte Seiten zuerst. Chrome haelt oft noch ein about:blank offen, und
+    # das stand am 22.10.2026 an erster Stelle: die Messung galt dann dem
+    # leeren Fenster und meldete "kein video-Element in der Seite", waehrend
+    # das Portal daneben einwandfrei lief. Zwei falsche Schluesse in Folge,
+    # bis der Blick auf /json die zweite Seite zeigte.
+    #
+    # Nicht einfach about:blank wegwerfen: eine leere Seite kann der
+    # eigentliche Messgegenstand sein. Sie wandert nur nach hinten.
+    ziele.sort(key=lambda z: not z.get("url", "").startswith("http"))
+
     if not ziele:
         raise SystemExit("  keine Seite gefunden - laeuft der Browser mit "
                          "--remote-debugging-port=9222?")
+
+    if len(ziele) > 1:
+        print("  (%d Seiten offen, gemessen wird: %s)"
+              % (len(ziele), ziele[0].get("url", "")[:52]))
 
     ws = Client(ziele[0]["webSocketDebuggerUrl"])
     ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate",

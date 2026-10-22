@@ -169,7 +169,10 @@
     <div id="view-setup" class="view">
       <div class="switch">
         <span>Video anzeigen</span>
-        <input type="checkbox" id="opt-video" checked>
+        <!-- Bewusst OHNE "checked": die Vorschau ist der teuerste Posten im
+             System und bleibt aus, bis jemand sie ausdruecklich will.
+             Begruendung samt Messung bei videoPruefen() in remote.js. -->
+        <input type="checkbox" id="opt-video">
       </div>
       <div class="switch">
         <span>Mauszeiger einzeichnen</span>
