@@ -90,3 +90,169 @@ deshalb erreicht werden:
 Bis dahin gilt: **die Box nicht aus der Ferne neu starten.** Änderungen mit
 `werkzeuge/box-neustart.sh` beziehungsweise `werkzeuge/box-browser.sh`
 einspielen, die ohne Durchstarten auskommen.
+
+---
+
+## Bild und Ton kommen nicht von allein
+
+Zwei Lücken, beide am 22.10.2026 am angeschlossenen Fernseher gefunden, beide
+mit derselben Form: der Kernel hatte alles, der Userspace tat nichts damit.
+
+### „Kein Signal", obwohl der Fernseher erkannt ist
+
+X schaltet einen Ausgang nicht ein, der erst **nach** dem Start auftaucht. Wer
+die Box einschaltet und den Fernseher danach, sieht nichts:
+
+```
+Kernel:   DP-1 connected, beste Mode 1920x1080
+X:        DisplayPort-0 connected primary, aber KEIN aktiver Modus
+Screen:   current 1024 x 768        <- Notauflösung ins Nichts
+```
+
+Deshalb steht in `pluggytv-start.sh` eine Wache, die alle zehn Sekunden
+nachsieht und einen angeschlossenen, aber abgeschalteten Ausgang mit `--auto`
+einschaltet. Nicht einmalig beim Start: der Zuschauer schaltet den Fernseher
+aus und wieder ein, wechselt den Eingang, zieht das Kabel. Jedes Mal muss das
+Bild von selbst wiederkommen.
+
+Gegengeprüft am Gerät: Ausgang abgeschaltet (`current 320 x 200`), fünfzehn
+Sekunden gewartet, ohne etwas zu tun — danach wieder `1920 x 1080`.
+
+**Den HDMI-Eingang am Fernseher wählt das noch nicht.** Der Anwender musste
+von Hand auf HDMI2 umschalten. Das ist der erste offene Punkt der ROADMAP und
+über CEC zu lösen.
+
+### Kein Ton, obwohl die Hardware ihn kann
+
+Hier fehlte zuerst der Userspace ganz: kein `alsa-utils`, kein Tonserver.
+`aplay -l` kam leer zurück, weil es den Befehl nicht gab. Chrome gibt über
+PulseAudio aus — ohne Server hat es nichts, wohin.
+
+Und danach die zweite Hälfte: PulseAudio wählte den **analogen** Ausgang als
+Vorgabe, nicht den HDMI-Ausgang der Grafikeinheit.
+
+```
+card 0  HDA ATI HDMI      Kabini HDMI/DP Audio   00:01.1   <- Fernseher
+card 1  HD-Audio Generic  FCH Azalia             00:14.2   <- Klinke
+Default Sink war:  ...00_14.2.analog-stereo
+```
+
+`ton_einrichten()` startet den Server, wartet auf ihn und setzt die Senke,
+deren Name `hdmi` enthält — nach dem Namen und nicht nach der PCI-Adresse,
+denn die unterscheidet sich von Gerät zu Gerät. Die Lautstärke wird nur beim
+allerersten Mal gesetzt; danach gehört sie dem Zuschauer, dessen Fernbedienung
+Lautstärketasten hat.
+
+### Was die Box dafür braucht
+
+```bash
+apt-get install -y alsa-utils pulseaudio pulseaudio-utils
+```
+
+Damit sind es sechs Dinge, die unter Linux nötig sind und unter Windows nie
+auffallen: `python3-tk`, `xclip`, `python3-dev` mit `gcc`, `va-driver-all`,
+die Gruppen `video` und `render` — und der Ton.
+
+### Eine Korrektur zur Fernwartung
+
+Innerhalb der X-Sitzung benutzen die Programme `~/.Xauthority`, nicht die bei
+jedem X-Start wechselnde `/tmp/serverauth.XXXXXX`. Skripte aus der `.xinitrc`
+müssen also nichts setzen. Die wechselnde Datei betrifft nur Befehle von
+außen über SSH — dort gilt weiter:
+
+```bash
+XAUTHORITY=$(pgrep -a Xorg | grep -oE "/tmp/serverauth[.].*")
+```
+
+---
+
+## Lautstärke: die Medientasten brauchen einen Zuhörer
+
+Die Fernbedienung schickt `volumeup`, `volumedown` und `volumemute`. Der
+Server setzt sie mit pynput in `XF86Audio`-Tasten um und schickt sie an X.
+**Unter Windows fängt das Betriebssystem solche Tasten selbst ab — auf einer
+Linux-Box muss es der Fenstermanager tun.** Am 22.10.2026 am Gerät gemessen:
+
+```
+XF86Audio-Bindungen in openbox:  0
+sonstige Medientasten-Dienste:   keine
+```
+
+Die Tasten verpufften also wirkungslos in X. Mute war davon nicht betroffen:
+die Taste „Ton aus" geht einen anderen Weg (`data-tv="mute"` → Portal →
+`video.muted`) und funktionierte die ganze Zeit — Ende zu Ende nachgemessen,
+Server `ok: true`, `muted` von `false` auf `true`.
+
+### Einbau
+
+```bash
+install -o pluggy -g pluggy -m 755 box/lautstaerke.sh /home/pluggy/lautstaerke.sh
+mkdir -p /home/pluggy/.config/openbox
+cp /etc/xdg/openbox/rc.xml /home/pluggy/.config/openbox/rc.xml
+```
+
+Dann den Inhalt von `box/openbox-medientasten.xml` in diese `rc.xml` vor das
+schließende `keyboard`-Element einsetzen, Eigentümer `pluggy` setzen und
+openbox die Änderung lesen lassen:
+
+```bash
+openbox --reconfigure
+```
+
+`lautstaerke.sh` deckelt bei 100 Prozent. PulseAudio ließe mehr zu und
+verstärkt dann in Software, was hörbar verzerrt — lauter als die Quelle
+gehört der Regler des Fernsehers.
+
+### Gegengeprüft
+
+Über den echten Weg der Fernbedienung (`{"t":"key","k":"volumedown"}` per
+WebSocket an den Server):
+
+```
+vorher             80%
+nach 3× leiser     65%     exakt 3 × 5 %
+nach 3× lauter     80%     wieder am Ausgangspunkt
+```
+
+---
+
+## Diese Box ist ein Proxmox-Host — das Produkt darf das nicht sein
+
+Inventar am 22.10.2026:
+
+```
+Kernel          6.8.12-43-pve
+Proxmox-Pakete  49
+Paketquellen    download.proxmox.com/debian/pve, enterprise.proxmox.com
+Netz            Brücke vmbr0, dazu veth101i0, fwbr101i0, fwpr101p0, fwln101i0
+Gäste           101 HomeAssistant, 102 AdGuardHome — beide tot, laut Betreiber
+                wird vom Proxmox nichts mehr genutzt (Stand 22.10.2026)
+```
+
+Der Prototyp ist so entstanden, weil die Hardware vorher ein Proxmox-Server war
+und nicht plattgemacht wurde — Proxmox 8 *ist* Debian 12. Für ein verkauftes
+Gerät ist nichts davon nötig.
+
+### Was hier liegt, ist davon unabhängig
+
+`pluggytv-start.sh`, `xinitrc`, `lautstaerke.sh` und `openbox-medientasten.xml`
+benutzen nur X, openbox, xrandr, pactl und Chrome. Keine Zeile davon kennt
+Proxmox. Dasselbe gilt für die Änderungen am Programm selbst.
+
+### Drei Stellen, die beim Umstieg anders werden
+
+**Firmware.** Die DVB-Blobs kommen hier aus `pve-firmware`. Ein sauberes Debian
+braucht `firmware-misc-nonfree` und die Komponente `non-free-firmware` in den
+Paketquellen. Die Lizenzfrage dazu ist weiter offen — siehe ROADMAP.
+
+**Kernel.** Die Messungen, welcher Treiber Firmware braucht (`ath9k` frei,
+`si2168` und `mn88472` nicht), stammen vom pve-Kernel. Die Module sind
+upstream, die Befunde gelten also auch für einen Debian-Kernel — die
+Paketnamen drumherum nicht.
+
+**Netz.** `vmbr0` ist eine Brücke für virtuelle Gäste. Ein Produktabbild
+braucht gewöhnliche Netzkonfiguration, und für WLAN den NetworkManager. Beides
+verträgt sich schlecht mit einer von Hand gepflegten Brücke in
+`/etc/network/interfaces`: auf **dieser** Box würde der NetworkManager mit
+`vmbr0` streiten. Die WLAN-Einrichtung wird deshalb für plain Debian gebaut
+und ist hier nur eingeschränkt erprobbar.

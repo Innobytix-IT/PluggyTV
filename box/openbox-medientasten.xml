@@ -1,0 +1,12 @@
+<!-- Medientasten der Fernbedienung. Einzufuegen in
+     ~/.config/openbox/rc.xml vor dem schliessenden keyboard-Element.
+     Einbau und Begruendung stehen in box/README.md. -->
+<keybind key="XF86AudioRaiseVolume">
+  <action name="Execute"><command>/home/pluggy/lautstaerke.sh hoch</command></action>
+</keybind>
+<keybind key="XF86AudioLowerVolume">
+  <action name="Execute"><command>/home/pluggy/lautstaerke.sh runter</command></action>
+</keybind>
+<keybind key="XF86AudioMute">
+  <action name="Execute"><command>/home/pluggy/lautstaerke.sh stumm</command></action>
+</keybind>
