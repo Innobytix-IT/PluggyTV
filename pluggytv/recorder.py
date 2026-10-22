@@ -185,6 +185,82 @@ def _sauber(text: str, laenge: int = 60) -> str:
     return text[:laenge].strip(" .") or "Aufnahme"
 
 
+#: Hoechstlaenge einer Fehlermeldung, die der Zuschauer zu sehen bekommt.
+#:
+#: Keine Geschmacksfrage, sondern der Platz: die Aufnahmeliste am Fernseher
+#: schneidet bei 60 Zeichen ab (tv.js, renderAufnahmen). Die alte Meldung
+#: "Beendet, bevor der Sender Daten geliefert hat - HLS braucht ein paar
+#: Sekunden Vorlauf" kam dort als "... HLS braucht" an - mitten im Wort,
+#: und der eigentliche Rat fehlte. Gemeldet am 22.10.2026.
+FEHLER_LAENGE = 60
+
+#: Was ffmpeg meldet und was der Zuschauer stattdessen lesen soll.
+#:
+#: Von oben nach unten geprueft, der erste Treffer gewinnt - deshalb steht
+#: das Genauere vor dem Allgemeineren. Die Suchbegriffe sind absichtlich
+#: eng: eine blosse "403" trifft auch Bildgroessen und Zeitstempel, ein
+#: "error 403" nicht.
+#:
+#: Kein Umlaut in den Texten. Das ganze Projekt haelt es in .py so, und
+#: ein "Zeitueberschreitung" auf dem Fernseher waere genau die Art von
+#: Holprigkeit, die hier beseitigt werden soll - also Woerter waehlen, die
+#: ohne auskommen.
+FEHLERTEXTE: tuple[tuple[tuple[str, ...], str], ...] = (
+    # Erst das, was am Geraet liegt: das kann der Besitzer selbst abstellen.
+    (("no space left",), "Kein Platz mehr auf der Platte"),
+    (("permission denied", "operation not permitted"),
+     "Keine Schreibrechte im Aufnahmeordner"),
+    # Dann das, was der Sender sagt.
+    (("error 403", "returned 403", "forbidden"),
+     "Sender verweigert den Zugriff (403)"),
+    (("protocol not found", "unknown protocol"),
+     "Diese Art von Sender ist nicht aufnehmbar"),
+    (("name or service not known", "failed to resolve", "no address"),
+     "Name des Senders nicht aufzuloesen"),
+    # Kein blosses "not found": das steckt auch in "Protocol not found"
+    # und in "Could not find codec" - beides etwas ganz anderes. Beim
+    # Probelauf am 22.10.2026 fing diese Zeile genau den falschen Fall.
+    (("error 404", "returned 404"), "Sender nicht gefunden (404)"),
+    (("error 5", "returned 5"), "Sender meldet einen Serverfehler"),
+    (("connection refused",), "Sender nimmt keine Verbindung an"),
+    (("timed out", "timeout"), "Sender antwortet nicht - Zeit abgelaufen"),
+    (("invalid data found", "could not find codec"),
+     "Sender lieferte unbrauchbare Daten"),
+    (("connection reset", "broken pipe", "end of file"),
+     "Verbindung zum Sender abgebrochen"),
+)
+
+
+def _klartext(roh: str, groesse: int) -> str:
+    """Aus ffmpegs Ausgabe einen Satz machen, den ein Zuschauer versteht.
+
+    Vorher landete hier bei jedem unbekannten Fehler einfach der rohe
+    Schwanz der Ausgabe - 300 Zeichen englischer Werkzeugmeldungen, in
+    einer Zeile, die 60 Zeichen breit ist. Das war nicht nur haesslich,
+    es war auch unbrauchbar: das Entscheidende stand meist vorn und wurde
+    abgeschnitten.
+
+    Was hier NICHT passiert: die rohe Ausgabe wegwerfen. Sie geht
+    vollstaendig ins Protokoll, denn bei einem unbekannten Fehler ist sie
+    das Einzige, woran man noch etwas ablesen kann. Der Zuschauer sieht
+    den kurzen Satz, der Betreiber findet die Einzelheiten.
+    """
+    if not groesse:
+        # Der haeufigste Grund ist kein Fehler, sondern Ungeduld: ein
+        # HLS-Sender braucht mehrere Sekunden, bis die ersten Daten
+        # fliessen. Gemessen: aus zwoelf Sekunden Aufnahme wurden drei bis
+        # acht Sekunden Material. Wer vorher stoppt, hat eine leere Datei -
+        # und "Datei nicht abspielbar" schickt einen auf die falsche
+        # Faehrte.
+        return "Zu kurz - der Sender braucht einige Sekunden Vorlauf"
+
+    unten = roh.lower()
+    for begriffe, text in FEHLERTEXTE:
+        if any(b in unten for b in begriffe):
+            return text
+    return "Aufnahme fehlgeschlagen"
+
+
 @dataclass
 class Auftrag:
     """Eine Aufnahme - geplant, laufend oder abgeschlossen."""
@@ -503,9 +579,18 @@ class Recorder:
                 befehl, stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         except OSError as exc:
+            # str(exc) ergaebe "[Errno 2] No such file or directory:
+            # 'ffmpeg'" - richtig, aber fuer einen Zuschauer wertlos, und
+            # in der Aufnahmeliste ohnehin nach 60 Zeichen abgeschnitten.
+            # Praktisch kommt hier nur eines vor: ffmpeg fehlt oder laesst
+            # sich nicht ausfuehren.
             with self._lock:
                 auftrag.status = STATUS_FEHLER
-                auftrag.error = str(exc)
+                auftrag.error = ("Aufnahmewerkzeug ffmpeg nicht gefunden"
+                                 if isinstance(exc, FileNotFoundError)
+                                 else "Aufnahme liess sich nicht starten")
+            log.warning("Aufnahme \"%s\" nicht startbar: %s",
+                        auftrag.title, exc)
             self._sichern()
             return
 
@@ -574,18 +659,13 @@ class Recorder:
                 auftrag.status = STATUS_FERTIG
             else:
                 auftrag.status = STATUS_FEHLER
-                # Der haeufigste Grund ist kein Fehler, sondern Ungeduld: ein
-                # HLS-Sender braucht mehrere Sekunden, bis die ersten Daten
-                # fliessen. Gemessen: aus zwoelf Sekunden Aufnahme wurden drei
-                # bis acht Sekunden Material. Wer vorher stoppt, hat eine
-                # leere Datei - und "Datei nicht abspielbar" schickt einen
-                # dann auf die falsche Faehrte.
-                auftrag.error = (
-                    "Beendet, bevor der Sender Daten geliefert hat - "
-                    "HLS braucht ein paar Sekunden Vorlauf"
-                    if not groesse else
-                    ((fehler or b"").decode("utf-8", "replace")[-300:]
-                     or "Datei nicht abspielbar"))
+                roh = (fehler or b"").decode("utf-8", "replace").strip()
+                auftrag.error = _klartext(roh, groesse)[:FEHLER_LAENGE]
+                # Das Vollstaendige ins Protokoll: der kurze Satz oben ist
+                # fuer den Zuschauer, hier steht, was wirklich passiert ist.
+                if roh:
+                    log.warning("Aufnahme \"%s\" gescheitert: %s",
+                                auftrag.title, roh[-800:])
         self._sichern()
         log.info("Aufnahme beendet: %s (%s, %.1f MB)", auftrag.title,
                  auftrag.status, groesse / 1048576)
