@@ -124,6 +124,25 @@
     overlayTimer = setTimeout(() => el.classList.remove("show"), 4000);
   }
 
+  /** Lautstaerke kurz einblenden.
+   *
+   * Der Wert kommt vom Server. Geaendert wird die Lautstaerke auf der Box
+   * vom Fenstermanager ueber pactl - diese Seite ist daran nicht beteiligt
+   * und wuerde sonst nie erfahren, wohin geregelt wurde.
+   */
+  let volTimer = null;
+  function lautstaerkeZeigen(wert, stumm) {
+    const balken = $("#volbar");
+    if (!balken) return;
+    const prozent = Math.max(0, Math.min(100, Math.round(Number(wert) || 0)));
+    $("#volfill").style.width = (stumm ? 0 : prozent) + "%";
+    $("#voltext").textContent = stumm ? "Ton aus" : prozent + " %";
+    balken.classList.toggle("stumm", Boolean(stumm));
+    balken.classList.add("show");
+    clearTimeout(volTimer);
+    volTimer = setTimeout(() => balken.classList.remove("show"), 2200);
+  }
+
   /* --- Untertitel ------------------------------------------------------------
    *
    * Wichtig ist, WEN man fragt. Bei hls.js reicht es nicht, am Videoelement
@@ -515,6 +534,7 @@
       store("pluggytv.tonGewuenscht", tonGewuenscht);
       video.muted = !tonGewuenscht;
       overlay(current || "TV", video.muted ? "Ton aus" : "Ton an");
+      lautstaerkeZeigen(Math.round(video.volume * 100), video.muted);
     },
     // Vollbild heisst hier auch: Senderliste weg.
     //
@@ -2353,6 +2373,7 @@
         else if (msg.t === "channels") loadChannels();
         else if (msg.t === "paired") Kopplung.gekoppelt(msg.remotes);
         else if (msg.t === "abgemeldet") Kopplung.nachAbmelden();
+        else if (msg.t === "volume") lautstaerkeZeigen(msg.level, msg.muted);
         else if (actions[msg.t]) actions[msg.t]();
       };
 

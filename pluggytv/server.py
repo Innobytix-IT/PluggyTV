@@ -594,6 +594,31 @@ def create_app(config: Config,
                                     "programmes": sendungen}
         return flask.jsonify(epg=ergebnis, state=EPG.status())
 
+    @app.post("/api/volume")
+    def api_volume():
+        """Die Box meldet eine geaenderte Lautstaerke.
+
+        Geaendert wird sie nicht hier, sondern vom Fenstermanager ueber
+        pactl - siehe box/lautstaerke.sh und box/openbox-medientasten.xml.
+        Die Portalseite erfaehrt davon sonst nichts und koennte keinen
+        Balken zeigen; sie regelt ja nicht selbst.
+
+        Nur vom Geraet selbst annehmbar. Von aussen hat niemand etwas
+        darueber zu melden, wie laut dieser Fernseher gerade ist.
+        """
+        if not security.is_local(flask.request.remote_addr or ""):
+            return flask.jsonify(error="nur vom Geraet selbst"), 403
+        quelle = flask.request.get_json(silent=True) or flask.request.form
+        try:
+            wert = int(float(quelle.get("level")))
+        except (TypeError, ValueError):
+            return flask.jsonify(error="level fehlt oder ist keine Zahl"), 400
+        if not 0 <= wert <= 100:
+            return flask.jsonify(error="level ausserhalb 0..100"), 400
+        stumm = str(quelle.get("muted", "")).lower() in ("1", "true", "yes", "ja")
+        tv.broadcast({"t": "volume", "level": wert, "muted": stumm})
+        return flask.jsonify(ok=True, level=wert, muted=stumm)
+
     @app.get("/api/version")
     def api_version():
         """Damit eine offene Seite merkt, dass sie veraltet ist."""
