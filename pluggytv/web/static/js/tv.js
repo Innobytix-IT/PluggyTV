@@ -1755,20 +1755,6 @@
   //: Servers trennt beides sauber.
   const WEGGETIPPT = "pluggytv.kopplung-weg";
 
-  /** Wie lange nach dem Einschalten die PIN notfalls zu sehen ist.
-   *
-   * Der Notausgang gegen das Aussperren. Ist ein Handy angelernt, aber
-   * verloren oder kaputt, bleibt sein Eintrag stehen - ohne diese Frist
-   * erschiene die Kopplungsanzeige nie wieder, und ohne Tastatur am Geraet
-   * kaeme niemand mehr hinein.
-   *
-   * Fuenf Minuten reichen zum Koppeln und sind kurz genug, dass die Nummer
-   * nicht den Abend ueber im Bild steht. Wer den Stecker ziehen kann, steht
-   * ohnehin im Wohnzimmer - das ist dieselbe Schwelle, die auch ein
-   * Fernseher ansetzt.
-   */
-  const ANLERNFENSTER = 5 * 60;
-
   const Kopplung = {
     offen: false,
     start: 0,                // Kennung des laufenden Servers
@@ -1877,6 +1863,25 @@
       toast("Fernbedienung verbunden");
     },
 
+    /** Jemand hat sich abgemeldet - die Anzeige muss jetzt kommen.
+     *
+     * Bewusst ohne Ruecksicht auf das Weggetippte: dass die Anzeige vorhin
+     * einmal weggetippt wurde, sagt nichts darueber, ob man nach einem
+     * Abmelden noch hereinkommt. Das war die zweite Aussperrfalle - die
+     * erste war die Rechnung in noetig(), siehe dort.
+     */
+    async nachAbmelden() {
+      if (this.offen) return;
+      const daten = await this.holen();
+      if (!daten || !this.noetig(daten)) return;
+      store(WEGGETIPPT, 0);            // Weggetipptes gilt nicht mehr
+      this.fuellen(daten);
+      this.offen = true;
+      this.hilfeSpaeter(daten);
+      $("#pair").classList.add("open");
+      this.wache();
+    },
+
     /** Beim Laden der Seite - solange der Server noch kein Handy kennt.
      *
      * Nicht an "es laeuft nichts" geknuepft: das Portal startet immer sofort
@@ -1909,29 +1914,24 @@
 
     /** Soll die PIN jetzt zu sehen sein?
      *
-     * Drei Faelle, und die Reihenfolge zaehlt:
+     * Hier stand einmal die Entscheidung selbst, aus vier Feldern
+     * gerechnet. Fall 2 lautete "ist ueberhaupt keine angelernt, zeige sie
+     * dauerhaft - das ist der Fall beim Auspacken UND NACH EINEM
+     * ABMELDEN". Die Absicht war richtig, die Pruefung nicht: gemessen
+     * wurde die Zahl gespeicherter Sitzungen, und die faellt beim Abmelden
+     * nicht auf null, solange noch ein zweites Geraet eine Sitzung
+     * gespeichert hat. Wer sein Handy abmeldete, stand dann vor einem
+     * Fernseher ohne PIN.
      *
-     *   1. Ist gerade eine Fernbedienung verbunden, braucht niemand die
-     *      Nummer - dann ist jemand drin.
-     *   2. Ist ueberhaupt keine angelernt, muss sie zu sehen sein, und
-     *      zwar dauerhaft: sonst kommt niemand hinein. Das ist der Fall
-     *      beim Auspacken und nach einem Abmelden.
-     *   3. Ist eine angelernt, hat sich aber seit dem Einschalten nicht
-     *      gemeldet, zeigen wir sie fuer ANLERNFENSTER. Das ist der
-     *      Notausgang fuer ein verlorenes oder kaputtes Handy: Geraet kurz
-     *      vom Strom nehmen, und die PIN steht wieder da.
-     *
-     * Im laufenden Betrieb - Handy gekoppelt, liegt aber in der Tasche -
-     * bleibt sie aus. Sonst stuende sie die meiste Zeit im Bild, und das
-     * waere nicht nur haesslich: Die PIN ist nur so vertraulich wie das
-     * Wohnzimmer.
+     * Die Regel liegt jetzt im Server, wo die Ereignisse anfallen. Siehe
+     * pin_fenster und _pin_zeigen() in server.py.
      */
     noetig(daten) {
-      if (daten.remotes > 0) return false;
-      if (!daten.bekannt) return true;
-      if (daten.remote_gesehen) return false;
-      if (!daten.start) return false;
-      return (Date.now() / 1000 - daten.start) < ANLERNFENSTER;
+      // Der Server entscheidet, nicht diese Seite. Frueher rechnete sie es
+      // sich hier aus vier Feldern zusammen und sah dabei das Abmelden
+      // nicht: Abmelden ist ein Ereignis, kein Zustand. Die Begruendung
+      // steht bei pin_fenster in server.py.
+      return Boolean(daten.pin_zeigen);
     },
 
     /** Waehrend des Anlernfensters nachsehen, ob die Anzeige noch noetig ist.
@@ -2352,6 +2352,7 @@
         else if (msg.t === "dvb-scan") dvbProgress(msg);
         else if (msg.t === "channels") loadChannels();
         else if (msg.t === "paired") Kopplung.gekoppelt(msg.remotes);
+        else if (msg.t === "abgemeldet") Kopplung.nachAbmelden();
         else if (actions[msg.t]) actions[msg.t]();
       };
 

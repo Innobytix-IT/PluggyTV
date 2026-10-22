@@ -275,6 +275,64 @@ def create_app(config: Config,
     #: WebSocket-Funktion weiter unten ihn ohne nonlocal setzen kann.
     seit_start = {"remote_gesehen": False}
 
+    #: Wie lange die PIN notfalls zu sehen ist - gerechnet ab dem ersten
+    #: Hinsehen, nicht ab dem Serverstart. Warum, steht in _pin_zeigen().
+    #:
+    #: Der Notausgang gegen das Aussperren. Ist ein Handy angelernt, aber
+    #: verloren oder kaputt, bleibt sein Eintrag stehen - ohne diese Frist
+    #: erschiene die Kopplungsanzeige nie wieder, und ohne Tastatur am
+    #: Geraet kaeme niemand mehr hinein. Fuenf Minuten reichen zum Koppeln
+    #: und sind kurz genug, dass die Nummer nicht den Abend ueber im Bild
+    #: steht. Wer den Stecker ziehen kann, steht ohnehin im Wohnzimmer.
+    ANLERNFENSTER = 5 * 60
+
+    #: Ob und bis wann die PIN am Fernseher stehen soll. "bis": None heisst
+    #: unbefristet - bis sich eine Fernbedienung meldet.
+    #:
+    #: Dass der SERVER das entscheidet und nicht die Portalseite, ist der
+    #: Kern der Sache. Die Seite rechnete es sich frueher aus vier Feldern
+    #: zusammen, darunter der Anzahl gespeicherter Sitzungen. Darin ist das
+    #: Abmelden nicht zu sehen, denn Abmelden ist ein Ereignis und kein
+    #: Zustand: wer sein Handy abmeldete, waehrend noch die Sitzung eines
+    #: zweiten Geraets gespeichert war, stand vor einem Fernseher ohne PIN
+    #: und kam nicht mehr herein. Genau so ist es am 21.10.2026 passiert.
+    pin_fenster = {"offen": True, "bis": None, "frist": ANLERNFENSTER}
+
+    def _pin_zeigen() -> bool:
+        """Soll die PIN jetzt am Fernseher stehen?
+
+        Eine Regel: sie steht genau dann, wenn niemand hereinkommt.
+
+        Im laufenden Betrieb - Handy gekoppelt, liegt aber in der Tasche -
+        bleibt sie aus. Sonst stuende sie die meiste Zeit im Bild, und das
+        waere nicht nur haesslich: die PIN ist nur so vertraulich wie das
+        Wohnzimmer.
+        """
+        with remotes_lock:
+            if remotes:
+                return False          # jemand ist verbunden, der kommt rein
+        if not security.active_sessions():
+            return True               # nie gekoppelt, oder alles abgemeldet
+        if not pin_fenster["offen"]:
+            return False
+        if pin_fenster["frist"] is not None:
+            # Die Frist laeuft erst, wenn jemand hinsehen KANN - also wenn
+            # das Portal die Koppeldaten erstmals abfragt. Ab Serverstart
+            # zu zaehlen war falsch: am 21.10.2026 gemessen brauchte das
+            # Einlesen der Programmdaten 66,7 Sekunden, und erst danach
+            # antwortet das Portal ueberhaupt; dazu die Zeit, bis der
+            # Browser das Bild aufgebaut hat. Ein Viertel des Fensters war
+            # herum, bevor am Fernseher etwas zu sehen war - und bei einer
+            # lahmen Programmquelle (es gab schon einen vier Stunden alten
+            # 404 aus dem CDN) waere es ganz vorbei gewesen, ohne dass es
+            # je jemand gesehen haette. Das Sicherheitsnetz haette dann nur
+            # auf dem Papier bestanden.
+            pin_fenster["bis"] = time.time() + pin_fenster["frist"]
+            pin_fenster["frist"] = None
+        if pin_fenster["bis"] is None:
+            return True               # unbefristet, bis sich eine meldet
+        return time.time() < pin_fenster["bis"]
+
     def _broadcast_all(payload: dict) -> None:
         """An Handys UND Portalseiten schicken.
 
@@ -345,6 +403,21 @@ def create_app(config: Config,
     @require_origin
     def logout():
         security.revoke(flask.request.cookies.get(COOKIE_NAME))
+        # Abmelden kann aussperren. Ist danach niemand mehr verbunden, muss
+        # die PIN am Fernseher stehen - und zwar unbefristet, bis sich
+        # wieder eine Fernbedienung meldet. Eine Frist waere hier falsch:
+        # wer sich ausgesperrt hat, steht womoeglich erst morgen wieder
+        # davor. Die Portalseite erfaehrt es ueber die offene Verbindung,
+        # denn sie fragt von sich aus nur nach, solange die Anzeige offen
+        # ist - und beim Abmelden ist sie zu.
+        with remotes_lock:
+            allein = not remotes
+        if allein:
+            pin_fenster["offen"] = True
+            pin_fenster["bis"] = None
+            pin_fenster["frist"] = None        # unbefristet, nicht befristet
+            seit_start["remote_gesehen"] = False
+            tv.broadcast({"t": "abgemeldet"})
         response = flask.make_response(flask.redirect("/login"))
         response.delete_cookie(COOKIE_NAME)
         return response
@@ -551,6 +624,7 @@ def create_app(config: Config,
         daten["bekannt"] = len(security.active_sessions())
         daten["start"] = gestartet
         daten["remote_gesehen"] = seit_start["remote_gesehen"]
+        daten["pin_zeigen"] = _pin_zeigen()
         # Der Firewallbefund beschreibt diesen Rechner - er geht denselben
         # Weg wie die PIN und bleibt beim Geraet selbst.
         if lokal:
@@ -860,6 +934,7 @@ def create_app(config: Config,
             remotes.add(connection)
             anzahl = len(remotes)
             seit_start["remote_gesehen"] = True
+            pin_fenster["offen"] = False
         # Der Portalseite Bescheid geben: sie blendet die Kopplungsanzeige
         # aus, sobald wirklich jemand verbunden ist. Erst dieser Moment
         # belegt, dass die Kopplung geklappt hat - eine Zeitschaltung wuerde
@@ -905,9 +980,39 @@ def create_app(config: Config,
         finally:
             tv.detach_display(display)
 
+    #: Wege, an denen kein Mensch steht. Dort bleibt ein Fehler ein Fehler.
+    MASCHINENWEGE = ("/api/", "/static/", "/stream", "/dvb/", "/recordings/")
+
     @app.errorhandler(404)
-    def not_found(_):
-        return flask.jsonify(error="nicht gefunden"), 404
+    @app.errorhandler(405)
+    def _verlaufen(fehler):
+        """Wer sich verlaufen hat, landet an der Tuer - nicht auf einer
+        Fehlerseite.
+
+        Eine Fernbedienung ist ein Telefon in der Hand. Eine weisse Seite
+        mit "405 Methode nicht zugelassen" ist dort eine Sackgasse: ohne
+        Adresszeile kommt niemand davon weg, und ein Fernseher laesst sich
+        so nicht mehr bedienen. Am 21.10.2026 ist genau das passiert - das
+        Handy hatte nach dem Abmelden die abgeschickte Adresse erneut
+        geladen, diesmal als GET, und /logout gibt es nur als POST. Vorher
+        gab dieselbe Stelle fuer jeden verlaufenen Aufruf rohes JSON
+        zurueck, was auf einem Handy genauso wenig weiterhilft.
+
+        Umgeleitet wird auf "/" und nicht auf "/login": "/" entscheidet
+        selbst, ob es die Fernbedienung zeigt oder zur Anmeldung
+        weiterschickt. Damit landet man immer richtig, angemeldet oder
+        nicht. Eine Schleife kann daraus nicht werden, denn die Umleitung
+        ist ein GET, und den kennt "/".
+
+        Datenschnittstellen und Datenstroeme bleiben ausgenommen: dort
+        erwartet der Aufrufer eine Antwort und keine Seite. Ein
+        Videospieler, der statt eines 404 eine HTML-Seite bekommt, meldet
+        sonst wirres Zeug.
+        """
+        weg = flask.request.path
+        if not weg.startswith(MASCHINENWEGE):
+            return flask.redirect("/")
+        return flask.jsonify(error="nicht gefunden"), getattr(fehler, "code", 404)
 
     return app, capture, tv
 
