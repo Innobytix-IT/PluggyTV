@@ -32,3 +32,20 @@ Aufnahmen/
 
 # Heruntergeladene Programmdaten - 13 MB, jederzeit neu holbar
 epg-zwischenspeicher/
+
+# Die private Senderliste. Was hier steht, hat der Betreiber selbst
+# eingetragen - es gehoert nicht in den Auslieferzustand und in kein
+# Archiv. Die Trennung macht diese Datei, nicht ein Merker im Datensatz:
+# siehe ChannelStore.PRIVAT_EINGANG in channels.py.
+privat.json
+privat.m3u
+
+# Die Arbeitsliste, die die App selbst schreibt. app_dir() zeigt im
+# Entwicklungsbetrieb auf den Projektordner, diese Datei ist also die
+# LAUFENDE Liste des Betreibers - nicht der Auslieferzustand. Der steht in
+# pluggytv/data/channels.json und wird beim ersten Start hierher kopiert
+# (ChannelStore._seed_from_package). Ein frischer Klon braucht die Datei
+# deshalb nicht, und wer sie mitcommittet, veroeffentlicht seine eigene
+# Senderliste.
+channels.json
+channels.backup-*.json

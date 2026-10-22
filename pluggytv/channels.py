@@ -126,6 +126,14 @@ class Channel:
     #: Leere zu laufen. Siehe resolve_stream.
     resolve_first: bool = False
 
+    #: Gehoert dieser Sender zur privaten Liste?
+    #:
+    #: Private Eintraege stehen in einer eigenen Datei und gehen weder in den
+    #: Auslieferzustand noch ins Repository. Der Merker allein wuerde das nicht
+    #: verhindern - er sagt nur, in welche Datei der Eintrag beim Speichern
+    #: gehoert. Die Trennung macht die Datei, nicht das Feld.
+    privat: bool = False
+
     # Ergebnis des letzten Prueflaufs
     status: str = STATUS_UNKNOWN
     resolution: str = ""
@@ -146,8 +154,29 @@ class Channel:
 class ChannelStore:
     """Haelt die Senderliste und schreibt Aenderungen zurueck."""
 
+    #: Die private Liste - zwei Dateien neben channels.json.
+    #:
+    #:   privat.m3u   Eingang. Eine gewoehnliche Wiedergabeliste, die man
+    #:                hineinlegt. PluggyTV liest sie und schreibt sie nie.
+    #:   privat.json  Zustand. Dort stehen die privaten Eintraege samt
+    #:                Favoriten und Prueflaufergebnis.
+    #:
+    #: Warum zwei EIGENE Dateien und nicht nur ein Merker in channels.json:
+    #: ein Merker verhindert nichts. Eine eigene Datei kann nicht
+    #: versehentlich in den Auslieferzustand geraten, nicht in ein
+    #: Programmupdate wandern und nicht ins Repository - sie steht in
+    #: .gitignore. Was privat ist, bleibt damit privat, auch wenn spaeter
+    #: jemand Listen zusammenkopiert, ohne diese Zeilen gelesen zu haben.
+    #:
+    #: Der Inhalt ist Sache des Betreibers. PluggyTV liefert hier nichts mit
+    #: und schlaegt nichts vor.
+    PRIVAT_EINGANG = "privat.m3u"
+    PRIVAT_ZUSTAND = "privat.json"
+
     def __init__(self, path: Path | None = None) -> None:
         self._path = path or (app_dir() / "channels.json")
+        self._privat_eingang = self._path.with_name(self.PRIVAT_EINGANG)
+        self._privat_zustand = self._path.with_name(self.PRIVAT_ZUSTAND)
         self._channels: list[Channel] = []
         self._lock = threading.Lock()
 
@@ -183,6 +212,8 @@ class ChannelStore:
             if kanal.order == 0:
                 kanal.order = i
 
+        kanaele.extend(self._privat_laden(kanaele))
+
         with self._lock:
             self._channels = kanaele
         log.info("%d Sender geladen aus %s", len(kanaele), self._path.name)
@@ -195,6 +226,57 @@ class ChannelStore:
             log.error("Mitgelieferte Senderliste unlesbar: %s", exc)
             return {"channels": []}
 
+    def _privat_laden(self, vorhanden: list[Channel]) -> list[Channel]:
+        """Die private Liste dazuladen: Zustand zuerst, dann der Eingang.
+
+        Namen, die es schon gibt, werden uebersprungen. Damit kann eine
+        hineingelegte Wiedergabeliste weder die eigenen Einstellungen
+        ueberschreiben noch denselben Sender zweimal in die Liste bringen.
+
+        Fehlt beides, passiert nichts. Eine leere private Liste ist der
+        Normalfall und keine Stoerung - deshalb wird hier auch nichts
+        angelegt und nichts gewarnt.
+        """
+        gueltig = {f for f in Channel.__dataclass_fields__}
+        belegt = {k.key for k in vorhanden}
+        heraus: list[Channel] = []
+
+        try:
+            roh = json.loads(self._privat_zustand.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            roh = {}
+        for eintrag in roh.get("channels", []):
+            if not eintrag.get("name") or not eintrag.get("url"):
+                continue
+            kanal = Channel(**{k: v for k, v in eintrag.items() if k in gueltig})
+            kanal.privat = True
+            if kanal.key in belegt:
+                continue
+            belegt.add(kanal.key)
+            heraus.append(kanal)
+
+        try:
+            text = self._privat_eingang.read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        for name, url, gruppe, kennung in (parse_m3u(text, "Privat") if text else []):
+            kanal = Channel(name=name.strip(), url=url.strip(),
+                            group=gruppe.strip() or "Privat",
+                            tvg_id=kennung, privat=True)
+            if not kanal.name or not kanal.url or kanal.key in belegt:
+                continue
+            belegt.add(kanal.key)
+            heraus.append(kanal)
+
+        # Hinten anhaengen, mit Abstand zur Hauptliste: die private Liste soll
+        # die gewachsene Reihenfolge der eigenen Sender nicht durchmischen.
+        for i, kanal in enumerate(heraus):
+            kanal.order = 10_000 + i
+        if heraus:
+            log.info("%d private Sender geladen - nicht im Auslieferzustand",
+                     len(heraus))
+        return heraus
+
     def _seed_from_package(self) -> None:
         """Benutzerdatei aus der mitgelieferten Liste anlegen.
 
@@ -202,6 +284,11 @@ class ChannelStore:
         Favoriten und die Reihenfolge nicht ueberschreibt.
         """
         daten = self._package_data()
+        # Der Auslieferzustand darf keine privaten Eintraege enthalten. Ist
+        # doch einmal einer hineingeraten, bleibt er hier liegen statt beim
+        # ersten Start auf einem fremden Geraet aufzutauchen.
+        daten["channels"] = [e for e in daten.get("channels", [])
+                             if not e.get("privat")]
         try:
             self._path.write_text(
                 json.dumps(daten, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -210,18 +297,43 @@ class ChannelStore:
             log.error("Senderliste konnte nicht angelegt werden: %s", exc)
 
     def save(self) -> bool:
+        """Beide Listen schreiben, jede in ihre Datei.
+
+        Die Aufteilung geschieht hier und nur hier. Wer einen Sender privat
+        macht, muss nichts verschieben - beim naechsten Speichern landet er
+        von selbst in der richtigen Datei.
+        """
         with self._lock:
-            daten = {
+            offen = [k.as_dict() for k in self._channels if not k.privat]
+            privat = [k.as_dict() for k in self._channels if k.privat]
+
+        gut = self._schreiben(self._path, {
+            "version": 2,
+            "note": "Eigene Senderliste. Wird von PluggyTV geschrieben.",
+            "channels": offen,
+        })
+
+        # Die Zustandsdatei nur anfassen, wenn es etwas zu schreiben gibt oder
+        # sie schon existiert. Sonst legt ein frisches Geraet eine leere
+        # Privatliste an, und das sieht nach einer Einstellung aus, die
+        # jemand getroffen hat.
+        if privat or self._privat_zustand.exists():
+            gut = self._schreiben(self._privat_zustand, {
                 "version": 2,
-                "note": "Eigene Senderliste. Wird von PluggyTV geschrieben.",
-                "channels": [k.as_dict() for k in self._channels],
-            }
+                "note": ("Private Senderliste. Wird NICHT mitgeliefert und "
+                         "nicht ins Repository aufgenommen. Inhalt und "
+                         "Nutzung liegen beim Betreiber."),
+                "channels": privat,
+            }) and gut
+        return gut
+
+    def _schreiben(self, pfad: Path, daten: dict) -> bool:
         try:
-            self._path.write_text(
+            pfad.write_text(
                 json.dumps(daten, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             return True
         except OSError as exc:
-            log.error("Senderliste nicht speicherbar: %s", exc)
+            log.error("%s nicht speicherbar: %s", pfad.name, exc)
             return False
 
     # --- Abfragen ------------------------------------------------------------
@@ -357,14 +469,16 @@ class ChannelStore:
                     kanal.order = rang[kanal.key]
         return self.save()
 
-    def add(self, name: str, url: str, group: str = "Weitere") -> bool:
+    def add(self, name: str, url: str, group: str = "Weitere",
+            privat: bool = False) -> bool:
         """Einzelnen Sender ergaenzen."""
         if not name or not url or self.find(name) is not None:
             return False
         with self._lock:
             order = max((k.order for k in self._channels), default=0) + 1
             self._channels.append(Channel(name=name.strip(), url=url.strip(),
-                                          group=group.strip() or "Weitere", order=order))
+                                          group=group.strip() or "Weitere",
+                                          privat=privat, order=order))
         self.save()
         return True
 
