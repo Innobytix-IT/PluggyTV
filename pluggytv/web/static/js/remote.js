@@ -895,7 +895,24 @@
         this.showDead = !this.showDead;
         e.currentTarget.classList.toggle("pressed", this.showDead);
         this.renderChannels();
+        // Dem Server sagen, damit der Fernseher dasselbe zeigt. Vorher
+        // lebte der Schalter nur hier: im Handy verschwanden die toten
+        // Sender, am Fernseher standen sie weiter da.
+        fetch("/api/channels/tote", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ on: this.showDead }),
+        }).catch(() => {});
       });
+
+      $("#wlan-suchen").addEventListener("click", () => WLAN.laden(true));
+      $("#wlan-verbinden").addEventListener("click", () => WLAN.verbinden());
+      $("#wlan-abbrechen").addEventListener("click", () => {
+        $("#wlan-passwort").value = "";
+        $("#wlan-anmeldung").style.display = "none";
+      });
+      WLAN.laden(false);
 
       this.fetchChannels();
     },
@@ -1090,6 +1107,14 @@
       // Gruppierung und Favoriten kommen fertig vom Server - damit sehen
       // Handy und Portal dieselbe Ordnung. Vorher lagen die Favoriten im
       // Speicher des jeweiligen Browsers und wichen voneinander ab.
+      // Den gemeinsamen Stand uebernehmen: nach einem Neuladen stuende
+      // der Schalter hier sonst wieder auf aus, waehrend der Fernseher
+      // die toten Sender noch zeigt.
+      if ("tote" in data) {
+        this.showDead = Boolean(data.tote);
+        const knopf = $("#btn-showdead");
+        if (knopf) knopf.classList.toggle("pressed", this.showDead);
+      }
       this.groups = data.groups || [];
       this.channels = [];
       this.groups.forEach((g) => g.channels.forEach((c) => this.channels.push(c)));
@@ -1179,6 +1204,113 @@
       $$(".channel").forEach((el) => {
         el.classList.toggle("playing", el.dataset.name === name);
       });
+    },
+  };
+
+  /** WLAN einrichten.
+   *
+   * Der Abschnitt bleibt verborgen, solange die Box kein Funkgeraet hat.
+   * Gesucht wird nur auf Zuruf: eine Netzsuche kostet das Funkgeraet
+   * mehrere Sekunden, in denen es nicht sendet - das waere bei jedem
+   * Oeffnen der Einstellungen laestig.
+   *
+   * Das Passwort verlaesst dieses Feld nur in Richtung Server und wird
+   * nirgends gemerkt. Nach einem Versuch wird es geleert, damit es nicht
+   * im Eingabefeld stehen bleibt, wenn jemand anderes das Handy nimmt.
+   */
+  const WLAN = {
+    gewaehlt: "",
+
+    async laden(neuSuchen = false) {
+      try {
+        const antwort = await fetch("/api/wlan" + (neuSuchen ? "?scan=1" : ""),
+                                    { credentials: "same-origin" });
+        if (!antwort.ok) return;
+        this.zeigen(await antwort.json());
+      } catch (err) { /* ohne Netz kein WLAN-Abschnitt - das ist in Ordnung */ }
+    },
+
+    zeigen(daten) {
+      const block = $("#wlan-block");
+      const zustand = daten.status || {};
+      if (!zustand.geraet) { block.style.display = "none"; return; }
+      block.style.display = "";
+
+      const zeile = $("#wlan-status");
+      zeile.classList.toggle("verbunden", Boolean(zustand.verbunden));
+      zeile.textContent = zustand.verbunden
+        ? `${zustand.ssid}${zustand.adresse ? " · " + zustand.adresse : ""}`
+        : "nicht verbunden";
+
+      const liste = $("#wlan-liste");
+      liste.innerHTML = "";
+      (daten.netze || []).forEach((netz) => {
+        const eintrag = document.createElement("button");
+        eintrag.className = "wlan-netz" + (netz.aktiv ? " aktiv" : "");
+
+        const name = document.createElement("span");
+        name.className = "name";
+        name.textContent = (netz.aktiv ? "✓ " : "") + netz.ssid;
+        eintrag.appendChild(name);
+
+        if (netz.gesichert) {
+          const schloss = document.createElement("span");
+          schloss.className = "schloss";
+          schloss.textContent = "🔒";
+          schloss.title = "verschluesselt";
+          eintrag.appendChild(schloss);
+        }
+
+        // Vier Stufen. Die Grenzen sind grob mit Absicht: eine Prozentzahl
+        // taeuscht eine Genauigkeit vor, die Funkempfang nicht hat.
+        const stufen = netz.signal >= 75 ? 4
+                     : netz.signal >= 50 ? 3
+                     : netz.signal >= 25 ? 2 : 1;
+        const balken = document.createElement("span");
+        balken.className = "wlan-balken";
+        balken.title = netz.signal + " %";
+        for (let i = 1; i <= 4; i++) {
+          const strich = document.createElement("i");
+          if (i <= stufen) strich.className = "an";
+          balken.appendChild(strich);
+        }
+        eintrag.appendChild(balken);
+
+        eintrag.addEventListener("click", () => this.waehlen(netz));
+        liste.appendChild(eintrag);
+      });
+    },
+
+    waehlen(netz) {
+      this.gewaehlt = netz.ssid;
+      $("#wlan-ssid").textContent = netz.ssid;
+      $("#wlan-anmeldung").style.display = netz.gesichert ? "" : "none";
+      $("#wlan-passwort").value = "";
+      if (netz.gesichert) $("#wlan-passwort").focus();
+      else this.verbinden();
+    },
+
+    async verbinden() {
+      if (!this.gewaehlt) return;
+      const feld = $("#wlan-passwort");
+      $("#wlan-status").textContent = `Verbinde mit ${this.gewaehlt}…`;
+      try {
+        const antwort = await fetch("/api/wlan/connect", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ssid: this.gewaehlt, password: feld.value }),
+        });
+        const ergebnis = await antwort.json();
+        feld.value = "";                    // nicht stehen lassen
+        toast(ergebnis.message || (ergebnis.ok ? "Verbunden" : "Gescheitert"));
+        if (ergebnis.ok) $("#wlan-anmeldung").style.display = "none";
+        this.zeigen({ status: ergebnis.status, netze: [] });
+        this.laden(false);
+      } catch (err) {
+        feld.value = "";
+        toast("Verbindung nicht moeglich");
+      }
     },
   };
 

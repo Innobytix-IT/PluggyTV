@@ -194,6 +194,25 @@
         Monitor
         <select id="opt-monitor"></select>
       </label>
+      <!-- WLAN. Bleibt verborgen, wenn die Box gar kein Funkgeraet hat -
+           ein leerer Abschnitt mit "keine Netze" waere nur verwirrend. -->
+      <div id="wlan-block" style="display:none">
+        <div id="wlan-kopf">
+          <span id="wlan-status">WLAN wird gepr&uuml;ft&hellip;</span>
+          <button class="btn btn-small" id="wlan-suchen">Suchen</button>
+        </div>
+        <div id="wlan-liste"></div>
+        <div id="wlan-anmeldung" style="display:none">
+          <div class="wlan-frage">Passwort f&uuml;r <b id="wlan-ssid"></b></div>
+          <input type="password" id="wlan-passwort" autocomplete="off"
+                 autocapitalize="off" spellcheck="false">
+          <div class="wlan-knoepfe">
+            <button class="btn btn-small" id="wlan-verbinden">Verbinden</button>
+            <button class="btn btn-small" id="wlan-abbrechen">Abbrechen</button>
+          </div>
+        </div>
+      </div>
+
       <div class="row fixed" style="min-height:42px">
         <button class="btn btn-small" id="save-settings">Als Standard speichern</button>
       </div>

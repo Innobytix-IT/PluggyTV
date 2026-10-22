@@ -619,6 +619,44 @@ def create_app(config: Config,
         tv.broadcast({"t": "volume", "level": wert, "muted": stumm})
         return flask.jsonify(ok=True, level=wert, muted=stumm)
 
+    @app.get("/api/wlan")
+    @require_session
+    def api_wlan():
+        """Zustand des Funkgeraets und sichtbare Netze."""
+        from . import wlan
+
+        neu = flask.request.args.get("scan") == "1"
+        return flask.jsonify(status=wlan.status(),
+                             netze=wlan.netze(neu_suchen=neu))
+
+    @app.post("/api/wlan/connect")
+    @require_origin
+    @require_session
+    def api_wlan_connect():
+        """Mit einem Funknetz verbinden.
+
+        Das Passwort kommt aus der Fernbedienung und geht unveraendert an
+        wlan.verbinden(), das es ueber die Standardeingabe an nmcli
+        weiterreicht. Es wird NICHT protokolliert - weder hier noch dort -,
+        und es landet auch nicht in der Antwort.
+        """
+        from . import wlan
+
+        daten = flask.request.get_json(silent=True) or {}
+        ok, meldung = wlan.verbinden(str(daten.get("ssid", "")),
+                                     str(daten.get("password", "")))
+        return flask.jsonify(ok=ok, message=meldung, status=wlan.status())
+
+    @app.post("/api/wlan/disconnect")
+    @require_origin
+    @require_session
+    def api_wlan_disconnect():
+        """Funkverbindung loesen. Die Kabelverbindung bleibt unberuehrt."""
+        from . import wlan
+
+        ok, meldung = wlan.trennen()
+        return flask.jsonify(ok=ok, message=meldung, status=wlan.status())
+
     @app.get("/api/version")
     def api_version():
         """Damit eine offene Seite merkt, dass sie veraltet ist."""
@@ -656,11 +694,59 @@ def create_app(config: Config,
             daten["firewall"] = bericht()
         return flask.jsonify(daten)
 
+    #: Sollen nicht erreichbare Sender in der Liste stehen?
+    #:
+    #: Gilt fuer ALLE Ansichten gemeinsam - Fernbedienung wie Fernseher.
+    #: Vorher war es ein reiner Merker im Handy: dort verschwanden die
+    #: toten Sender, am Fernseher standen sie weiter da. Zwei Geraete,
+    #: zwei Wahrheiten ueber dieselbe Liste.
+    #:
+    #: Der Zustand liegt deshalb im Server und nicht in einer der beiden
+    #: Oberflaechen. Er wird nicht gespeichert: "Tote zeigen" ist ein Blick
+    #: zum Nachsehen, keine Einstellung, die einen Neustart ueberdauern
+    #: soll.
+    anzeige = {"tote": False}
+
     @app.get("/api/channels")
     @require_session
     def api_channels():
         versteckte = flask.request.args.get("all") == "1"
-        return flask.jsonify(tv.as_dict(include_hidden=versteckte))
+        daten = tv.as_dict(include_hidden=versteckte)
+        # Mit der Liste mitgeben, damit eine neu geladene Seite den
+        # gemeinsamen Stand kennt und nicht bei ihrer eigenen Vorgabe
+        # anfaengt.
+        daten["tote"] = anzeige["tote"]
+        return flask.jsonify(daten)
+
+    @app.post("/api/channels/tote")
+    @require_origin
+    @require_session
+    def api_channels_tote():
+        """Nicht erreichbare Sender ein- oder ausblenden - ueberall."""
+        daten = flask.request.get_json(silent=True) or {}
+        anzeige["tote"] = bool(daten.get("on"))
+        tv.broadcast({"t": "tote", "on": anzeige["tote"]})
+        return flask.jsonify(ok=True, tote=anzeige["tote"])
+
+    def _liste_geaendert() -> None:
+        """Den Portalseiten sagen, dass die Senderliste sich geaendert hat.
+
+        Die Oberflaeche am Fernseher laedt ihre Liste beim Seitenaufbau und
+        danach nur auf Zuruf. Ohne diesen Zuruf blieb sie stehen: ein am
+        Handy gesetzter Favorit stand in der Fernbedienung, am Fernseher
+        aber nicht. Der Anwender hat es am 22.10.2026 gemeldet.
+
+        Der Empfaenger gab es dabei laengst - tv.js hoert auf "channels"
+        und ruft loadChannels(). Gesendet hat ihn nur nie jemand, und zwar
+        in KEINER der sechs Routen, die die Liste aendern. Favoriten waren
+        nur der Fall, der auffiel.
+
+        Bewusst nicht bei jeder Aenderung: mark_playback und resolve laufen
+        bei JEDEM Senderwechsel und wuerden die Liste staendig neu bauen
+        lassen. Die eine Zeile, die sich dabei aendert, frischt das Portal
+        selbst auf - siehe die Behandlung in tv.js.
+        """
+        tv.broadcast({"t": "channels"})
 
     @app.post("/api/channels/flag")
     @require_origin
@@ -671,6 +757,8 @@ def create_app(config: Config,
         ok = tv.store.set_flag(str(daten.get("name", "")),
                                str(daten.get("field", "")),
                                bool(daten.get("value")))
+        if ok:
+            _liste_geaendert()
         return flask.jsonify(ok=ok, channels=tv.as_dict(include_hidden=True))
 
     @app.post("/api/channels/playback")
@@ -718,7 +806,10 @@ def create_app(config: Config,
         namen = (flask.request.get_json(silent=True) or {}).get("names")
         if not isinstance(namen, list):
             return flask.jsonify(ok=False, error="Liste erwartet"), 400
-        return flask.jsonify(ok=tv.store.reorder([str(n) for n in namen]))
+        ok = tv.store.reorder([str(n) for n in namen])
+        if ok:
+            _liste_geaendert()
+        return flask.jsonify(ok=ok)
 
     @app.post("/api/channels/import")
     @require_origin
@@ -736,6 +827,8 @@ def create_app(config: Config,
         else:
             return flask.jsonify(error="Weder url noch text angegeben"), 400
 
+        if ergebnis.get("added"):
+            _liste_geaendert()
         ergebnis["channels"] = tv.as_dict(include_hidden=True)
         return flask.jsonify(ergebnis)
 

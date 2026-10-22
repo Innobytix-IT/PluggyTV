@@ -67,6 +67,117 @@ html, body {
 
 body { display: flex; flex-direction: column; }
 
+/* --- WLAN einrichten ------------------------------------------------------
+ *
+ * Eigener Rollbereich statt einer langen Knopfreihe. In Reichweite stehen
+ * schnell zwanzig Netze, und die schoben am 22.10.2026 "Als Standard
+ * speichern" und "Abmelden" aus dem Bild - man musste die ganze Seite
+ * rollen, um wieder an die Schaltflaechen zu kommen. Die Liste rollt
+ * deshalb in sich selbst, alles darunter bleibt stehen.
+ *
+ * Und eine Liste, keine Knopfreihe: Namen stehen links und beginnen alle an
+ * derselben Kante. Mittig gesetzte Namen wie auf Schaltflaechen lassen sich
+ * nicht herunterlesen, weil das Auge bei jeder Zeile neu suchen muss.
+ */
+#wlan-block { display: flex; flex-direction: column; gap: 8px; }
+
+#wlan-kopf { display: flex; align-items: center; gap: 8px; }
+#wlan-kopf .btn { flex: 0 0 auto; padding: 0 16px; }
+
+#wlan-status {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+  /* Eine Zeile, notfalls abgeschnitten: die Adresse brach sonst um und
+     schob den Suchen-Knopf aus der Zeile. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#wlan-status.verbunden { color: var(--ok); }
+
+#wlan-liste {
+  max-height: 42vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+#wlan-liste:empty { display: none; }
+
+.wlan-netz {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wlan-netz:last-child { border-bottom: 0; }
+.wlan-netz:active { background: var(--surface); }
+
+.wlan-netz .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wlan-netz.aktiv .name { color: var(--accent); font-weight: 700; }
+.wlan-netz .schloss { flex: 0 0 auto; font-size: 0.72rem; color: var(--text-dim); }
+
+/* Vier Balken statt einer Prozentzahl. Aus zwei Metern Abstand liest man
+   die Form schneller als die Ziffer, und genau so weit haelt man ein Handy
+   nicht - aber die Fernbedienung wird auch im Halbdunkel benutzt. */
+.wlan-balken {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+.wlan-balken i {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--text-dim);
+  opacity: 0.25;
+}
+.wlan-balken i:nth-child(1) { height: 5px; }
+.wlan-balken i:nth-child(2) { height: 8px; }
+.wlan-balken i:nth-child(3) { height: 11px; }
+.wlan-balken i:nth-child(4) { height: 14px; }
+.wlan-balken i.an { opacity: 1; background: var(--accent); }
+
+
+/* Die Passwortabfrage gehoert sichtbar zum gewaehlten Netz, nicht zu den
+   Schaltflaechen darunter. Deshalb ein abgesetzter Bereich mit Rahmen in
+   Akzentfarbe - er beantwortet die Frage "wofuer tippe ich das gerade?",
+   ohne dass man die Zeile darueber lesen muss. */
+#wlan-anmeldung {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.wlan-frage { font-size: 0.88rem; color: var(--text-dim); }
+.wlan-frage b { color: var(--accent); font-weight: 700; }
+
+/* Eigene Reihe statt .row: die setzt eine feste Hoehe und einen Abstand,
+   der hier doppelt mit dem Innenabstand des Bereichs zusammenfiele. */
+.wlan-knoepfe { display: flex; gap: 8px; min-height: 42px; }
+
+
 /* --- Kopfzeile mit Verbindungsanzeige ------------------------------------ */
 
 #topbar {
@@ -243,7 +354,11 @@ body.no-video #controls { flex: 1 1 auto; }
 
 /* --- Eingabefelder -------------------------------------------------------- */
 
-input[type="text"], textarea {
+/* Passwortfelder gehoeren ausdruecklich dazu. Fehlten sie hier, fiel das
+   Feld auf die Vorgabe des Browsers zurueck: ein weisser Kasten mit dickem
+   Rahmen, ohne Rundung und in anderer Groesse als alles daneben. Genau so
+   sah die WLAN-Anmeldung am 22.10.2026 aus. */
+input[type="text"], input[type="password"], textarea {
   width: 100%;
   padding: 10px;
   border-radius: 6px;

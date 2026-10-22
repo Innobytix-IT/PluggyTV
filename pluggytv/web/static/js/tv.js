@@ -757,7 +757,13 @@
     }
   }
 
+  //: Sollen nicht erreichbare Sender in der Liste stehen? Kommt vom
+  //: Server, nicht von dieser Seite - der Schalter sitzt auf der
+  //: Fernbedienung, und beide Ansichten sollen dasselbe zeigen.
+  let toteZeigen = false;
+
   function applyChannels(daten) {
+    toteZeigen = Boolean(daten.tote);
     grouped = daten.groups || [];
     channels = [];
     grouped.forEach((g) => g.channels.forEach((c) => channels.push(c)));
@@ -789,7 +795,8 @@
 
     grouped.forEach((gruppe) => {
       const treffer = gruppe.channels.filter(
-        (c) => !filter || c.name.toLowerCase().includes(filter));
+        (c) => (!filter || c.name.toLowerCase().includes(filter))
+               && (toteZeigen || c.status !== "dead"));
       if (!treffer.length) return;
 
       const zu = closedGroups.has(gruppe.name) && !filter;
@@ -2374,6 +2381,7 @@
         else if (msg.t === "paired") Kopplung.gekoppelt(msg.remotes);
         else if (msg.t === "abgemeldet") Kopplung.nachAbmelden();
         else if (msg.t === "volume") lautstaerkeZeigen(msg.level, msg.muted);
+        else if (msg.t === "tote") { toteZeigen = Boolean(msg.on); renderChannels(); }
         else if (actions[msg.t]) actions[msg.t]();
       };
 
