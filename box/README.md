@@ -442,5 +442,17 @@ QR-Code gehört.
 
 Wer die Fernbedienung über die **WLAN-Adresse** öffnet, überlebt den
 Kabelzug vollständig — diese Verbindung läuft nie über das Kabel und merkt
-nichts davon. Dafür sollte die WLAN-Adresse im Router fest vergeben sein,
-sonst wandert sie beim nächsten Mietende.
+nichts davon.
+
+Dafür muss die WLAN-Adresse fest sein, sonst wandert sie beim nächsten
+Mietende und das Lesezeichen am Handy zeigt ins Leere. Auf dem Prototyp ist
+das erledigt: in der FRITZ!Box trägt das Gerät mit der MAC des Sticks
+(`8C:77:2B:02:0A:4F`) den Haken **„IPv4-Adresse dauerhaft zuweisen"** und
+bekommt damit immer `192.168.152.43`. Gegengeprüft mit einem frischen
+DHCP-Lauf (`nmcli connection down/up MyHome`): dieselbe Adresse, dasselbe
+Gateway, Verbindung nach wenigen Sekunden wieder da.
+
+**Für das Produkt ist das keine Lösung**, denn beim Kunden kann niemand
+einen Haken in dessen Router setzen. Dort muss die Box über ihren Namen
+gefunden werden — oder die Fernbedienung muss den Wechsel selbst merken.
+Das ist offen.
