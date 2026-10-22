@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "note": "Deutschsprachige Sender aus Deutschland, Oesterreich und der Schweiz. Jeder Eintrag wurde geprueft: Playlist erreichbar, Stream dahinter vorhanden, und im Browser tatsaechlich angespielt. Weiterverteilungen ohne Zustimmung der Sender sind bewusst nicht enthalten - sie sind schlecht transkodiert, ohne CORS-Freigabe und fallen sporadisch aus.",
+  "note": "Auslieferzustand. Hier darf nur stehen, was frei im Internet zu schauen ist: oeffentlich-rechtliche Sender, Buergermedien und Regionalsender mit offenem Live-Stream. Keine Bezahlangebote, keine Sender, deren offizieller Platz eine App ist (Joyn, RTL+), keine geografisch beschraenkten Signale. Diese Liste geht an Kunden - bei jedem Eintrag muss sich sagen lassen, woher er kommt.",
   "channels": [
     {
       "name": "BR Nord",
@@ -793,42 +793,6 @@
       "url": "https://ms01.w24.at/W24/smil:liveevent.smil/playlist.m3u8",
       "group": "Österreich",
       "tvg_id": "W24.at@SD"
-    },
-    {
-      "name": "ORF 1",
-      "url": "https://7nyaler.streamhostingcdn.top/stream/50/index.m3u8",
-      "group": "Österreich",
-      "tvg_id": "ORF1.at@SD"
-    },
-    {
-      "name": "SAT.1 Gold",
-      "url": "https://dash4.antik.sk/live/test_sat_eins_gold_tizen/playlist.m3u8",
-      "group": "Weitere",
-      "tvg_id": "SAT1Gold.de@SD"
-    },
-    {
-      "name": "sixx",
-      "url": "https://dash4.antik.sk/live/test_sixx_tizen/playlist.m3u8",
-      "group": "Weitere",
-      "tvg_id": "sixx.de@SD"
-    },
-    {
-      "name": "Sky Sport Austria 1",
-      "url": "https://7nyaler.streamhostingcdn.top/stream/31/index.m3u8",
-      "group": "Österreich",
-      "tvg_id": "SkySportAustria1.at@SD"
-    },
-    {
-      "name": "Sky Sport Top Event",
-      "url": "https://7nyaler.streamhostingcdn.top/stream/6/index.m3u8",
-      "group": "Sport",
-      "tvg_id": "SkySportTopEvent.de@SD"
-    },
-    {
-      "name": "Sportdigital FUSSBALL",
-      "url": "https://7nyaler.streamhostingcdn.top/stream/15/index.m3u8",
-      "group": "Sport",
-      "tvg_id": "SportdigitalFUSSBALL.de@SD"
     }
   ]
 }
