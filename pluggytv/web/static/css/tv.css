@@ -12,9 +12,54 @@
  * Pixel. Die Senderzeilen hier sind 64 Pixel hoch, mit Luft dazwischen.
  */
 
+/* --- Sicherer Bereich fuer den Fernseher -----------------------------------
+ *
+ * Viele Fernseher schneiden am HDMI-Eingang zwei bis fuenf Prozent ringsum
+ * ab und ziehen den Rest auf - Overscan, ein Erbe aus der Roehrenzeit. Am
+ * 22.10.2026 am Pruefgeraet erlebt: von der Programmtabelle fehlten links
+ * die Sendernamen und rechts die Schaltflaechen. Eine Einstellung dagegen
+ * ("Just Scan", "Screen Fit", "1:1") bietet dieser Fernseher nicht.
+ *
+ * Es hilft NICHT, das fertige Bild zu verkleinern. Die Grafikeinheit kann
+ * das (xrandr underscan), rechnet dann aber 1920x1080 auf 1824x1026
+ * herunter, und der Fernseher wieder hinauf. Zweimal neu abgetastet - auf
+ * Nahaufnahmen waren ungleich dicke Buchstabenstriche und Farbsaeume zu
+ * sehen, die Schrift war kaum noch zu lesen.
+ *
+ * Richtig ist, was das Fernsehen seit jeher macht: die SEITE laesst den
+ * Rand selbst frei. Dann wird nirgends skaliert, jedes Pixel landet auf
+ * genau einem Pixel des Panels, und der Fernseher schneidet nur leeren
+ * Rand weg. Scharfe Schrift und nichts fehlt.
+ *
+ * Die Werte sind von Fernseher zu Fernseher verschieden und gehoeren
+ * spaeter in die Einstellungen, bedienbar von der Fernbedienung. 0 heisst:
+ * dieser Fernseher schneidet nichts ab.
+ *
+ * Angegeben in Bildschirmanteilen und nicht in Pixeln, und zwar mit Grund:
+ * der Browser laeuft mit --force-device-scale-factor, ein CSS-Pixel ist
+ * also nicht ein Geraetepixel. In Pixeln angegeben waere der Rand bei jeder
+ * Aenderung des Faktors falsch. 2,5 Prozent sind ausserdem das, was Overscan
+ * wirklich ist - ein Anteil, keine feste Zahl. Auf dem Pruefgeraet ergibt
+ * das 48 mal 27 Geraetepixel und trifft damit genau den beschnittenen Rand.
+ */
+:root {
+  --tv-rand-h: 2.5vw;
+  --tv-rand-v: 2.5vh;
+}
+
 body.portal {
+  /* Positioniert, damit #handle am Rand des sicheren Bereichs sitzt und
+     nicht am Bildschirmrand - sonst waere der Griff wieder abgeschnitten. */
+  position: relative;
   flex-direction: row;
   overflow: hidden;
+  padding: var(--tv-rand-v) var(--tv-rand-h);
+}
+
+/* Fest positionierte Flaechen kennen das Innenmass des Koerpers nicht und
+   bekommen den Rand deshalb ausdruecklich. */
+body.portal .sheet {
+  inset: var(--tv-rand-v) var(--tv-rand-h);
 }
 
 /* --- Bildbereich ---------------------------------------------------------- */
@@ -171,6 +216,40 @@ body.nohandle #handle { display: none; }
    */
 }
 body.portal.collapsed #sidebar { margin-right: -400px; }
+
+/* --- Im Vollbild gehoert das Bild dem Fernseher ---------------------------
+ *
+ * Der sichere Rand schuetzt die BEDIENUNG, nicht das Bewegtbild. Dass ein
+ * Fernseher ein paar Prozent vom Video beschneidet, ist seit jeher normal
+ * und faellt niemandem auf - ein schwarzer Rahmen rund um das Fernsehbild
+ * faellt dagegen sofort auf. Im Vollbild entfaellt die Polsterung deshalb.
+ *
+ * Das behebt zugleich einen Fehler, den der Anwender am 22.10.2026 gemeldet
+ * hat: die weggeschaltete Senderliste ragte rechts minimal ins Bild.
+ * Grund war die Polsterung selbst. "overflow: hidden" schneidet an der
+ * Polsterkante ab, nicht am Bildschirmrand - die Liste wurde um genau ihre
+ * Breite von 400 Pixeln hinausgeschoben, die letzten 32 davon lagen aber im
+ * Polsterstreifen und blieben stehen. Ohne Polsterung versteckt dieselben
+ * -400px sie wieder vollstaendig.
+ *
+ * Die Einblendungen ueber dem Bild tragen Schrift und behalten den Rand
+ * deshalb - sie bekommen ihn hier ausdruecklich, weil ihre Abstaende von
+ * 20 bis 28 Pixeln sonst innerhalb der beschnittenen Zone laegen.
+ */
+body.portal.collapsed { padding: 0; }
+
+body.portal.collapsed #handle   { right: var(--tv-rand-h); }
+
+body.portal.collapsed #overlay  { top: calc(28px + var(--tv-rand-v));
+                                  left: calc(28px + var(--tv-rand-h)); }
+
+body.portal.collapsed #linkstate { top: calc(20px + var(--tv-rand-v));
+                                   right: calc(20px + var(--tv-rand-h)); }
+
+body.portal.collapsed #epgnow   { left: calc(20px + var(--tv-rand-h));
+                                  bottom: calc(78px + var(--tv-rand-v)); }
+
+body.portal.collapsed #volbar   { bottom: calc(90px + var(--tv-rand-v)); }
 
 /* Schmaler Streifen statt Werkzeugleiste.
  *
@@ -371,6 +450,51 @@ body.suche #btn-more { color: var(--text); border-color: var(--border); }
 .cnow .etwa { color: var(--warn); margin-left: 6px; font-size: .7rem; }
 
 /* Ueber dem Bild: laufende Sendung samt Folgesendung. */
+/* --- Lautstaerkebalken ----------------------------------------------------
+ *
+ * Mittig unten, ueber dem Bild. Verschwindet nach gut zwei Sekunden von
+ * selbst: er ist eine Rueckmeldung, keine Anzeige.
+ *
+ * Der Wert kommt vom Server, nicht von dieser Seite. Geaendert wird die
+ * Lautstaerke vom Fenstermanager ueber pactl (box/lautstaerke.sh) - die
+ * Seite ist daran gar nicht beteiligt und erfaehrt den neuen Stand ueber
+ * die offene Verbindung.
+ */
+#volbar {
+  position: absolute;
+  left: 50%; bottom: 90px;
+  transform: translateX(-50%);
+  width: min(420px, 50%);
+  height: 30px;
+  background: #000000cc;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity .18s;
+  pointer-events: none;
+}
+#volbar.show { opacity: 1; }
+
+#volfill {
+  position: absolute;
+  top: 0; bottom: 0; left: 0;
+  width: 0;
+  background: var(--accent);
+  transition: width .12s;
+}
+#volbar.stumm #volfill { background: var(--text-dim); }
+
+#voltext {
+  position: absolute;
+  top: 0; right: 0; bottom: 0; left: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700;
+  font-size: .95rem;
+  color: #fff;
+  text-shadow: 0 1px 3px #000, 0 0 6px #000;
+}
+
 #epgnow {
   position: absolute;
   left: 20px; bottom: 78px;
@@ -501,7 +625,9 @@ body.collapsed #epgnow { bottom: 20px; }
 
 #guide {
   position: fixed;
-  inset: 0;
+  /* Siehe den sicheren Bereich weiter oben - die Programmuebersicht deckt
+     das ganze Bild ab und war von allen Ansichten am staerksten betroffen. */
+  inset: var(--tv-rand-v) var(--tv-rand-h);
   background: var(--bg, #0b0b0b);
   display: none;
   flex-direction: column;
