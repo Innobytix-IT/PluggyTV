@@ -54,6 +54,39 @@ gefunden" lässt ihn sonst das Gerät verdächtigen statt die Antenne.
 
 ## Betrieb auf der Box
 
+### `box-ssh.sh`
+
+Erreicht die Box, egal ob sie gerade am Kabel oder nur am WLAN hängt.
+
+```bash
+werkzeuge/box-ssh.sh                 # Sitzung öffnen
+werkzeuge/box-ssh.sh 'ip route'      # einen Befehl ausführen
+werkzeuge/box-ssh.sh --adresse       # nur sagen, welcher Weg gerade trägt
+```
+
+Die Box hat **zwei Adressen**, eine je Anschluss. Zieht man das LAN-Kabel,
+verschwindet die erste — die Box läuft weiter und ist über die zweite
+erreichbar, aber jedes Werkzeug, in dem die erste fest steht, hält sie für
+tot. Am 22.10.2026 hat mich genau das dazu gebracht, eine Box für
+ausgeschaltet zu erklären, die seit neun Stunden lief. Siehe `box/README.md`,
+Abschnitt „Kabel ziehen: warum das WLAN nicht übernahm".
+
+Für `scp` und anderes, das keinen Umweg verträgt:
+
+```bash
+ZIEL=$(werkzeuge/box-ssh.sh --adresse) || exit 1
+scp datei root@"$ZIEL":/pfad
+```
+
+**Auf mDNS ist dabei kein Verlass.** `pluggytv.local` löste auf dem
+Windows-Rechner beim ersten Versuch auf und beim zweiten nicht mehr —
+deshalb stehen im Skript Adressen und kein Name. Andere Wege gibt man über
+die Umgebung mit: `PLUGGY_BOX_WEGE="..." werkzeuge/box-ssh.sh 'uptime'`.
+
+In `~/.ssh/config` stehen daneben die beiden Kurznamen `box` (Kabel) und
+`boxw` (WLAN) — derselbe Wirt, derselbe Wirtsschlüssel, zwei Anschriften,
+beide in `known_hosts`.
+
 ### `box-neustart.sh` · `box-browser.sh`
 
 Starten Server und Browser mit den Schaltern, die eine Box braucht und ein
@@ -71,6 +104,13 @@ Fallen fest, in die beim Aufbau jede einzeln getappt wurde:
   „Restore pages?" quer über dem Fernsehbild
 * `pgrep -f "a\|b"` trifft nichts — dort gelten erweiterte reguläre
   Ausdrücke, die mit `|` trennen
+* `ssh 'chmod +x X && setsid nohup bash X >/dev/null 2>&1 &'` **kehrt nicht
+  zurück.** Das `&` bindet an die ganze Liste `chmod && setsid …`, die
+  Umleitung dagegen nur an den `setsid`-Befehl — die Hülle darum behält
+  `ssh`s Ausgabeleitung, und `ssh` wartet, bis das abgekoppelte Skript
+  fertig ist. Gemessen: 41 s für ein Skript, das 40 s läuft; mit `;` statt
+  `&&` sind es 1 s. Am 22.10.2026 hat mich das zwei Messungen gekostet, die
+  beide erst in der Sekunde begannen, in der der Versuch schon vorbei war
 
 ### `frage.py` + `widevine.js`
 
