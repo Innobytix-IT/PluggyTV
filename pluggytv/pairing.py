@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import socket
+import subprocess
 
 log = logging.getLogger(__name__)
 
@@ -37,8 +38,57 @@ def name() -> str:
     return _name
 
 
+def adressen_vom_system() -> list[str]:
+    """Alle IPv4-Adressen dieses Rechners, so wie der Kernel sie fuehrt.
+
+    Noetig, weil die beiden bisherigen Wege auf einer Box mit Kabel UND WLAN
+    beide nur eine einzige Adresse liefern:
+
+    * Der UDP-Testsocket liefert die Quelladresse der Standardroute. Stehen
+      zwei Anschluesse zur Verfuegung, gewinnt immer derselbe - der andere
+      bleibt unsichtbar.
+    * ``getaddrinfo(gethostname())`` funktioniert unter Windows, unter Debian
+      aber nicht: dort zeigt der Rechnername in ``/etc/hosts`` auf 127.0.1.1,
+      und das filtern wir (zu Recht) weg. Es bleibt nichts uebrig.
+
+    Am 22.10.2026 gemessen: die Box war unter 192.168.152.40 (Kabel) und
+    192.168.152.43 (WLAN) erreichbar, angezeigt wurde nur die erste. Zog man
+    das Kabel, verschwand genau die Adresse, die das Handy offen hatte.
+
+    ``ip`` statt eines weiteren Pakets - PluggyTV ruft auch sonst
+    Systemwerkzeuge auf (siehe wlan.py). Fehlt das Werkzeug, etwa unter
+    Windows, liefert die Funktion einfach nichts und die anderen Wege
+    greifen weiter.
+    """
+    try:
+        lauf = subprocess.run(
+            ["ip", "-4", "-o", "addr", "show", "scope", "global"],
+            capture_output=True, text=True, timeout=5.0,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if lauf.returncode != 0:
+        return []
+
+    gefunden: list[str] = []
+    for zeile in lauf.stdout.splitlines():
+        felder = zeile.split()
+        # Aufbau: "2: vmbr0    inet 192.168.152.40/24 brd ... scope global ..."
+        if len(felder) < 4 or felder[2] != "inet":
+            continue
+        adresse = felder[3].split("/")[0]
+        if adresse not in gefunden and not adresse.startswith("127."):
+            gefunden.append(adresse)
+    return gefunden
+
+
 def adressen(port: int) -> list[str]:
-    """Adressen ermitteln, unter denen der Dienst im Netz erreichbar ist."""
+    """Adressen ermitteln, unter denen der Dienst im Netz erreichbar ist.
+
+    Die Reihenfolge ist Absicht: zuerst die Adresse der Standardroute, denn
+    die trifft im Normalfall zu und gehoert deshalb in den QR-Code. Danach
+    alle weiteren - sie sind der Heimweg, wenn der erste ausfaellt.
+    """
     gefunden: list[str] = []
 
     # Der zuverlaessigste Weg, die im LAN benutzte Adresse zu finden: einen
@@ -52,6 +102,10 @@ def adressen(port: int) -> list[str]:
         pass
     finally:
         probe.close()
+
+    for adresse in adressen_vom_system():
+        if adresse not in gefunden:
+            gefunden.append(adresse)
 
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):

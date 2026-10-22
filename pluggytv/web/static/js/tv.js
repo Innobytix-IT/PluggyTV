@@ -437,6 +437,27 @@
       let versuche = 0;
       const MAX_VERSUCHE = 4;
 
+      // ... aber das Budget fuellt sich wieder auf.
+      //
+      // Vorher zaehlte "versuche" nur hoch und nie herunter. Ein Sender,
+      // der stundenlang lief und dann kurz kein Netz hatte, verbrauchte
+      // damit sein Budget und gab endgueltig auf - obwohl die Leitung
+      // laengst zurueck war. Genau das passiert, wenn die Box beim
+      // Ziehen des LAN-Kabels aufs WLAN wechselt: rund zehn Sekunden
+      // ohne Gegenstelle, gemessen am 22.10.2026.
+      //
+      // Haelt der Sender danach eine halbe Minute am Stueck durch, faengt
+      // die Zaehlung von vorn an. Ein wirklich toter Sender liefert nie
+      // ein Fragment, erreicht diese Marke also nie und behaelt seine
+      // vier Versuche - der Fall, fuer den die Grenze gebaut wurde.
+      const ERHOLUNG_MS = 30000;
+      let gesundSeit = 0;
+
+      hls.on(Hls.Events.FRAG_BUFFERED, () => {
+        if (!gesundSeit) gesundSeit = Date.now();
+        if (versuche && Date.now() - gesundSeit >= ERHOLUNG_MS) versuche = 0;
+      });
+
       // Der Umweg ueber den Server wird je Einschaltvorgang genau einmal
       // versucht - er dauert, und zweimal warten hilft nicht.
       let umwegVersucht = schonAufgeloest;
@@ -463,6 +484,10 @@
 
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR ||
             data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          // Die Erholungsuhr faengt nach jedem Fehler von vorn an, sonst
+          // wuerde ein Sender, der alle zehn Sekunden kurz aussetzt, sein
+          // Budget trotzdem immer wieder auffuellen.
+          gesundSeit = 0;
           versuche += 1;
           if (versuche > MAX_VERSUCHE) {
             overlay(name, "Sender liefert kein Bild – im Prüflauf nachsehen");

@@ -61,6 +61,32 @@ def eigene_adresse() -> str:
         probe.close()
 
 
+def eigene_adressen() -> list[str]:
+    """Alle Adressen, unter denen dieser Rechner erreichbar ist.
+
+    Eine Box mit Kabel UND WLAN hat zwei davon, und nur eine anzukuendigen
+    ist schlimmer als es klingt: ausgerechnet die der Standardroute faellt
+    beim Ziehen des Kabels weg. Der Name zeigte dann auf die tote Adresse,
+    und wer ihm folgte, kam nirgends an - obwohl die Box lief.
+
+    Ein mDNS-Eintrag darf mehrere Adressen tragen; die Gegenstelle probiert
+    sie der Reihe nach durch. Die der Standardroute steht vorn, weil sie im
+    Normalfall die schnellere ist.
+    """
+    liste: list[str] = []
+    erste = eigene_adresse()
+    if erste:
+        liste.append(erste)
+    try:
+        from .pairing import adressen_vom_system
+        for weitere in adressen_vom_system():
+            if weitere not in liste:
+                liste.append(weitere)
+    except Exception:          # ohne "ip" bleibt es bei der einen
+        pass
+    return liste
+
+
 class NameImNetz:
     """Kuendigt pluggytv.local an und haelt die Ankuendigung aktuell."""
 
@@ -70,6 +96,7 @@ class NameImNetz:
         self._zc = None
         self._info = None
         self._adresse = ""
+        self._adressen: list[str] = []
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -93,23 +120,25 @@ class NameImNetz:
         except ImportError:
             return False, "Paket zeroconf nicht installiert"
 
-        adresse = eigene_adresse()
-        if not adresse:
+        liste = eigene_adressen()
+        if not liste:
             return False, "Keine Netzwerkadresse gefunden"
 
         try:
             self._zc = Zeroconf()
-            self._info = self._bauen(ServiceInfo, adresse)
+            self._info = self._bauen(ServiceInfo, liste)
             self._zc.register_service(self._info)
         except Exception as exc:
             self._aufraeumen()
             return False, f"{type(exc).__name__}: {exc}"
 
-        self._adresse = adresse
+        self._adressen = liste
+        self._adresse = liste[0]
         self._thread = threading.Thread(target=self._nachschau, name="mdns",
                                         daemon=True)
         self._thread.start()
-        log.info("Im Netz erreichbar als %s (%s)", self.hostname(), adresse)
+        log.info("Im Netz erreichbar als %s (%s)", self.hostname(),
+                 ", ".join(liste))
         return True, ""
 
     def stop(self) -> None:
@@ -120,7 +149,7 @@ class NameImNetz:
 
     # --- Innenleben ---------------------------------------------------------
 
-    def _bauen(self, ServiceInfo, adresse: str):
+    def _bauen(self, ServiceInfo, liste: list[str]):
         """Die Ankuendigung zusammenstellen.
 
         `server` ist das Entscheidende: dort steht der Name, den andere
@@ -130,7 +159,7 @@ class NameImNetz:
         return ServiceInfo(
             "_http._tcp.local.",
             f"PluggyTV._http._tcp.local.",
-            addresses=[socket.inet_aton(adresse)],
+            addresses=[socket.inet_aton(a) for a in liste],
             port=self._port,
             properties={"path": "/"},
             server=f"{self._name}.local.",
@@ -141,17 +170,18 @@ class NameImNetz:
         from zeroconf import ServiceInfo
 
         while not self._stop.wait(NACHSCHAU_SEKUNDEN):
-            jetzt = eigene_adresse()
-            if not jetzt or jetzt == self._adresse:
+            jetzt = eigene_adressen()
+            if not jetzt or jetzt == self._adressen:
                 continue
-            log.info("Adresse gewechselt: %s -> %s, kuendige neu an",
-                     self._adresse or "keine", jetzt)
+            log.info("Adressen gewechselt: %s -> %s, kuendige neu an",
+                     ", ".join(self._adressen) or "keine", ", ".join(jetzt))
             try:
                 if self._info is not None:
                     self._zc.unregister_service(self._info)
                 self._info = self._bauen(ServiceInfo, jetzt)
                 self._zc.register_service(self._info)
-                self._adresse = jetzt
+                self._adressen = jetzt
+                self._adresse = jetzt[0]
             except Exception as exc:
                 log.warning("Neue Ankuendigung fehlgeschlagen: %s", exc)
 

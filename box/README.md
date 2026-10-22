@@ -320,3 +320,127 @@ braucht fünf NetworkManager-Berechtigungen (`wifi.scan`,
 nach einer Anmeldung, und ein Dienst kann darauf nicht antworten — der
 Aufruf scheitert still. Bewusst namentlich und eng: kein pauschales
 `NetworkManager.*`, damit hier keine Rechte mitwachsen.
+
+## Kabel ziehen: warum das WLAN nicht übernahm
+
+Am 22.10.2026 geprüft, weil die Box nach dem Abziehen des LAN-Kabels binnen
+Sekunden tot war — obwohl das WLAN verbunden war und einwandfrei
+funktionierte.
+
+### Was wirklich passierte
+
+Die Box war nicht abgestürzt. Sie lief durch (`uptime` sagte hinterher neun
+Stunden) und **empfing** sogar weiter: eine frisch erzwungene ARP-Anfrage an
+die WLAN-Adresse beantwortete sie korrekt. Nur antworten konnte sie nicht.
+
+Der Grund ist eine Voreinstellung des Kernels, die man kennen muss. Zieht
+man das Kabel, geht die Schnittstelle nicht „nach unten" — sie bleibt oben
+und meldet lediglich *kein Trägersignal*. Die Routen darüber bleiben stehen,
+werden mit `linkdown` markiert, und der Kernel benutzt sie **trotzdem**
+weiter, weil `ignore_routes_with_linkdown` ab Werk auf 0 steht. Die
+WLAN-Route mit der schlechteren Metrik kam nie zum Zug.
+
+Eine Besonderheit trennt dabei ARP vom Rest: ARP-Antworten gehen immer über
+die Schnittstelle zurück, auf der die Frage ankam, ohne die Wegetabelle zu
+fragen. Deshalb wirkte die Box am Switch lebendig und war trotzdem
+unerreichbar. Wer das nicht weiß, sucht den Fehler beim Funkgerät.
+
+### Die Falle beim ersten Reparaturversuch
+
+`ignore_routes_with_linkdown = 1` allein brachte **gar nichts**, und die
+Messung zeigte sofort warum:
+
+    Traeger enp1s0=-   vmbr0=1 (up)
+
+Die Brücke behielt ihr Trägersignal. An ihr hing nämlich nicht nur das
+Kabel, sondern auch `fwpr101p0` — die Netzwerkhälfte eines laufenden
+LXC-Containers. Eine Brücke verliert ihr Signal erst, wenn **kein** Anschluss
+mehr lebt. Der Container hielt sie dauerhaft oben, also wurde nie etwas als
+`linkdown` markiert, also hatte der Schalter nichts, woran er greifen konnte.
+
+Der Container (101, „HomeAssistant") war dabei längst eine Leiche: null
+bestehende Verbindungen, Port 8123 antwortete nicht mehr, der echte Home
+Assistant lief auf einem anderen Gerät. Er belegte 2 GB und blockierte
+nebenbei die gesamte Ausfallsicherung.
+
+### Was jetzt gilt
+
+1. `box/99-pluggytv-netz.conf` nach `/etc/sysctl.d/` kopieren.
+2. An `vmbr0` darf **nur** der physische Anschluss hängen. Jede VM und jeder
+   Container an derselben Brücke setzt die Ausfallsicherung außer Kraft —
+   lautlos, ohne Fehlermeldung, und man sieht es erst beim Kabelziehen.
+   Hier: `pct set 101 --onboot 0` und `pct stop 101`.
+
+Gegengeprüft mit abgezogenem Kabel:
+
+    Traeger enp1s0=-  vmbr0=0 (down)
+    default ... dev vmbr0 ... dead onlink linkdown
+    Weg ins Internet:  via 192.168.152.1 dev wlx8c772b020a4f src 192.168.152.43
+    PluggyTV antwortet: 200
+
+**Nicht sofort, sondern nach einigen Sekunden.** Die erste Messung direkt
+nach dem Ziehen meldete noch „Router NEIN, Internet NEIN"; zehn Sekunden
+später war beides wieder JA. Der Kernel schaltet die Route zwar unverzüglich
+um, aber die Gegenstelle muss über das Funkgerät erst neu aufgelöst werden.
+Das Bild stockt also kurz, statt für immer zu sterben — das ist der
+Unterschied, um den es geht, und man sollte ihn nicht als „nahtlos"
+verkaufen.
+
+### Eine Falle beim Prüfen selbst
+
+Zwei Messungen von außen begannen jeweils **genau in der Sekunde, in der der
+Versuch schon vorbei war** — auf der Box stand das richtige Protokoll, von
+außen sah es nach „nichts passiert" aus.
+
+Die naheliegende Erklärung war falsch. Ich hatte vermutet, der `ssh`-Aufruf
+hänge, weil er über genau die Leitung lief, die das Skript kappt. Der zweite
+Lauf ging über WLAN und zeigte denselben Versatz; ein Uhrenvergleich ergab
+1 Sekunde Unterschied, also auch das nicht.
+
+Die Ursache steckte in der Startzeile:
+
+```bash
+ssh 'chmod +x X && setsid nohup bash X >/dev/null 2>&1 &'   # kehrt NICHT zurück
+ssh 'chmod +x X;  setsid nohup bash X >/dev/null 2>&1 &'    # kehrt sofort zurück
+```
+
+Das `&` bindet an die ganze Liste `chmod && setsid …`, die Umleitung nach
+`/dev/null` dagegen nur an den `setsid`-Befehl. Die Hülle um die Liste
+behält damit `ssh`s Ausgabeleitung, und `ssh` wartet, bis sie sich schließt
+— also bis das „abgekoppelte" Skript fertig ist. Nachgestellt mit einem
+harmlosen Skript: **41 Sekunden für einen 40-Sekunden-Lauf, mit `;` eine
+Sekunde.**
+
+Das Skript selbst bleibt wie gehabt: abgekoppelt über `setsid`, Protokoll in
+eine Datei, und ein Sicherheitsnetz (`sleep N; ip link set … up`), das die
+Leitung auch dann zurückholt, wenn mittendrin etwas abstürzt. Fünfmal ohne
+Zwischenfall benutzt.
+
+### Für das Produkt
+
+Das Problem entsteht erst durch die Brücke, und die Brücke kommt von
+Proxmox. Eine Box ohne Proxmox hat ihre Adresse direkt auf `enp1s0`, verliert
+mit dem Kabel sofort das Trägersignal und braucht diesen Umweg nicht. Siehe
+„Diese Box ist ein Proxmox-Host — das Produkt darf das nicht sein". Der
+Schalter schadet dort aber auch nicht und gehört trotzdem gesetzt: er ist
+die Absicherung dagegen, dass irgendwann doch wieder etwas an einer Brücke
+hängt.
+
+### Die zweite Hälfte: das Handy verliert seine Adresse
+
+Selbst bei perfekter Umschaltung bleibt ein Problem, das nicht im Netz
+liegt, sondern in PluggyTV. Die Box hat zwei Adressen, das Handy hat aber
+nur eine davon offen — die vom Kabel. Zieht man es, ist die Seite im Browser
+weg, ganz gleich wie gut die Box darunter umschaltet.
+
+`pairing.adressen()` fand bis dahin auch nur eine: der UDP-Testsocket
+liefert die Quelladresse der Standardroute, und `getaddrinfo(gethostname())`
+greift unter Debian ins Leere, weil der Rechnername auf 127.0.1.1 zeigt.
+Seitdem fragt die Funktion zusätzlich `ip -4 -o addr show scope global` und
+nennt **alle** Adressen; die der Standardroute bleibt vorn, weil sie in den
+QR-Code gehört.
+
+Wer die Fernbedienung über die **WLAN-Adresse** öffnet, überlebt den
+Kabelzug vollständig — diese Verbindung läuft nie über das Kabel und merkt
+nichts davon. Dafür sollte die WLAN-Adresse im Router fest vergeben sein,
+sonst wandert sie beim nächsten Mietende.
