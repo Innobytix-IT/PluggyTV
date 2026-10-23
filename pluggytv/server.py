@@ -26,7 +26,7 @@ import logging
 import tempfile
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import flask
@@ -461,9 +461,18 @@ def create_app(config: Config,
     def api_record_start():
         """Aufnahme starten oder vormerken.
 
-        Ohne Zeitangaben faengt sie sofort an und laeuft, bis jemand sie
-        beendet. Mit "start" und "stop" wird sie vorgemerkt - dann kommen
-        Vor- und Nachlauf dazu.
+        Drei Faelle, und sie unterscheiden sich nur an den Zeitangaben:
+
+        * **"start" und "stop"** - die Sendung kommt erst noch. Sie wird
+          vorgemerkt, Vor- und Nachlauf kommen dazu.
+        * **nur "stop"** - die Sendung laeuft schon. Dann sofort anfangen
+          und am Sendungsende aufhoeren; der Anfang fehlt, das Ende sitzt.
+        * **gar keine** - freies Mitschneiden, bis jemand es beendet.
+
+        Der mittlere Fall fehlte bis zum 23.10.2026. Eine laufende Sendung
+        wurde als freies Mitschneiden behandelt, und ihr Ende ging dabei
+        verloren - die Aufnahme lief dann weiter, bis jemand sie von Hand
+        beendete.
         """
         daten = flask.request.get_json(silent=True) or {}
         kanal = tv.store.find(str(daten.get("channel", "")))
@@ -473,13 +482,18 @@ def create_app(config: Config,
         titel = str(daten.get("title") or kanal.name)
         beginn, ende = daten.get("start"), daten.get("stop")
 
-        if beginn and ende:
-            try:
-                von = datetime.fromisoformat(str(beginn))
-                bis = datetime.fromisoformat(str(ende))
-            except ValueError:
-                return flask.jsonify(ok=False, error="Zeitangabe unlesbar"), 400
+        try:
+            von = datetime.fromisoformat(str(beginn)) if beginn else None
+            bis = datetime.fromisoformat(str(ende)) if ende else None
+        except ValueError:
+            return flask.jsonify(ok=False, error="Zeitangabe unlesbar"), 400
+
+        if von is not None and bis is not None:
             auftrag, fehler = RECORDER.planen(kanal.name, kanal.url, titel, von, bis)
+        elif bis is not None:
+            auftrag, fehler = RECORDER.sofort(
+                kanal.name, kanal.url, titel,
+                bis=bis + timedelta(minutes=RECORDER.nachlauf))
         else:
             auftrag, fehler = RECORDER.sofort(kanal.name, kanal.url, titel)
 

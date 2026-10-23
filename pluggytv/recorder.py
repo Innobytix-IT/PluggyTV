@@ -13,12 +13,33 @@ fortschreiben und am Ende einen gueltigen Container schreiben. Das ist genau
 das, was ffmpeg seit zwanzig Jahren tut. Es selbst zu schreiben hiesse, es
 schlechter zu schreiben.
 
-**Zwei Arten von Aufnahme:**
+**Drei Arten von Aufnahme**, und sie unterscheiden sich nur am Ende:
 
-* *sofort* - laeuft, bis jemand sie beendet. Praktisch, wenn gerade etwas
-  laeuft, das man behalten will.
 * *geplant* - aus der Programmuebersicht: Sender, Beginn, Ende. Startet von
-  selbst, auch wenn niemand davorsitzt.
+  selbst, auch wenn niemand davorsitzt, und hoert von selbst wieder auf.
+* *bis zum Sendungsende* - die Sendung laeuft schon. Dann faengt die
+  Aufnahme sofort an und endet trotzdem mit der Sendung: der Anfang fehlt,
+  das Ende sitzt.
+* *frei* - laeuft, bis jemand sie beendet. Fuer alles, was im Programm nicht
+  steht, und fuer Sendungen, die sich erfahrungsgemaess verspaeten.
+
+Die mittlere Art fehlte bis zum 23.10.2026, und das kostete einen Film. Die
+Oberflaeche verwarf bei einer laufenden Sendung Anfang UND Ende - der Anfang
+war ja vorbei - und schickte nur den Sendernamen. Daraus wurde eine freie
+Aufnahme, die lief, bis jemand sie von Hand beendete.
+
+**Wodurch eine Aufnahme aufhoert**, in dieser Reihenfolge:
+
+1. ``-t``, die Spielzeit. Der Normalfall, und der sauberste: ffmpeg schreibt
+   selbst zu Ende.
+2. Die Uhr an der Wand (``UEBERZIEHEN_SEKUNDEN``). Noetig, weil ``-t`` die
+   SPIELZEIT begrenzt: steht der Strom still, vergeht in der Aufnahme keine
+   Zeit mehr, und ``-t`` greift nie.
+3. Die Stillstandswache (``STILLSTAND_SEKUNDEN``). Waechst die Datei nicht
+   mehr, liefert der Sender nichts mehr - dann ist die Aufnahme tot, egal
+   was die Liste behauptet.
+4. Jemand drueckt Stopp (``stoppen``). Dann wird gedraengt, nicht gebeten:
+   erst ``q``, dann Signale, siehe ``STUFEN``.
 
 Geplante Aufnahmen ueberleben einen Neustart des Servers, weil sie in einer
 Datei liegen und nicht nur im Arbeitsspeicher. Ein Aufnahmewunsch, der beim
@@ -33,9 +54,12 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
+import signal
 import subprocess
 import threading
+import time
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
@@ -50,8 +74,44 @@ TAKT_SEKUNDEN = 15.0
 VORLAUF_MIN = 2
 NACHLAUF_MIN = 5
 
+#: Wie lange die Datei nicht wachsen darf, bevor die Aufnahme als tot gilt.
+#:
+#: Das ist die Lehre aus dem 22.10.2026: "Die Bruecke am Kwai" lief acht
+#: Stunden und 38 Minuten als "laeuft" in der Liste - der Sender hatte nach
+#: 61 Minuten aufgehoert zu liefern, und niemand merkte es. ffmpeg wartete
+#: stumm weiter, die Datei wuchs nicht mehr, die Anzeige log.
+#:
+#: Zwei Minuten sind lang genug, dass eine Stoerung sie nicht ausloest - das
+#: Umschalten von Kabel auf WLAN dauert rund zehn Sekunden - und kurz genug,
+#: dass niemand mehr einen Abend lang auf eine tote Aufnahme vertraut.
+STILLSTAND_SEKUNDEN = 120.0
+
+#: Wieviel eine Aufnahme ihr Ende nach der UHR ueberziehen darf.
+#:
+#: "-t" begrenzt die SPIELZEIT, nicht die Uhrzeit. Steht der Strom still,
+#: vergeht in ihm keine Zeit, und ein gesetztes Ende greift nie. Deshalb
+#: zaehlt zusaetzlich die Wanduhr mit.
+UEBERZIEHEN_SEKUNDEN = 90.0
+
 #: Zeichen, die in Dateinamen nichts verloren haben.
 _VERBOTEN = '<>:"/\\|?*'
+
+#: Wie eine laufende Aufnahme beendet wird - Stufe fuer Stufe.
+#:
+#: (Name fuers Protokoll, Wartefrist in Sekunden, Signal oder None)
+#:
+#: "q" erreicht ffmpeg nur, wenn es seine Standardeingabe auch liest, und
+#: das tut es nicht, waehrend es auf Daten aus dem Netz wartet. Ein Signal
+#: kommt auch dann an - es bricht den haengenden Systemaufruf ab. SIGINT
+#: behandelt ffmpeg wie ein "q": es schreibt den Index noch zu Ende.
+#:
+#: Unter Windows gibt es kein brauchbares SIGINT fuer einen fremden Prozess;
+#: dort bleibt nach dem "q" nur das harte Beenden, dafuer mit laengerer
+#: Frist.
+STUFEN = ((("q", 8.0, None), ("Beenden", 5.0, signal.SIGTERM))
+          if os.name == "nt" else
+          (("q", 5.0, None), ("SIGINT", 8.0, signal.SIGINT),
+           ("SIGTERM", 5.0, signal.SIGTERM)))
 
 STATUS_GEPLANT = "geplant"
 STATUS_LAEUFT = "laeuft"
@@ -245,19 +305,27 @@ def _klartext(roh: str, groesse: int) -> str:
     das Einzige, woran man noch etwas ablesen kann. Der Zuschauer sieht
     den kurzen Satz, der Betreiber findet die Einzelheiten.
     """
-    if not groesse:
-        # Der haeufigste Grund ist kein Fehler, sondern Ungeduld: ein
-        # HLS-Sender braucht mehrere Sekunden, bis die ersten Daten
-        # fliessen. Gemessen: aus zwoelf Sekunden Aufnahme wurden drei bis
-        # acht Sekunden Material. Wer vorher stoppt, hat eine leere Datei -
-        # und "Datei nicht abspielbar" schickt einen auf die falsche
-        # Faehrte.
-        return "Zu kurz - der Sender braucht einige Sekunden Vorlauf"
-
-    unten = roh.lower()
+    # Erst nachsehen, ob ffmpeg selbst etwas Brauchbares gesagt hat.
+    #
+    # Die Reihenfolge war bis zum 23.10.2026 umgekehrt, und das log: eine
+    # stumme Quelle, bei der ffmpeg nach einer Minute aufgab, wurde als "Zu
+    # kurz - der Sender braucht Vorlauf" gemeldet. Die Datei war ja leer.
+    # Dem Zuschauer wurde damit Ungeduld unterstellt, waehrend in Wahrheit
+    # der Sender nicht antwortete. Eine genaue Auskunft schlaegt eine
+    # plausible Vermutung.
+    unten = (roh or "").lower()
     for begriffe, text in FEHLERTEXTE:
         if any(b in unten for b in begriffe):
             return text
+
+    if not groesse:
+        # Sagt ffmpeg nichts und ist die Datei leer, ist der haeufigste
+        # Grund kein Fehler, sondern Ungeduld: ein HLS-Sender braucht
+        # mehrere Sekunden, bis die ersten Daten fliessen. Gemessen: aus
+        # zwoelf Sekunden Aufnahme wurden drei bis acht Sekunden Material.
+        # Wer vorher stoppt, hat eine leere Datei - und "Datei nicht
+        # abspielbar" schickt einen auf die falsche Faehrte.
+        return "Zu kurz - der Sender braucht einige Sekunden Vorlauf"
     return "Aufnahme fehlgeschlagen"
 
 
@@ -278,6 +346,19 @@ class Auftrag:
     error: str = ""
     created: str = ""
 
+    #: Laeuft gerade das Aufraeumen nach dem Stopp?
+    #:
+    #: Zwischen "Stopp gedrueckt" und "fertig" liegt echte Arbeit: ffmpeg
+    #: muss zu Ende schreiben, danach wird die Datei umgepackt, damit der
+    #: Index vorn steht. Bei 1,3 GB dauerte das am 22.10.2026 26 Sekunden,
+    #: und die Liste zeigte derweil unveraendert "nimmt auf". Gemeldet als
+    #: "dann dauert es eine Weile, wo scheinbar nichts passiert".
+    #:
+    #: Bewusst ein eigenes Merkmal und kein neuer Status: "laeuft" wird an
+    #: einem Dutzend Stellen abgefragt, und ein dreizehnter Zustand haette
+    #: dort ueberall mitgepflegt werden muessen.
+    abschluss: bool = False
+
     def as_dict(self) -> dict:
         return asdict(self)
 
@@ -296,6 +377,9 @@ class Recorder:
         self._lock = threading.Lock()
         self._auftraege: dict[str, Auftrag] = {}
         self._prozesse: dict[str, subprocess.Popen] = {}
+        #: Kennung -> (zuletzt gesehene Groesse, wann sie zuletzt wuchs).
+        #: Grundlage der Stillstandswache, siehe STILLSTAND_SEKUNDEN.
+        self._wachstum: dict[str, tuple[int, float]] = {}
         self._stop = threading.Event()
         self._wache: threading.Thread | None = None
 
@@ -306,6 +390,16 @@ class Recorder:
     @property
     def ordner(self) -> Path:
         return self._ordner
+
+    @property
+    def nachlauf(self) -> int:
+        """Minuten, die eine Aufnahme ueber das Sendungsende hinauslaeuft.
+
+        Nach aussen lesbar, damit der Server denselben Wert benutzt und ihn
+        nicht noch einmal irgendwo hinschreibt. Sender halten ihre Zeiten
+        nicht auf die Minute - ohne Nachlauf fehlt regelmaessig der Schluss.
+        """
+        return self._nachlauf
 
     def ordner_wechseln(self, neuer: str) -> tuple[bool, str]:
         """Woanders hin aufnehmen.
@@ -393,19 +487,41 @@ class Recorder:
     # --- Auftraege ----------------------------------------------------------
 
     def sofort(self, kanal: str, url: str, titel: str = "",
-               minuten: int = 0) -> tuple[Auftrag | None, str]:
-        """Jetzt anfangen. minuten=0 heisst: bis jemand sie beendet."""
+               minuten: int = 0,
+               bis: datetime | None = None) -> tuple[Auftrag | None, str]:
+        """Jetzt anfangen.
+
+        Ohne Ende laeuft die Aufnahme, bis jemand sie beendet - das ist das
+        freie Mitschneiden.
+
+        Mit ``bis`` laeuft sie bis zu diesem Zeitpunkt. Das ist der Fall
+        "diese Sendung aufnehmen", wenn die Sendung schon angefangen hat:
+        der Anfang fehlt dann, aber das Ende sitzt. Bis zum 23.10.2026 gab
+        es diesen Fall nicht - eine laufende Sendung wurde immer offen
+        aufgenommen, und das Ende der Sendung ging dabei verloren.
+
+        ``minuten`` ist die aeltere, einfachere Form von ``bis``.
+        """
         ok, meldung = self.verfuegbar()
         if not ok:
             return None, meldung
 
         jetzt = datetime.now(timezone.utc)
+        if bis is not None:
+            ende = bis
+        elif minuten:
+            ende = jetzt + timedelta(minutes=minuten)
+        else:
+            ende = None
+        if ende is not None and ende <= jetzt:
+            return None, "Die Sendung ist bereits vorbei"
+
         auftrag = Auftrag(
             id=uuid.uuid4().hex[:12],
             channel=kanal, url=url,
             title=titel or kanal,
             start=jetzt.isoformat(),
-            stop=(jetzt + timedelta(minutes=minuten)).isoformat() if minuten else "",
+            stop=ende.isoformat() if ende is not None else "",
             created=jetzt.isoformat(),
         )
         with self._lock:
@@ -482,11 +598,33 @@ class Recorder:
         # niemanden, der zusieht. Der Begleitfaden merkt das Ende ohnehin
         # und traegt den Zustand nach.
         def nachfassen():
-            try:
-                prozess.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                log.warning("ffmpeg reagiert nicht auf q, wird beendet")
-                prozess.kill()
+            # Draengen statt gleich abschiessen.
+            #
+            # Vorher stand hier ein einziges wait(timeout=15) und danach
+            # kill(). Genau so endete die Aufnahme vom 22.10.2026: ffmpeg
+            # hing in einem Lesevorgang am Netz, las seine Standardeingabe
+            # also gar nicht, das "q" kam nie an - und nach fuenfzehn
+            # Sekunden wurde es abgeschossen. Der Abspann der MP4-Datei
+            # fehlte danach, und gerettet hat nur das Umpacken.
+            for name, frist, zeichen in STUFEN:
+                if zeichen is not None:
+                    try:
+                        prozess.send_signal(zeichen)
+                    except (OSError, ValueError):
+                        continue
+                try:
+                    prozess.wait(timeout=frist)
+                    log.info("Aufnahme %s nach \"%s\" beendet", kennung, name)
+                    return
+                except subprocess.TimeoutExpired:
+                    log.warning("ffmpeg reagiert nicht auf \"%s\"", name)
+            log.warning("ffmpeg haengt weiter und wird abgeschossen - "
+                        "die Datei kann unvollstaendig sein")
+            prozess.kill()
+
+        with self._lock:
+            auftrag.abschluss = True
+        self._sichern()
 
         threading.Thread(target=nachfassen, name="aufnahme-stopp",
                          daemon=True).start()
@@ -520,8 +658,28 @@ class Recorder:
 
     def _anwerfen(self, auftrag: Auftrag) -> None:
         ziel = self._dateiname(auftrag)
+        # Netzquellen bekommen ein Lesezeitlimit und duerfen sich neu
+        # verbinden.
+        #
+        # Ohne das wartet ffmpeg unbegrenzt auf Daten, die nie kommen: am
+        # 22.10.2026 acht Stunden lang, ohne eine einzige Meldung. Mit
+        # "-reconnect" uebersteht die Aufnahme kurze Stoerungen, statt an
+        # ihnen zu enden; mit "-rw_timeout" gibt sie nach einer Minute
+        # Stille auf, statt zu haengen.
+        #
+        # Nur fuer http(s): bei einer oertlichen Datei oder einem DVB-Geraet
+        # waeren die Schalter sinnlos, und ein Schalter, den das Protokoll
+        # nicht kennt, laesst ffmpeg gar nicht erst anlaufen. Gegen ffmpeg
+        # 5.1.9 auf der Box einzeln an einem echten Sender geprueft.
+        netz = (["-rw_timeout", "60000000",
+                 "-reconnect", "1", "-reconnect_streamed", "1",
+                 "-reconnect_delay_max", "30"]
+                if auftrag.url.lower().startswith(("http://", "https://"))
+                else [])
+
         befehl = [ffmpeg_pfad(), "-hide_banner", "-loglevel", "error",
                   "-user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PluggyTV/10",
+                  *netz,
                   "-i", auftrag.url,
                   # Bild wird durchgereicht, Ton neu kodiert.
                   #
@@ -621,6 +779,11 @@ class Recorder:
         except (OSError, ValueError):
             pass
         prozess.wait()
+        # Ab hier wird nur noch aufgeraeumt - sichtbar machen, damit die
+        # Liste nicht weiter "nimmt auf" behauptet.
+        with self._lock:
+            auftrag.abschluss = True
+        self._sichern()
         datei = Path(auftrag.file) if auftrag.file else None
         groesse = datei.stat().st_size if datei and datei.exists() else 0
         log.info("Aufnahme %s: ffmpeg endete mit %s, Datei %s, %d Byte",
@@ -653,6 +816,8 @@ class Recorder:
 
         with self._lock:
             self._prozesse.pop(auftrag.id, None)
+            self._wachstum.pop(auftrag.id, None)
+            auftrag.abschluss = False
             auftrag.size = groesse
             auftrag.seconds = round(laenge, 1)
             if spielbar:
@@ -660,7 +825,14 @@ class Recorder:
             else:
                 auftrag.status = STATUS_FEHLER
                 roh = (fehler or b"").decode("utf-8", "replace").strip()
-                auftrag.error = _klartext(roh, groesse)[:FEHLER_LAENGE]
+                # Hat die Stillstandswache schon gesagt, warum sie
+                # eingegriffen hat, bleibt ihr Satz stehen. Sie weiss es
+                # genauer als ffmpegs letzte Zeile: die lautet nach einem
+                # abgebrochenen Lauf nur noch "Immediate exit requested" -
+                # also die Folge unseres eigenen Signals, nicht die
+                # Ursache. Genau so gemessen am 23.10.2026.
+                auftrag.error = (auftrag.error
+                                 or _klartext(roh, groesse)[:FEHLER_LAENGE])
                 # Das Vollstaendige ins Protokoll: der kurze Satz oben ist
                 # fuer den Zuschauer, hier steht, was wirklich passiert ist.
                 if roh:
@@ -686,6 +858,81 @@ class Recorder:
                         faellig.append(auftrag)
             for auftrag in faellig:
                 self._anwerfen(auftrag)
+            self._laufende_pruefen(jetzt)
+
+    def _laufende_pruefen(self, jetzt: datetime) -> None:
+        """Laufende Aufnahmen auf Stillstand und ueberzogenes Ende pruefen.
+
+        Beides kann "-t" nicht abfangen. Der Schalter begrenzt die
+        SPIELZEIT, und wenn der Sender nichts mehr schickt, vergeht in der
+        Aufnahme keine Zeit mehr - ein gesetztes Ende greift dann nie. Die
+        Uhr an der Wand laeuft trotzdem weiter, und nur sie merkt es.
+
+        Am 22.10.2026 stand deshalb acht Stunden und 38 Minuten lang
+        "laeuft" in der Liste, waehrend die Datei seit 61 Minuten nicht mehr
+        gewachsen war.
+        """
+        for kennung, pfad, ende, name in self._laufende():
+            if self._ende_erreicht(kennung, ende, name, jetzt):
+                continue
+            self._stillstand_pruefen(kennung, pfad, name)
+
+    def _laufende(self) -> list[tuple[str, str, str, str]]:
+        """Was gerade wirklich laeuft - als Abzug, damit die Sperre frei wird.
+
+        stoppen() nimmt dieselbe Sperre; wer sie beim Aufrufen noch haelt,
+        bringt den Dienst zum Stillstand.
+        """
+        with self._lock:
+            return [(a.id, a.file, a.stop, a.title or a.channel)
+                    for a in self._auftraege.values()
+                    if a.status == STATUS_LAEUFT and a.id in self._prozesse]
+
+    def _ende_erreicht(self, kennung: str, ende: str, name: str,
+                       jetzt: datetime) -> bool:
+        """Ist die Uhrzeit ueberschritten? Dann beenden."""
+        if not ende:
+            return False
+        try:
+            bis = datetime.fromisoformat(ende)
+        except ValueError:
+            return False
+        if jetzt <= bis + timedelta(seconds=UEBERZIEHEN_SEKUNDEN):
+            return False
+        log.info("Aufnahme \"%s\": Ende erreicht, wird beendet", name)
+        self.stoppen(kennung)
+        return True
+
+    def _stillstand_pruefen(self, kennung: str, pfad: str, name: str) -> None:
+        """Waechst die Datei noch? Sonst liefert der Sender nichts mehr."""
+        groesse = 0
+        if pfad:
+            try:
+                groesse = Path(pfad).stat().st_size
+            except OSError:
+                groesse = 0
+
+        vorher = self._wachstum.get(kennung)
+        if vorher is None or groesse > vorher[0]:
+            self._wachstum[kennung] = (groesse, time.monotonic())
+            return
+        stille = time.monotonic() - vorher[1]
+        if stille < STILLSTAND_SEKUNDEN:
+            return
+
+        # Der Hinweis bleibt am Auftrag stehen, auch wenn die Aufnahme
+        # danach als "fertig" gilt: das Stueck, das da liegt, ist brauchbar,
+        # es ist nur frueher zu Ende als bestellt. Ohne diesen Satz sieht
+        # man einer kurzen Aufnahme nicht an, warum sie kurz ist.
+        grund = ("Sender lieferte nie Daten" if not groesse
+                 else "Sender lieferte nichts mehr")
+        log.warning("Aufnahme \"%s\": seit %d s kein Wachstum (%d Byte) - "
+                    "wird beendet", name, int(stille), groesse)
+        with self._lock:
+            auftrag = self._auftraege.get(kennung)
+            if auftrag is not None:
+                auftrag.error = grund
+        self.stoppen(kennung)
 
     # --- Halten und Laden ---------------------------------------------------
 

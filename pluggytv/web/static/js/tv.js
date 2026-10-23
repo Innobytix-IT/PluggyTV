@@ -1482,7 +1482,18 @@
       const wann = a.start ? datumZeit(a.start) : "";
       const groessen = a.size ? ` \u00b7 ${groesse(a.size)}` : "";
       const dauer = a.seconds ? ` \u00b7 ${laenge(a.seconds)}` : "";
-      return `${escape(a.channel)} \u00b7 ${wann}${dauer}${groessen}` +
+
+      // Bei einer laufenden Aufnahme ist die wichtigste Auskunft, ob sie
+      // von selbst aufhoert - und wenn ja, wann. Stand das nicht da, blieb
+      // unklar, ob man spaeter noch etwas tun muss. Genau so gemeldet am
+      // 23.10.2026: "mir ist nicht klar, ob die Aufnahme automatisch
+      // laeuft". Eine Aufnahme, bei der man das nicht weiss, muss man
+      // bewachen - und dann nimmt einem der Recorder nichts ab.
+      const bis = !a.abschluss && (a.status === "laeuft" || a.status === "geplant")
+                ? (a.stop ? ` \u00b7 bis ${uhrzeit(a.stop)}` : " \u00b7 bis Sie stoppen")
+                : "";
+
+      return `${escape(a.channel)} \u00b7 ${wann}${bis}${dauer}${groessen}` +
         (a.error ? " \u00b7 " + escape(a.error.split("\n")[0].slice(0, 60)) : "");
     },
 
@@ -1499,9 +1510,14 @@
 
       const zustand = document.createElement("span");
       zustand.className = "zustand " + a.status;
-      zustand.textContent = { laeuft: "nimmt auf", geplant: "vorgemerkt",
-                              fertig: "fertig", fehler: "Fehler",
-                              abgebrochen: "abgebrochen" }[a.status] || a.status;
+      // "wird abgeschlossen" geht vor: zwischen Stopp und fertig wird
+      // die Datei umgepackt, und das dauert bei einem Film knapp eine
+      // Minute. Ohne diesen Hinweis stand dort weiter "nimmt auf", und
+      // es sah aus, als sei der Stopp wirkungslos geblieben.
+      zustand.textContent = a.abschluss ? "wird abgeschlossen"
+        : { laeuft: "nimmt auf", geplant: "vorgemerkt",
+            fertig: "fertig", fehler: "Fehler",
+            abgebrochen: "abgebrochen" }[a.status] || a.status;
       z.appendChild(zustand);
 
       if (a.status === "fertig") {
@@ -1608,12 +1624,30 @@
       await this.punktPruefen();
     },
 
-    /** Aufnehmen - sofort oder vorgemerkt. */
-    async aufnehmen(kanalName, sendung) {
+    /** Aufnehmen - vorgemerkt, bis zum Sendungsende, oder frei.
+     *
+     * `bisEnde` ist die Wahl des Zuschauers: soll am Sendungsende Schluss
+     * sein, oder laeuft die Aufnahme, bis er selbst sie beendet?
+     *
+     * Eine LAUFENDE Sendung laesst sich nicht mehr vormerken - ihr Anfang
+     * ist vorbei. Ihr ENDE gilt trotzdem weiter, und genau das ging bis
+     * zum 23.10.2026 verloren. Hier stand
+     *
+     *     if (!sendung.running) { daten.start = ...; daten.stop = ...; }
+     *
+     * also wurden bei einer laufenden Sendung Anfang UND Ende verworfen.
+     * Der Server bekam nur den Sendernamen und schnitt frei mit. "Die
+     * Bruecke am Kwai" lief deshalb acht Stunden weiter, bis jemand sie
+     * von Hand beendete. Jetzt faellt nur noch der Anfang weg.
+     */
+    async aufnehmen(kanalName, sendung, bisEnde = true) {
       const daten = { channel: kanalName };
       if (sendung) {
         daten.title = sendung.title;
-        if (!sendung.running) { daten.start = sendung.start; daten.stop = sendung.stop; }
+        if (bisEnde && sendung.stop) {
+          daten.stop = sendung.stop;
+          if (!sendung.running) daten.start = sendung.start;
+        }
       }
       try {
         const antwort = await fetch("/api/recordings", {
@@ -1624,7 +1658,8 @@
         const inhalt = await antwort.json();
         if (!inhalt.ok) { toast(inhalt.error || "Aufnahme nicht moeglich"); return; }
         toast(daten.start ? `${daten.title} vorgemerkt`
-                          : `Aufnahme laeuft: ${daten.title || kanalName}`);
+              : daten.stop ? `Nimmt auf bis Sendungsende: ${daten.title}`
+                           : `Aufnahme laeuft: ${daten.title || kanalName}`);
       } catch (err) { toast("Aufnahme nicht moeglich"); }
     },
 
@@ -2183,10 +2218,17 @@
     const laeuft = Programm.jetzt(kanal.name);
 
     const eintraege = [
-      { sym: "⏺", klasse: "rec", text: "Aufnehmen",
-        sub: laeuft ? `${escape(laeuft.title)} – der Anfang fehlt dann`
-                    : "ab jetzt, bis Sie die Aufnahme beenden",
-        tun: () => Aufnahmen.aufnehmen(kanal.name, laeuft) },
+      // Die Wahl gehoert hierher und nicht in eine Voreinstellung: beides
+      // ist sinnvoll, nur zu verschiedenen Gelegenheiten. Wer einen Film
+      // behalten will, moechte nicht um Mitternacht daran denken, die
+      // Aufnahme zu beenden; wer ein Fussballspiel mitschneidet, moechte
+      // nicht, dass sie in der Verlaengerung abbricht.
+      ...(laeuft ? [{ sym: "⏺", klasse: "rec", text: "Diese Sendung aufnehmen",
+                      sub: `${escape(laeuft.title)} – stoppt am Ende von selbst`,
+                      tun: () => Aufnahmen.aufnehmen(kanal.name, laeuft, true) }] : []),
+      { sym: "⏺", klasse: "rec", text: laeuft ? "Frei aufnehmen" : "Aufnehmen",
+        sub: "ab jetzt, bis Sie die Aufnahme beenden",
+        tun: () => Aufnahmen.aufnehmen(kanal.name, laeuft, false) },
       { sym: "★",
         text: kanal.favourite ? "Favorit aufheben" : "Als Favorit merken",
         sub: kanal.favourite ? "steht dann nicht mehr ganz oben"
@@ -2697,8 +2739,16 @@
   $("#btn-guide").addEventListener("click", () => Uebersicht.oeffnen());
   $("#guide-zu").addEventListener("click", () => Uebersicht.schliessen());
   $("#btn-rec").addEventListener("click", () => Aufnahmen.oeffnen());
+  // Zwei Knoepfe, zwei Absichten. Der obere endet mit der Sendung, der
+  // untere laeuft, bis jemand ihn beendet. Frueher gab es nur einen, und
+  // der konnte beides nicht auseinanderhalten.
+  $("#rec-frei").addEventListener("click", async () => {
+    await Aufnahmen.aufnehmen(current, Programm.jetzt(current), false);
+    Aufnahmen.schliessen();
+    Aufnahmen.punktPruefen();
+  });
   $("#rec-jetzt").addEventListener("click", async () => {
-    await Aufnahmen.aufnehmen(current, Programm.jetzt(current));
+    await Aufnahmen.aufnehmen(current, Programm.jetzt(current), true);
     // Aus dem Weg gehen: wer auf Aufnahme drueckt, will weitersehen, nicht
     // eine Liste anstarren. Der rote Punkt oben links bleibt als Beleg,
     // dass es laeuft, und fuehrt zurueck.
