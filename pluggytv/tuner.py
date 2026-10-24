@@ -32,8 +32,10 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import os
 import re
 import shutil
+import signal
 import io
 import subprocess
 import threading
@@ -370,6 +372,89 @@ class Tunerverwaltung:
         self._wache: threading.Thread | None = None
         self._sender: list[DvbSender] = []
         self.neu_laden()
+        self.verwaiste_loesen()
+
+    def verwaiste_loesen(self) -> int:
+        """Prozesse beenden, die den Tuner aus einem frueheren Lauf halten.
+
+        Stirbt das Portal hart - Absturz, Stromausfall, ein Neustart, der
+        nur den Python-Prozess trifft -, laufen dvbv5-zap und ffmpeg
+        weiter. Sie halten das Empfangsteil geoeffnet, und ab da scheitert
+        jedes Abstimmen an "Device or resource busy". Am 24.10.2026 hat
+        das einen Suchlauf des Anwenders lautlos ins Leere laufen lassen:
+        auf jeder Frequenz war das Geraet belegt, gefunden wurde nichts,
+        und im Protokoll stand kein Wort darueber. Auf einem verkauften
+        Geraet waere der Tuner damit bis zum naechsten Neustart tot.
+
+        **Erkannt wird nicht am Namen, sondern am offenen Geraet.** Ein
+        Prozess, der eine Datei unter /dev/dvb/adapter<N>/ offen hat,
+        haelt den Tuner - das ist nicht zu verwechseln. Nach Namen zu
+        suchen waere gefaehrlich: dieselbe Zeichenkette steht auch in
+        Kommandozeilen, die nur zufaellig danach aussehen, und hat in
+        diesem Projekt schon einmal die falsche Sitzung erwischt.
+
+        Nur eigene Prozesse: was einem anderen Benutzer gehoert, geht uns
+        nichts an, und ohne Rechte daran scheitert es ohnehin.
+        """
+        gefunden = self._halter_suchen()
+        if not gefunden:
+            return 0
+
+        for pid, name in gefunden:
+            log.warning("Verwaister Tunerprozess %s (PID %d) haelt "
+                        "Adapter %d - wird beendet", name, pid, self._adapter)
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError) as exc:
+                log.debug("SIGTERM an %d: %s", pid, exc)
+
+        # Kurz Zeit zum geordneten Aufhoeren, dann hart.
+        ende = time.monotonic() + 5.0
+        while time.monotonic() < ende and self._halter_suchen():
+            time.sleep(0.25)
+        for pid, name in self._halter_suchen():
+            log.warning("%s (PID %d) reagiert nicht - SIGKILL", name, pid)
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError) as exc:
+                log.debug("SIGKILL an %d: %s", pid, exc)
+        return len(gefunden)
+
+    def _halter_suchen(self) -> list[tuple[int, str]]:
+        """Eigene Prozesse, die eine Datei dieses Adapters offen haben."""
+        wurzel = Path("/proc")
+        if not wurzel.is_dir():
+            return []                       # kein Linux - nichts zu tun
+        gesucht = "/dev/dvb/adapter%d/" % self._adapter
+        eigen = os.getuid() if hasattr(os, "getuid") else None
+        ich = os.getpid()
+        halter: list[tuple[int, str]] = []
+
+        for eintrag in wurzel.iterdir():
+            if not eintrag.name.isdigit():
+                continue
+            pid = int(eintrag.name)
+            if pid == ich:
+                continue
+            try:
+                if eigen is not None and eintrag.stat().st_uid != eigen:
+                    continue
+                offen = list((eintrag / "fd").iterdir())
+            except OSError:
+                continue                    # schon weg oder nicht einsehbar
+            for fd in offen:
+                try:
+                    ziel = os.readlink(fd)
+                except OSError:
+                    continue
+                if ziel.startswith(gesucht):
+                    try:
+                        name = (eintrag / "comm").read_text().strip()
+                    except OSError:
+                        name = "?"
+                    halter.append((pid, name))
+                    break
+        return halter
 
     # --- Senderliste --------------------------------------------------------
 

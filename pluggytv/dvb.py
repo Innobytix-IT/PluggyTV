@@ -52,7 +52,11 @@ log = logging.getLogger(__name__)
 # einmal bei der Einrichtung; ein falsch bewerteter Sender aergert jeden
 # Abend.
 ABSTIMM_SEKUNDEN = 12
-ABSTIMM_DECKEL = 25
+
+#: Wie viel laenger als die Messdauer gewartet wird, bevor dvbv5-zap als
+#: haengend gilt. Ein fester Deckel ging nicht mehr, seit es zwei
+#: Messdauern gibt - vier Sekunden zum Sondieren, zwoelf zum Messen.
+ABSTIMM_ZUGABE = 13
 
 #: Ab hier traegt deutsches DVB-T2 HD (256QAM) ein stabiles Bild.
 CN_GUT = 17.0
@@ -85,13 +89,93 @@ CN_GRENZE = 10.0
 #: darueber bricht sichtbar auf - daher die Schwelle dicht am Nullpunkt.
 PER_GRENZE = 0.001
 
-#: Die deutschen DVB-T2-Kanaele. Oberhalb 694 MHz wurde das Band dem
+#: Wie lange eine Frequenz nur SONDIERT wird: rastet hier ueberhaupt
+#: etwas ein? Vier Sekunden reichen dafuer; richtig gemessen wird nur,
+#: was diese Huerde nimmt.
+SONDIER_SEKUNDEN = 4
+
+
+@dataclasses.dataclass(frozen=True)
+class Abstimmung:
+    """Alles, was zum Abstimmen einer Frequenz noetig ist.
+
+    Terrestrisch genuegen Frequenz und Bandbreite - Modulation und
+    Coderate stehen im Signal selbst, die findet der Demodulator allein.
+
+    Im Kabel ist das anders: **Symbolrate und Modulation stehen nirgends
+    im Signal.** Wer sie nicht mitgibt, bekommt kein Einrasten, egal wie
+    gut die Leitung ist. Genau daran waere der Kabelweg bisher
+    gescheitert - er schrieb nur Frequenz und Bandbreite in die
+    Kanaldatei, und das ist fuer DVB-C unvollstaendig.
+    """
+
+    frequenz_hz: int
+    bandbreite_hz: int = 8_000_000
+    symbolrate: int | None = None
+    modulation: str | None = None
+
+    @property
+    def mhz(self) -> int:
+        return _in_mhz(self.frequenz_hz)
+
+
+def _in_mhz(hertz: int) -> int:
+    """Hertz als ganze Megahertz, kaufmaennisch gerundet.
+
+    Nicht round(): das rundet die Haelfte zur geraden Zahl. Die
+    VHF-Kanaele liegen auf halben Megahertz, und damit wuerde die
+    Anzeige 178, 184, 192, 198, 206 lauten statt 178, 185, 192, 199,
+    206 - ein unregelmaessiger Sprung, mitten im Antennenausrichten.
+    """
+    return int(hertz / 1_000_000 + 0.5)
+
+
+#: VHF-Band III, Kanal 5 bis 12. In Deutschland leer, in Skandinavien,
+#: Tschechien, Irland und Italien aber belegt - und zwar mit SIEBEN MHz
+#: Bandbreite, nicht acht. Wer das verwechselt, rastet nicht ein.
+ABSTIMMUNGEN_VHF = [Abstimmung(hz, 7_000_000)
+                    for hz in range(177_500_000, 230_000_000, 7_000_000)]
+
+#: UHF, Kanal 21 bis 48. Oberhalb 694 MHz wurde das Band europaweit dem
 #: Mobilfunk zugeschlagen; was darueber liegt, braucht niemand mehr zu
 #: durchsuchen.
-FREQUENZEN_T2 = [f * 1_000_000 for f in range(474, 698, 8)]
+ABSTIMMUNGEN_UHF = [Abstimmung(hz, 8_000_000)
+                    for hz in range(474_000_000, 698_000_000, 8_000_000)]
 
-#: Kabel liegt dichter und beginnt tiefer, 8-MHz-Raster wie ueblich.
-FREQUENZEN_C = [f * 1_000_000 for f in range(114, 450, 8)]
+#: Terrestrisch, europaweit. UHF zuerst, weil dort die meisten Laender
+#: senden: wer die Antenne ausrichtet und zusieht, soll nicht erst acht
+#: leere VHF-Kanaele abwarten muessen.
+ABSTIMMUNGEN_TERRESTRISCH = ABSTIMMUNGEN_UHF + ABSTIMMUNGEN_VHF
+
+#: Kabel, 8-MHz-Raster von 114 bis 858 MHz. Die europaeischen Netze
+#: belegen davon unterschiedlich viel und sitzen nicht alle genau auf
+#: diesem Raster - deutsche Netze liegen etwa auf 113 statt 114 MHz. Das
+#: ist unkritisch: ein DVB-C-Demodulator faengt einen Versatz von
+#: einigen hundert Kilohertz selbst ab. Die alte Liste endete bei 450 MHz
+#: und haette die obere Haelfte jedes deutschen Kabelnetzes uebersehen.
+FREQUENZEN_KABEL = list(range(114_000_000, 866_000_000, 8_000_000))
+
+#: Die Kombinationen aus Symbolrate und Modulation, die in europaeischen
+#: Kabelnetzen vorkommen. 6900 kBd ist die deutsche Einstellung, 6875 kBd
+#: die im uebrigen Europa verbreitete; die Modulation ist fast ueberall
+#: 256QAM und in aelteren Netzen 64QAM.
+#:
+#: Innerhalb EINES Netzes fahren alle Multiplexe dieselbe Kombination.
+#: Deshalb merkt sich der Suchlauf die erste, die einrastet, und probiert
+#: sie danach zuerst - sonst waere jede Frequenz vier Versuche wert.
+KABEL_VARIANTEN = ((6_900_000, "QAM/256"),
+                   (6_875_000, "QAM/256"),
+                   (6_875_000, "QAM/64"),
+                   (6_900_000, "QAM/64"))
+
+
+def abstimmungen_fuer(system: str) -> list[list[Abstimmung]]:
+    """Je Frequenz die Varianten, die der Reihe nach probiert werden."""
+    if "DVBC" in system:
+        return [[Abstimmung(hz, 8_000_000, rate, art)
+                 for rate, art in KABEL_VARIANTEN]
+                for hz in FREQUENZEN_KABEL]
+    return [[eine] for eine in ABSTIMMUNGEN_TERRESTRISCH]
 
 #: Was in der Senderliste als Gruppe erscheint.
 GRUPPE = {"DVBT2": "Antenne", "DVBT": "Antenne", "DVBC/ANNEX_A": "Kabel"}
@@ -165,6 +249,11 @@ class Messwert:
     cn_db_hoch: float | None = None
     #: Wie viele Statuszeilen die Messung umfasste - nur zur Einordnung.
     proben: int | None = None
+    #: Womit diese Frequenz eingerastet ist. Im Kabel entscheidend: der
+    #: anschliessende Sendersuchlauf braucht dieselbe Symbolrate und
+    #: Modulation, sonst findet er auf einer messbar guten Frequenz
+    #: nichts.
+    abstimmung: "Abstimmung | None" = None
     #: Wie lange gemessen wurde, in Sekunden.
     sekunden: float | None = None
 
@@ -184,7 +273,7 @@ class Messwert:
 
     @property
     def mhz(self) -> int:
-        return round(self.frequenz_hz / 1_000_000)
+        return _in_mhz(self.frequenz_hz)
 
     @property
     def urteil(self) -> str:
@@ -324,54 +413,119 @@ def firmware_fehlt() -> str:
     return ""
 
 
-def _kanaldatei(frequenz_hz: int, system: str,
-                bandbreite: int = 8_000_000) -> str:
-    return ("[x]\n"
-            f"\tDELIVERY_SYSTEM = {system}\n"
-            f"\tFREQUENCY = {frequenz_hz}\n"
-            f"\tBANDWIDTH_HZ = {bandbreite}\n"
-            "\tINVERSION = AUTO\n")
+def _kanaldatei(abstimmung: Abstimmung, system: str) -> str:
+    """Eine Kanaldatei im DVBv5-Format, wie dvbv5-zap sie erwartet."""
+    zeilen = ["[x]",
+              f"\tDELIVERY_SYSTEM = {system}",
+              f"\tFREQUENCY = {abstimmung.frequenz_hz}",
+              f"\tBANDWIDTH_HZ = {abstimmung.bandbreite_hz}",
+              "\tINVERSION = AUTO"]
+    if abstimmung.symbolrate:
+        zeilen.append(f"\tSYMBOL_RATE = {abstimmung.symbolrate}")
+    if abstimmung.modulation:
+        zeilen.append(f"\tMODULATION = {abstimmung.modulation}")
+    return "\n".join(zeilen) + "\n"
 
 
-def signal_messen(frequenzen: list[int], system: str = "DVBT2",
-                  adapter: int = 0, on_progress=None) -> list[Messwert]:
+def signal_messen(system: str = "DVBT2", adapter: int = 0, on_progress=None,
+                  varianten: list[list[Abstimmung]] | None = None
+                  ) -> list[Messwert]:
     """Jede Frequenz anstimmen und Guete zurueckgeben.
 
     Das ist der Einrichtungsassistent in seiner nuetzlichsten Form: Wer
     die Antenne ausrichtet und dabei zusieht, wie C/N von 8 auf 17 steigt,
     findet die richtige Stelle in Minuten statt in Stunden.
+
+    Zwei Durchgaenge, und der Grund dafuer ist Zeit. Europaweit sind es
+    36 terrestrische Frequenzen und 94 im Kabel, und im Kabel muessen je
+    Frequenz bis zu vier Kombinationen aus Symbolrate und Modulation
+    probiert werden - alles mit voller Messdauer waere knapp eine Stunde.
+
+    Deshalb wird erst nur SONDIERT: rastet hier ueberhaupt etwas ein?
+    Vier Sekunden je Versuch. Nur was diese Huerde nimmt, wird danach mit
+    voller Dauer GEMESSEN. Die Zahlen, die der Anwender zu sehen bekommt,
+    stammen immer aus dem zweiten Durchgang.
+
+    Im Kabel kommt ein zweiter Spareffekt dazu: innerhalb EINES Netzes
+    fahren alle Multiplexe dieselbe Symbolrate und Modulation. Die
+    Kombination, die zuerst einrastet, wird danach zuerst probiert -
+    ab dem ersten Treffer ist es wieder ein Versuch je Frequenz.
     """
+    if varianten is None:
+        varianten = abstimmungen_fuer(system)
+
     ergebnis: list[Messwert] = []
+    treffer: list[Abstimmung] = []
+    bewaehrt: Abstimmung | None = None
+
     with tempfile.TemporaryDirectory(prefix="pluggytv-dvb-") as ordner:
         datei = Path(ordner) / "kanal.conf"
-        for nr, frequenz in enumerate(frequenzen, 1):
-            datei.write_text(_kanaldatei(frequenz, system), encoding="utf-8")
-            wert = _eine_frequenz(datei, adapter, frequenz)
+
+        def anstimmen(eine: Abstimmung, sekunden: int) -> Messwert:
+            datei.write_text(_kanaldatei(eine, system), encoding="utf-8")
+            return _eine_frequenz(datei, adapter, eine, sekunden)
+
+        # Erster Durchgang: sondieren.
+        for nr, gruppe in enumerate(varianten, 1):
+            wert = None
+            for eine in _bewaehrtes_zuerst(gruppe, bewaehrt):
+                wert = anstimmen(eine, SONDIER_SEKUNDEN)
+                if wert.eingerastet:
+                    bewaehrt = eine
+                    treffer.append(eine)
+                    break
+            if wert is None:
+                continue
+            if not wert.eingerastet:
+                ergebnis.append(wert)
+            if on_progress:
+                on_progress(wert, nr, len(varianten))
+
+        # Zweiter Durchgang: messen, was eingerastet ist.
+        gesamt = len(varianten) + len(treffer)
+        for lfd, eine in enumerate(treffer, 1):
+            wert = anstimmen(eine, ABSTIMM_SEKUNDEN)
             ergebnis.append(wert)
             if on_progress:
-                on_progress(wert, nr, len(frequenzen))
+                on_progress(wert, len(varianten) + lfd, gesamt)
+
     return ergebnis
 
 
-def _eine_frequenz(datei: Path, adapter: int, frequenz: int) -> Messwert:
+def _bewaehrtes_zuerst(gruppe: list[Abstimmung],
+                       bewaehrt: Abstimmung | None) -> list[Abstimmung]:
+    """Die Kombination, die schon einmal einrastete, nach vorn holen."""
+    if bewaehrt is None:
+        return gruppe
+    passt = [eine for eine in gruppe
+             if eine.symbolrate == bewaehrt.symbolrate
+             and eine.modulation == bewaehrt.modulation]
+    return passt + [eine for eine in gruppe if eine not in passt]
+
+
+def _eine_frequenz(datei: Path, adapter: int, abstimmung: Abstimmung,
+                   sekunden: int = ABSTIMM_SEKUNDEN) -> Messwert:
+    frequenz = abstimmung.frequenz_hz
     try:
         lauf = subprocess.run(
             ["dvbv5-zap", "-a", str(adapter), "-f", "0", "-c", str(datei),
-             "-t", str(ABSTIMM_SEKUNDEN), "-o", "/dev/null", "x"],
-            capture_output=True, text=True, timeout=ABSTIMM_DECKEL)
+             "-t", str(sekunden), "-o", "/dev/null", "x"],
+            capture_output=True, text=True,
+            timeout=sekunden + ABSTIMM_ZUGABE)
     except subprocess.TimeoutExpired:
-        return Messwert(frequenz, False)
+        return Messwert(frequenz, False, abstimmung=abstimmung)
     except (subprocess.SubprocessError, OSError) as exc:
         log.debug("dvbv5-zap auf %d Hz: %s", frequenz, exc)
-        return Messwert(frequenz, False)
+        return Messwert(frequenz, False, abstimmung=abstimmung)
 
     return messwert_aus_text(frequenz,
                              (lauf.stdout or "") + (lauf.stderr or ""),
-                             float(ABSTIMM_SEKUNDEN))
+                             float(sekunden), abstimmung)
 
 
 def messwert_aus_text(frequenz: int, text: str,
-                      sekunden: float | None = None) -> Messwert:
+                      sekunden: float | None = None,
+                      abstimmung: Abstimmung | None = None) -> Messwert:
     """Die Statuszeilen von dvbv5-zap zu einem Urteil verdichten.
 
     ``sekunden`` ist die Dauer der Messung. Ohne sie laesst sich der
@@ -382,7 +536,7 @@ def messwert_aus_text(frequenz: int, text: str,
     ohne eine Antenne zu brauchen - siehe tests/test_signalurteil.py.
     """
     if "Lock" not in text:
-        return Messwert(frequenz, False)
+        return Messwert(frequenz, False, abstimmung=abstimmung)
 
     # Nur eingerastete Statuszeilen auswerten.
     #
@@ -441,16 +595,22 @@ def messwert_aus_text(frequenz: int, text: str,
     stand = [int(z) for z in re.findall(r"UCB= *([0-9]+)", text)]
     zuwachs = (sum(max(0, b - a) for a, b in zip(stand, stand[1:]))
                if len(stand) >= 2 else None)
-    return Messwert(frequenz, True,
-                    _kleinste_zahl(text, r"Signal= *([0-9.]+)%"),
-                    _kleinste_zahl(text, r"C/N= *([0-9.]+)dB"),
-                    per,
-                    stand[-1] if stand else None,
-                    schlechteste,
-                    zuwachs,
-                    _groesste_zahl(text, r"C/N= *([0-9.]+)dB"),
-                    len(stand) or None,
-                    sekunden)
+    # Bewusst mit Schluesselwoertern: die Felder sind an einem Tag von
+    # sieben auf zwoelf gewachsen, und beim elften hat die Reihenfolge
+    # zugeschlagen - sekunden landete in abstimmung und umgekehrt. Die
+    # Tests haben es gefangen, die Stelle war trotzdem unnoetig scharf.
+    return Messwert(frequenz_hz=frequenz,
+                    eingerastet=True,
+                    signal_prozent=_kleinste_zahl(text, r"Signal= *([0-9.]+)%"),
+                    cn_db=_kleinste_zahl(text, r"C/N= *([0-9.]+)dB"),
+                    per=per,
+                    ucb=stand[-1] if stand else None,
+                    qualitaet=schlechteste,
+                    ucb_zuwachs=zuwachs,
+                    cn_db_hoch=_groesste_zahl(text, r"C/N= *([0-9.]+)dB"),
+                    proben=len(stand) or None,
+                    abstimmung=abstimmung,
+                    sekunden=sekunden)
 
 
 def _groesste_zahl(text: str, muster: str) -> float | None:
@@ -487,7 +647,8 @@ def _letzte_zahl(text: str, muster: str) -> float | None:
         return None
 
 
-def suchlauf(system: str = "DVBT2", frequenzen: list[int] | None = None,
+def suchlauf(system: str = "DVBT2",
+             varianten: list[list[Abstimmung]] | None = None,
              adapter: int = 0, on_progress=None,
              conf_ziel: Path | None = None) -> tuple[list[dict], str]:
     """Sender suchen und als Eintraege fuer die Senderliste zurueckgeben.
@@ -506,10 +667,7 @@ def suchlauf(system: str = "DVBT2", frequenzen: list[int] | None = None,
     if not gut:
         return [], meldung
 
-    if frequenzen is None:
-        frequenzen = FREQUENZEN_C if "DVBC" in system else FREQUENZEN_T2
-
-    messwerte = signal_messen(frequenzen, system, adapter, on_progress)
+    messwerte = signal_messen(system, adapter, on_progress, varianten)
     brauchbar = [m for m in messwerte if m.taugt]
     schwach = [m for m in messwerte if m.eingerastet and not m.taugt]
 
@@ -528,15 +686,16 @@ Auf {bester.mhz} MHz ist etwas zu empfangen, aber zu verrauscht. Antenne hoeher 
         return [], """Keine Frequenz liefert Empfang
 Ist die Antenne angeschlossen? Und gibt es am Ort ueberhaupt DVB-Empfang?"""
 
-    sender = _durchsuchen([m.frequenz_hz for m in brauchbar], system, adapter,
-                          conf_ziel)
+    sender = _durchsuchen([m.abstimmung for m in brauchbar
+                           if m.abstimmung is not None],
+                          system, adapter, conf_ziel)
     if not sender:
         return [], """Sendertabelle nicht lesbar
 Signal ist da, reicht aber nicht zum Entziffern. Das deutet auf zu schwachen oder gestoerten Empfang hin."""
     return sender, ""
 
 
-def _durchsuchen(frequenzen: list[int], system: str, adapter: int,
+def _durchsuchen(abstimmungen: list[Abstimmung], system: str, adapter: int,
                  conf_ziel: Path | None = None) -> list[dict]:
     """dvbv5-scan auf den tragfaehigen Frequenzen laufen lassen.
 
@@ -549,8 +708,9 @@ def _durchsuchen(frequenzen: list[int], system: str, adapter: int,
     with tempfile.TemporaryDirectory(prefix="pluggytv-scan-") as ordner:
         eingabe = Path(ordner) / "start.conf"
         ausgabe = Path(ordner) / "sender.conf"
-        eingabe.write_text("".join(_kanaldatei(f, system) for f in frequenzen),
-                           encoding="utf-8")
+        eingabe.write_text(
+            "".join(_kanaldatei(eine, system) for eine in abstimmungen),
+            encoding="utf-8")
         try:
             subprocess.run(["dvbv5-scan", "-a", str(adapter), "-T", "3",
                             "-o", str(ausgabe), str(eingabe)],
