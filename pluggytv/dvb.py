@@ -547,7 +547,22 @@ def messwert_aus_text(frequenz: int, text: str,
     # zweiten "20.5 dB - gut", bei unveraenderter Antenne. Der Unterschied
     # war keine Schwankung der Luft, sondern eine Zeile aus der
     # Abstimmphase.
-    text = "\n".join(z for z in text.splitlines() if "Lock" in z)
+    eingerastet = [z for z in text.splitlines() if "Lock" in z]
+
+    # Die ERSTE eingerastete Zeile ebenfalls weglassen.
+    #
+    # Sie steht zwar schon auf "Lock", aber die Schaetzung des
+    # Demodulators ist darin noch nicht eingeschwungen. Am 24.10.2026
+    # meldete sie auf 482 MHz C/N 2,0 dB, waehrend dieselbe Messung
+    # 28,7 dB als besten Wert sah - ein Sprung um 26 dB in zwanzig
+    # Sekunden. So schwankt keine Antenne; das ist Einschwingen.
+    #
+    # Weil hier der schlechteste Wert zaehlt, haette genau diese Zeile
+    # jede Messung verdorben. Nur wenn ohnehin wenig Zeilen da sind,
+    # bleibt sie stehen - lieber ein unsicherer Wert als gar keiner.
+    if len(eingerastet) >= 3:
+        eingerastet = eingerastet[1:]
+    text = "\n".join(eingerastet)
     # PER kommt in ZWEI Formen: "PER= 0" bei sauberem Empfang und
     # "PER= 58.6x10^-3" bei Stoerungen. Der erste Versuch am 24.10.2026
     # verlangte die Zehnerpotenz - und schrieb dazu noch einen doppelten

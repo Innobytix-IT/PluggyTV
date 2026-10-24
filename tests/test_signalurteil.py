@@ -55,7 +55,10 @@ def zeilen(*werte: tuple[float, int, str, str]) -> str:
 #
 # Wortgetreu die sechs Zeilen von 506 MHz, 24.10.2026 gegen 11:20 Uhr,
 # gemessen waehrend TF1 auf dem Fernseher grau blieb. Zwoelf Sekunden lang.
-tf1 = zeilen((19.02, 675097, "0",          "Good"),
+# Die erste Zeile ist die EINSCHWINGZEILE: schon "Lock", aber die
+# Schaetzung des Demodulators steht noch nicht. Sie gehoert verworfen.
+tf1 = zeilen(( 2.00, 675097, "0",          "Good"),
+             (19.02, 675097, "0",          "Good"),
              (18.73, 675104, "5.86x10^-3", "Good"),
              (18.59, 675220, "109x10^-3",  "Poor"),
              (19.49, 675266, "0",          "Good"),
@@ -71,6 +74,8 @@ pruefe("das schlechteste Urteil des Werkzeugs zaehlt",
        m.qualitaet == "Poor", repr(m.qualitaet))
 pruefe("das niedrigste C/N zaehlt",
        m.cn_db is not None and abs(m.cn_db - 18.59) < 1e-9, repr(m.cn_db))
+pruefe("aber nicht die Einschwingzeile mit ihren 2 dB",
+       m.cn_db is not None and m.cn_db > 10, repr(m.cn_db))
 pruefe("der UCB-Zuwachs wird gezaehlt, nicht der Stand",
        m.ucb_zuwachs == 199, repr(m.ucb_zuwachs))
 pruefe("die Rate kommt von der Uhr, nicht von der Zahl der Zeilen",
@@ -107,7 +112,8 @@ pruefe("ein Einbruch in der Mitte genuegt fuer gestoert",
 #
 # PER meldet durchgehend 0 und das Werkzeug sagt "Good" - aber Bloecke
 # gehen verloren. Jeder davon ist ein sichtbares Loch im Bild.
-stiller_verlust = zeilen((21.0, 4000, "0", "Good"),
+stiller_verlust = zeilen(( 2.0, 4000, "0", "Good"),
+                         (21.0, 4000, "0", "Good"),
                          (21.0, 4055, "0", "Good"),
                          (21.0, 4120, "0", "Good"))
 w = messwert_aus_text(500_000_000, stiller_verlust, 6.0)
@@ -123,7 +129,8 @@ pruefe("und zwar mit dem richtigen Zuwachs", w.ucb_zuwachs == 120,
 # einen halben Block je Sekunde, eine andere mehrere hundert. Das erste ist
 # gelegentliches Stocken, das zweite ist kein Bild mehr - und wer eine
 # Antenne ausrichtet, braucht genau diesen Unterschied.
-stocken = zeilen((20.4, 5000, "0", "Good"),
+stocken = zeilen(( 2.0, 5000, "0", "Good"),
+                 (20.4, 5000, "0", "Good"),
                  (20.6, 5003, "0", "Good"),
                  (20.5, 5006, "0", "Good"))
 s = messwert_aus_text(482_000_000, stocken, 12.0)
