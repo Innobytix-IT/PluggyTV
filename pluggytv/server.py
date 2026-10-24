@@ -42,7 +42,7 @@ from .config import Config, app_dir
 from .display import DisplayController, Mode
 from .security import (COOKIE_NAME, SecurityManager, client_address,
                        require_origin, require_session, same_origin)
-from .tuner import Tunerverwaltung
+from .tuner import Tunerverwaltung, liste_tragfaehig
 from .tv import TvService
 
 log = logging.getLogger(__name__)
@@ -899,8 +899,8 @@ def create_app(config: Config,
             return flask.jsonify(error=grund), 409
 
         liste = ordner / "index.m3u8"
-        for _ in range(60):          # bis zu 15 Sekunden
-            if liste.exists() and liste.stat().st_size > 0:
+        for _ in range(100):         # bis zu 25 Sekunden
+            if liste_tragfaehig(liste):
                 break
             time.sleep(0.25)
         else:
@@ -982,6 +982,61 @@ def create_app(config: Config,
             sender, hinweis = dvb_modul.suchlauf(
                 system, on_progress=melden,
                 conf_ziel=app_dir() / "dvb-sender.conf")
+
+            # Danach IMMER auch die aeltere Norm - nicht nur, wenn DVB-T2
+            # leer blieb.
+            #
+            # Am 24.10.2026 in Offenburg gemessen: auf DVB-T2 rasteten zwei
+            # Multiplexe ein, die Sendertabelle war aber nicht lesbar -
+            # deutsches DVB-T2 faehrt 256QAM und lag mit 20,2 dB genau auf
+            # der Kante. Auf DVB-T dagegen, der Norm, die Frankreich noch
+            # benutzt, standen **22 Sender** bereit: das komplette TNT-
+            # Bouquet inklusive der elsaessischen Regionalfenster.
+            #
+            # Mein erster Entwurf sprang nur ein, wenn DVB-T2 GAR NICHTS
+            # lieferte. Das reichte nicht: im selben Versuch kamen 17
+            # DVB-T2-Eintraege zustande, sechs davon ohne lesbaren Namen,
+            # weil das Signal mit 16,9 dB auf der Kante lag. Der Lauf galt
+            # damit als erfolgreich, der zweite unterblieb - und die 22
+            # franzoesischen Sender blieben unsichtbar.
+            #
+            # Im Grenzgebiet will man beide Normen. Die paar Minuten fallen
+            # einmal bei der Einrichtung an; eine Box, die die Haelfte der
+            # empfangbaren Sender verschweigt, aergert jeden Tag.
+            haupt_conf = app_dir() / "dvb-sender.conf"
+            if system == "DVBT2":
+                zweite_conf = app_dir() / "dvb-sender-dvbt.conf"
+                _broadcast_all({"t": "dvb-scan", "phase": "start"})
+                weitere, hinweis_t = dvb_modul.suchlauf(
+                    "DVBT", on_progress=melden, conf_ziel=zweite_conf)
+                if weitere:
+                    sender = sender + weitere
+                    hinweis = ""          # gefunden ist gefunden
+
+                    # Die zweite Kanaldatei an die erste anhaengen.
+                    #
+                    # Ohne das kennt die Tunerverwaltung die neuen Sender
+                    # nur dem NAMEN nach: neu_laden() liest genau eine
+                    # Datei, und dvbv5-zap stimmt mit derselben ab. Am
+                    # 24.10.2026 standen deshalb 22 franzoesische Sender in
+                    # der Liste, und jeder Versuch, einen davon zu sehen,
+                    # endete mit "Sender vergibt gerade keinen Platz" -
+                    # PluggyTV wusste den Namen, aber nicht die Frequenz.
+                    #
+                    # Zusammenfuehren geht, weil jeder Eintrag seine Norm
+                    # selbst mitbringt (DELIVERY_SYSTEM). Eine gemischte
+                    # Datei ist fuer dvbv5-zap voellig in Ordnung.
+                    try:
+                        zusatz = zweite_conf.read_text(encoding="utf-8")
+                        with haupt_conf.open("a", encoding="utf-8") as ziel:
+                            ziel.write("\n" + zusatz)
+                    except OSError as exc:
+                        log.warning("Kanaldateien nicht zusammenfuehrbar: %s",
+                                    exc)
+                elif not sender:
+                    # Beide leer: der Hinweis von DVB-T2 ist der
+                    # brauchbarere, denn in Deutschland ist das die Norm.
+                    hinweis = hinweis or hinweis_t
 
             uebernommen = 0
             if sender:

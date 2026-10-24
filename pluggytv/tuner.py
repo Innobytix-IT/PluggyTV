@@ -34,6 +34,7 @@ import dataclasses
 import logging
 import re
 import shutil
+import io
 import subprocess
 import threading
 import time
@@ -58,6 +59,18 @@ SEGMENTE_IN_LISTE = 6
 
 #: So lange darf das Abstimmen dauern, bevor wir aufgeben.
 ABSTIMM_DECKEL = 25
+
+
+def liste_tragfaehig(liste: Path) -> bool:
+    """Nennt diese Abspielliste schon ein fertiges Segment?
+
+    Die Kopfzeilen allein genuegen nicht. Ein Abspieler braucht einen
+    #EXTINF-Eintrag, sonst hat er nichts zu holen.
+    """
+    try:
+        return "#EXTINF" in liste.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return False
 
 
 def kennung(name: str) -> str:
@@ -130,6 +143,12 @@ class _Strom:
         self._adapter = adapter
         self._zap: subprocess.Popen | None = None
         self._ffmpeg: subprocess.Popen | None = None
+        #: Wohin dvbv5-zap und ffmpeg ihre Fehler schreiben.
+        #:
+        #: NEBEN den Arbeitsordner, nicht hinein: die Segment-Route liefert
+        #: jede Datei aus, die dort liegt.
+        self._fehlerdatei = ordner.parent / (ordner.name + ".fehler.log")
+        self._fehlerziel = None
         self.beruehrt = time.monotonic()
 
     # --- Leben und Sterben --------------------------------------------------
@@ -140,11 +159,45 @@ class _Strom:
         for alt in self.ordner.glob("*"):
             alt.unlink(missing_ok=True)
 
+        # Beide Prozesse schreiben ihre Fehler in DIESELBE Datei.
+        #
+        # Vorher ging beides nach /dev/null. Am 24.10.2026 brach der Strom
+        # von "ONE HD" zweimal nach 15 bis 25 Sekunden ab, und im Protokoll
+        # stand nur "unerwartet beendet" - kein Wort darueber, woran. Das
+        # ist derselbe Fehler, der am selben Tag schon beim Recorder eine
+        # Diagnose gekostet hat: wer die Fehlerausgabe wegwirft, sucht
+        # hinterher im Dunkeln.
+        #
+        # Gemeinsame Datei mit Absicht: die beiden haengen in einer
+        # Rohrleitung, und ihre Meldungen gehoeren in der Reihenfolge
+        # gelesen, in der sie entstanden sind.
+        try:
+            self._fehlerziel = io.open(self._fehlerdatei, "wb")
+        except OSError:
+            self._fehlerziel = None
+        fehler_hin = self._fehlerziel or subprocess.DEVNULL
+
         try:
             self._zap = subprocess.Popen(
+                # Kleines -p, nicht grosses -P. Der Unterschied ist der
+                # ganze Multiplex gegen einen Sender:
+                #
+                #   -P, --all-pids   don't filter any pids
+                #   -p, --pat        add pat and pmt to TS recording
+                #
+                # Mit -P lief am 24.10.2026 das komplette Buendel durch die
+                # Leitung. ffmpeg sah ueber zwanzig Spuren, darunter eine
+                # ohne brauchbare Tonparameter, und brach beim Dateikopf ab:
+                # "sample rate not set ... Error initializing output stream
+                # 0:20". Schlimmer noch waere der stille Fall gewesen - die
+                # erste Bildspur im Buendel muss nicht die des gewaehlten
+                # Senders sein.
+                #
+                # -p filtert auf den Dienst und legt PAT und PMT bei, damit
+                # ffmpeg die Programmstruktur ueberhaupt lesen kann.
                 ["dvbv5-zap", "-a", str(self._adapter), "-c", str(self._conf),
-                 "-o", "-", "-P", self.sender.name],
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                 "-o", "-", "-p", self.sender.name],
+                stdout=subprocess.PIPE, stderr=fehler_hin)
         except (OSError, subprocess.SubprocessError) as exc:
             return f"Abstimmen nicht moeglich: {exc}"
 
@@ -152,7 +205,63 @@ class _Strom:
             self._ffmpeg = subprocess.Popen(
                 ["ffmpeg", "-hide_banner", "-loglevel", "error",
                  "-fflags", "+genpts", "-i", "pipe:0",
-                 "-c", "copy",
+                 # Nur Bild und Ton uebernehmen - keine Untertitel, keine
+                 # Datenspuren.
+                 #
+                 # Ohne diese Zeile stirbt der Strom, BEVOR ein einziges
+                 # Bild fliesst. Ein deutscher DVB-T2-Multiplex fuehrt
+                 # Untertitel mit; ffmpeg versucht sie beim Umpacken als
+                 # WebVTT in die HLS-Ausgabe zu schreiben und scheitert am
+                 # Dateikopf. Am 24.10.2026 aufgezeichnet:
+                 #
+                 #   [webvtt] Exactly one WebVTT stream is needed.
+                 #   Could not write header for output file #0
+                 #   (incorrect codec parameters ?): Invalid argument
+                 #   Error initializing output stream 0:2
+                 #
+                 # Das betrifft jeden Sender mit Untertiteln, auch bei
+                 # bestem Empfang - und erklaert, warum die DVB-Wiedergabe
+                 # nie abgenommen werden konnte.
+                 #
+                 # Nur die ERSTE Tonspur - 0:a:0, nicht 0:a.
+                 #
+                 # Hier stand zuerst "alle Tonspuren, Mehrsprachigkeit ist
+                 # bei Antennenfernsehen die Regel". Die Messung vom
+                 # 24.10.2026 hat das widerlegt: TF1 fuehrt drei
+                 # E-AC-3-Spuren mit, und eine davon liefert nichts
+                 # Dekodierbares. ffmpeg bleibt daran haengen, und die
+                 # ganze Ausgabe steht - in 42 Sekunden entstand kein
+                 # einziges Segment. Drei Varianten gegeneinander gemessen:
+                 #
+                 #   alle Tonspuren   ->  0 Segmente
+                 #   nur die erste    ->  7 Segmente
+                 #
+                 # Eine Sprache, die laeuft, ist besser als drei, die
+                 # stehen. Mehrsprachigkeit braucht eine Spurauswahl, die
+                 # defekte Spuren ueberspringt - das ist eigene Arbeit und
+                 # gehoert nicht in diese Zeile.
+                 "-map", "0:v:0", "-map", "0:a:0", "-sn", "-dn",
+                 # Bild durchreichen, Ton neu kodieren - dieselbe
+                 # Entscheidung wie im Recorder, aus einem zweiten Grund.
+                 #
+                 # DVB liefert den Ton als "aac_latm", also AAC in
+                 # LATM-Rahmen. Das ist im Transportstrom ueblich, im
+                 # Browser aber unspielbar: HLS erwartet ADTS. Am
+                 # 24.10.2026 an einem echten Segment nachgemessen:
+                 #
+                 #   codec_name=hevc      1920x1080
+                 #   codec_name=aac_latm  48000 Hz
+                 #
+                 # Neu kodiert liegt eine feste, spielbare Form vor - und
+                 # jeder Wechsel der Tonkonfiguration mitten im Programm
+                 # wird dabei eingeebnet, was im Recorder schon einmal eine
+                 # ganze Aufnahme gekostet hat.
+                 #
+                 # Beim BILD bleibt es bei "copy": neu zu kodieren waere auf
+                 # dieser Hardware unbezahlbar. Sendet der Multiplex HEVC,
+                 # braucht die Box eine Grafik, die HEVC dekodiert.
+                 "-c:v", "copy",
+                 "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
                  "-f", "hls",
                  "-hls_time", str(SEGMENT_SEKUNDEN),
                  "-hls_list_size", str(SEGMENTE_IN_LISTE),
@@ -160,7 +269,7 @@ class _Strom:
                  "-hls_segment_filename", str(self.ordner / "s%05d.ts"),
                  str(self.ordner / "index.m3u8")],
                 stdin=self._zap.stdout, stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL)
+                stderr=fehler_hin)
         except (OSError, subprocess.SubprocessError) as exc:
             self.stoppen()
             return f"Umpacken nicht moeglich: {exc}"
@@ -174,6 +283,21 @@ class _Strom:
                  self.sender.name, self.sender.mhz)
         return ""
 
+    def fehlertext(self, zeilen: int = 4) -> str:
+        """Die letzten Worte von dvbv5-zap und ffmpeg.
+
+        Wird gelesen, BEVOR stoppen() aufraeumt - danach ist die Datei
+        weg. Ein Strom, der von selbst endet, hat fast immer hier
+        hinterlassen, warum.
+        """
+        try:
+            roh = self._fehlerdatei.read_text(encoding="utf-8",
+                                              errors="replace")
+        except OSError:
+            return ""
+        zeilenliste = [z.strip() for z in roh.splitlines() if z.strip()]
+        return " | ".join(zeilenliste[-zeilen:])
+
     def stoppen(self) -> None:
         for prozess in (self._ffmpeg, self._zap):
             if prozess is None or prozess.poll() is not None:
@@ -184,6 +308,13 @@ class _Strom:
             except subprocess.TimeoutExpired:
                 prozess.kill()
         self._ffmpeg = self._zap = None
+        if self._fehlerziel is not None:
+            try:
+                self._fehlerziel.close()
+            except OSError:
+                pass
+            self._fehlerziel = None
+        self._fehlerdatei.unlink(missing_ok=True)
         shutil.rmtree(self.ordner, ignore_errors=True)
         log.info("DVB-Strom beendet: %s", self.sender.name)
 
@@ -192,15 +323,21 @@ class _Strom:
                 and self._ffmpeg is not None and self._ffmpeg.poll() is None)
 
     def bereit(self) -> bool:
-        """Liegt schon eine Abspielliste vor?
+        """Liegt schon eine *tragfaehige* Abspielliste vor?
 
-        Zwischen Anwerfen und erstem Segment vergehen einige Sekunden:
-        der Tuner muss einrasten, dann sammelt ffmpeg zwei Sekunden Bild.
-        Vorher darf das Portal die Liste nicht abholen, sonst bekommt es
-        eine leere Datei und gibt auf.
+        Nicht blosses Vorhandensein - das war ein Fehler, der vier
+        Fehlersuchen gekostet hat. ffmpeg schreibt die Kopfzeilen der
+        Liste, sobald der Muxer anlaeuft, lange vor dem ersten Segment.
+        Gemessen bei TF1: 8,8 s nach dem Anfordern kam eine Liste von
+        122 Byte - fuenf Kopfzeilen, kein einziger Eintrag. hls.js findet
+        darin nichts zum Holen, gibt mit "level empty" auf und zeigt
+        grau, waehrend die Segmente eine Sekunde spaeter tatsaechlich im
+        Ordner lagen. Weil niemand ein Segment abholte, hielt die Wache
+        den Strom fuer unbeachtet und beendete ihn nach 50 s.
+
+        Darum zaehlt erst ein fertiges Segment als bereit.
         """
-        liste = self.ordner / "index.m3u8"
-        return liste.exists() and liste.stat().st_size > 0
+        return liste_tragfaehig(self.ordner / "index.m3u8")
 
     def leerlauf(self) -> float:
         return time.monotonic() - self.beruehrt
@@ -359,8 +496,13 @@ class Tunerverwaltung:
                 if strom is None:
                     return
                 if not strom.lebt():
-                    log.warning("DVB-Strom %s ist unerwartet beendet",
-                                strom.sender.name)
+                    # Erst lesen, dann stoppen: stoppen() raeumt die
+                    # Fehlerdatei weg.
+                    grund = strom.fehlertext()
+                    log.warning("DVB-Strom %s ist unerwartet beendet%s",
+                                strom.sender.name,
+                                (" - " + grund) if grund
+                                else " (keine Fehlerausgabe)")
                     strom.stoppen()
                     self._strom = None
                     return

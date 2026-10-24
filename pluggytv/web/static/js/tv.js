@@ -415,6 +415,17 @@
         // Ein Segment darf lange brauchen, bevor aufgegeben wird. Gemessen
         // hat eines 19,4 Sekunden gebraucht und war dann vollstaendig da.
         fragLoadingMaxRetry: 6,
+
+        /* Geduld fuer die Abspielliste.
+         *
+         * Ein Antennensender braucht Zeit, bevor es etwas zu holen gibt:
+         * der Tuner muss einrasten, dann sammelt ffmpeg zwei Sekunden
+         * Bild. Gemessen 8,8 Sekunden bis zur ersten tragfaehigen Liste.
+         * hls.js bricht nach seinen voreingestellten 10 Sekunden ab -
+         * knapp daneben ist auch vorbei. Darum eine halbe Minute Geduld.
+         */
+        manifestLoadingTimeOut: 30000,
+        levelLoadingTimeOut: 30000,
       });
       hls.loadSource(url);
       hls.attachMedia(video);
