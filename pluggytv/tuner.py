@@ -63,9 +63,42 @@ SEGMENTE_IN_LISTE = 6
 ABSTIMM_DECKEL = 25
 
 
-#: Das allererste Segment eines frisch angeworfenen Stroms. Es ist der
-#: einzige, der kein Schluesselbild enthaelt - siehe liste_ohne_vorlauf.
-VORLAUF = "s00000.ts"
+#: Die Grafikeinheit, die das Umwandeln uebernimmt.
+GRAFIK = Path("/dev/dri/renderD128")
+
+#: Datenrate des umgewandelten Bildes. Vier Megabit tragen 1080p
+#: sauber; mehr lohnt nicht, weil die Vorlage aus der Luft selten
+#: besser ist.
+BILDRATE = "4M"
+
+
+def grafik_da() -> bool:
+    """Steht eine Grafikeinheit zum Umwandeln bereit?"""
+    try:
+        return GRAFIK.exists()
+    except OSError:
+        return False
+
+
+#: Das allererste Segment eines frisch angeworfenen Stroms - unabhaengig
+#: von der Dateiendung, denn die haengt am Segmenttyp. Siehe
+#: liste_ohne_vorlauf.
+VORLAUF = "s00000."
+
+#: Die Endungen, die ein Segment tragen kann. ".ts" beim blossen
+#: Durchreichen, ".m4s" beim Umwandeln.
+SEGMENTENDUNGEN = (".ts", ".m4s")
+
+
+def ist_segment(zeile: str) -> bool:
+    """Nennt diese Zeile eine Segmentdatei?"""
+    roh = zeile.strip()
+    return bool(roh) and not roh.startswith("#") \
+        and roh.endswith(SEGMENTENDUNGEN)
+
+
+def ist_vorlauf(zeile: str) -> bool:
+    return zeile.strip().startswith(VORLAUF)
 
 
 def liste_ohne_vorlauf(text: str) -> str:
@@ -93,7 +126,7 @@ def liste_ohne_vorlauf(text: str) -> str:
     zeilen = text.splitlines()
     try:
         stelle = next(i for i, z in enumerate(zeilen)
-                      if z.strip() == VORLAUF)
+                      if ist_segment(z) and ist_vorlauf(z))
     except StopIteration:
         return text
 
@@ -131,8 +164,7 @@ def liste_tragfaehig(liste: Path) -> bool:
         text = liste.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return False
-    return any(z.strip().endswith(".ts") and z.strip() != VORLAUF
-               and not z.startswith("#")
+    return any(ist_segment(z) and not ist_vorlauf(z)
                for z in text.splitlines())
 
 
@@ -294,8 +326,82 @@ class _Strom:
             return f"Abstimmen nicht moeglich: {exc}"
 
         try:
+            # Entflechten und neu kodieren - in der Grafikeinheit.
+            #
+            # Durchreichen mit -c:v copy ging nicht. Franzoesisches
+            # TNT HD sendet 1080i25, also im Zeilensprungverfahren
+            # (ffprobe: field_order=tt, r_frame_rate=50/1), und Chromes
+            # H.264-Dekodierer kann Halbbilder nicht. Am 24.10.2026 im
+            # Browser mitgeschnitten, nachdem alles andere sauber war:
+            #
+            #   Spuren: video=avc1.640028, audio=mp4a.40.5
+            #   gepuffert sn=94, sn=95
+            #   PIPELINE_ERROR_DECODE: Failed to send video packet
+            #
+            # Der Anwender sah dazu zwei gepufferte Segmente lang ein
+            # Bild - "es ist ein kurzes Bild zu sehen" - und dann nichts.
+            #
+            # Software scheidet aus. Auf dieser Box gemessen:
+            #
+            #   x264 veryfast + yadif   speed=0.40x   9,3 B/s
+            #   VAAPI, Hardware         speed=1.84x    43 B/s
+            #
+            # 0,4-fach heisst: der Rueckstand waechst mit jeder
+            # Sekunde, da hilft auch kein Puffer. 1,84-fach traegt mit
+            # 84 Prozent Luft.
+            #
+            # deinterlace_vaapi mit auto=1 fasst nur an, was wirklich
+            # als Halbbild markiert ist - ein progressiver Sender geht
+            # unveraendert durch den Filter.
+            #
+            # Ohne Grafikeinheit bleibt es beim Durchreichen. Das
+            # liefert dann zwar kein Bild im Browser, aber einen
+            # Strom, den Aufnahme und ffmpeg weiterhin verstehen -
+            # besser als gar nichts zu starten.
+            if grafik_da():
+                vorne = ["-hwaccel", "vaapi",
+                         "-hwaccel_device", str(GRAFIK),
+                         "-hwaccel_output_format", "vaapi"]
+                bild = ["-vf", "deinterlace_vaapi=auto=1",
+                        "-c:v", "h264_vaapi", "-b:v", BILDRATE,
+                        "-g", str(SEGMENT_SEKUNDEN * 25)]
+            else:
+                log.warning("Keine Grafikeinheit (%s) - Bild wird nur "
+                            "durchgereicht", GRAFIK)
+                vorne = []
+                bild = ["-c:v", "copy"]
+
+            # Beim Umwandeln fragmentiertes MP4, beim Durchreichen
+            # Transportstrom.
+            #
+            # Der Grund sind die Bildparameter (SPS/PPS). Im
+            # Transportstrom muss sie JEDES Segment selbst mitbringen,
+            # sonst kann ein Abspieler dort nicht einsteigen. Beim
+            # blossen Durchreichen liefert der Sender sie laufend mit -
+            # kein Problem. Ein Kodierer schreibt sie dagegen nur einmal
+            # an den Anfang des Stroms, und dann steht in jedem Segment
+            # danach:
+            #
+            #   profile=unknown  width=0  height=0  level=-99
+            #
+            # hls.js meldete dazu "Found no media in msn 5" und baute gar
+            # keine Videospur auf. "-bsf:v dump_extra" half nicht.
+            #
+            # Fragmentiertes MP4 loest das an der Wurzel: die Parameter
+            # stehen EINMAL in init.mp4, und die Abspielliste verweist
+            # mit #EXT-X-MAP darauf. Gemessen: init.mp4 plus ein Segment
+            # ergeben zusammen h264 High 1920x1080 progressive.
+            if grafik_da():
+                behaelter = ["-hls_segment_type", "fmp4",
+                             "-hls_fmp4_init_filename", "init.mp4"]
+                segmentname = "s%05d.m4s"
+            else:
+                behaelter = []
+                segmentname = "s%05d.ts"
+
             self._ffmpeg = subprocess.Popen(
                 ["ffmpeg", "-hide_banner", "-loglevel", "error",
+                 *vorne,
                  "-fflags", "+genpts", "-i", "pipe:0",
                  # Nur Bild und Ton uebernehmen - keine Untertitel, keine
                  # Datenspuren.
@@ -352,13 +458,14 @@ class _Strom:
                  # Beim BILD bleibt es bei "copy": neu zu kodieren waere auf
                  # dieser Hardware unbezahlbar. Sendet der Multiplex HEVC,
                  # braucht die Box eine Grafik, die HEVC dekodiert.
-                 "-c:v", "copy",
+                 *bild,
                  "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
                  "-f", "hls",
                  "-hls_time", str(SEGMENT_SEKUNDEN),
                  "-hls_list_size", str(SEGMENTE_IN_LISTE),
+                 *behaelter,
                  "-hls_flags", "delete_segments+append_list+omit_endlist",
-                 "-hls_segment_filename", str(self.ordner / "s%05d.ts"),
+                 "-hls_segment_filename", str(self.ordner / segmentname),
                  str(self.ordner / "index.m3u8")],
                 stdin=self._zap.stdout, stdout=subprocess.DEVNULL,
                 stderr=fehler_hin)

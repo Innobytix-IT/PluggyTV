@@ -28,8 +28,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from pluggytv.tuner import (VORLAUF, liste_ohne_vorlauf,     # noqa: E402
+from pluggytv.tuner import (liste_ohne_vorlauf,              # noqa: E402
                             liste_tragfaehig)
+
+#: Der Vorlauf traegt je nach Segmenttyp eine andere Endung: ".ts"
+#: beim blossen Durchreichen, ".m4s" beim Umwandeln.
+VORLAUF = "s00000.ts"
+VORLAUF_MP4 = "s00000.m4s"
 
 fehler: list[str] = []
 UM = chr(10)
@@ -80,6 +85,15 @@ pruefe("mit einem zweiten Segment ist sie fertig",
 
 pruefe("eine fehlende Datei ist nicht fertig",
        not liste_tragfaehig(ordner / "gibtsnicht.m3u8"))
+
+# Beim Umwandeln heissen die Segmente anders. Die Regel bleibt dieselbe.
+pruefe("auch mit MP4-Segmenten zaehlt der Vorlauf nicht",
+       not liste_tragfaehig(schreiben(liste(0, VORLAUF_MP4))), VORLAUF_MP4)
+pruefe("und ein zweites MP4-Segment macht sie fertig",
+       liste_tragfaehig(schreiben(liste(0, VORLAUF_MP4, "s00001.m4s"))))
+pruefe("die Startdatei allein genuegt nicht",
+       not liste_tragfaehig(schreiben(
+           liste(0) + "#EXT-X-MAP:URI=\"init.mp4\"" + UM)))
 
 
 # --- Der Vorlauf wird nicht ausgeliefert ---------------------------------

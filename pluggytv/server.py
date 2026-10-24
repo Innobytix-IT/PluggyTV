@@ -942,7 +942,13 @@ def create_app(config: Config,
             return flask.jsonify(error="Segment nicht vorhanden"), 404
 
         tuner_verwaltung.beruehren(kennung)
-        return flask.send_file(pfad, mimetype="video/mp2t", conditional=False)
+        # Der Dateityp haengt am Segmenttyp: Transportstrom beim blossen
+        # Durchreichen, fragmentiertes MP4 beim Umwandeln. Die Startdatei
+        # init.mp4 gehoert ebenfalls dazu - ohne sie kennt der Abspieler
+        # die Bildparameter nicht.
+        typ = ("video/mp4" if datei.endswith((".mp4", ".m4s"))
+               else "video/mp2t")
+        return flask.send_file(pfad, mimetype=typ, conditional=False)
 
     @app.get("/api/dvb")
     @require_session
