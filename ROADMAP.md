@@ -15,9 +15,50 @@ die Original-Fernbedienung daneben. Ein einziger Tipp am Handy — Fernseher an,
 richtiger HDMI-Eingang, Surface-Display aus, Portal offen — wäre der
 Unterschied zwischen „funktioniert" und „fühlt sich an wie ein echtes Gerät".
 
-**HDMI-CEC scheidet vermutlich aus.** Sharp nennt das „Aquos Link"; im Menü des
-Geräts ist es nach Einschätzung des Besitzers nicht vorhanden. Bei Baujahren
-vor etwa 2009 war das noch nicht selbstverständlich.
+**HDMI-CEC ist doch da — berichtigt am 24.10.2026.**
+
+Hier stand seit dem 22.08. das Gegenteil: CEC scheide vermutlich aus, im
+Menü des Geräts sei nichts dergleichen vorhanden. Ein Foto des Menüs zeigt
+das Gegenteil:
+
+```
+HDMI CEC
+  CEC Control            Ein     <- schon eingeschaltet
+  Audio Receiver         Aus
+  Device Auto Power Off  Aus
+  TV Auto Power On       Aus     <- genau der Schalter, um den es geht
+  Geräteliste
+  Device Menu
+```
+
+Damit ändert sich die ganze Rangfolge weiter unten. CEC war als unmöglich
+abgeschrieben, ist aber **vorhanden, eingeschaltet und der einzige Weg, der
+auch beim Kunden funktioniert**. RS-232C bleibt interessant, verliert aber
+seinen Hauptvorteil: abfragbar ist CEC ebenfalls
+(`cec-ctl --give-device-power-status`).
+
+**Warum der Signaltest trotzdem nichts bewirkte:** `TV Auto Power On` steht
+auf `Aus`. Ohne diesen Schalter reagiert der Fernseher auf keine
+Einschaltbitte, gleich über welchen Weg sie kommt. Das erklärt die rote
+LED — und es ist auch der Grund, warum man so eine Einstellung beim Kunden
+**mit einrichten** muss. Ein Produkt, das voraussetzt, dass der Kunde vorher
+im Fernsehmenü etwas umstellt, funktioniert beim Auspacken nicht. Das
+gehört in die Installationsanleitung, und beim Installationsservice ist es
+ein Handgriff.
+
+**Was jetzt noch fehlt, ist auf der Box-Seite:** ein CEC-fähiges Gerät. Am
+24.10. gemessen: der Kernel bringt alles mit (53 `drm_dp_cec`-Symbole, und
+`amdgpu` ruft sie auf), aber `/sys/class/cec/` ist leer — der verbaute
+DisplayPort-auf-HDMI-Adapter beherrscht kein CEC-Tunneling über den
+AUX-Kanal. Zwei Wege:
+
+* ein DP-auf-HDMI-Adapter, der das Tunneling kann (billig, aber steht in
+  keiner Produktbeschreibung — Prüfung: erscheint `/dev/cec0`?)
+* ein USB-CEC-Adapter, rund 45 €
+
+**Die Lehre fester als das Ergebnis:** „nach Einschätzung des Besitzers
+nicht vorhanden" hat zwei Monate lang einen ganzen Lösungsweg blockiert.
+Ins Menü sehen hätte fünf Minuten gedauert.
 
 **Reihenfolge, in der zu prüfen wäre:**
 
@@ -58,6 +99,14 @@ Zweimal gemessen, von der Box aus über `xrandr`:
   Gelegenheiten zu reagieren als weniger.
 
 Beide Male **keine Reaktion an der Status-LED**, sie blieb rot.
+
+**Nachtrag vom selben Tag, und er entwertet den Versuch zum Teil:** Im
+CEC-Menü des Fernsehers steht `TV Auto Power On` auf `Aus`. Bei vielen
+Geräten regelt genau dieser eine Schalter das selbsttätige Einschalten —
+gleich ob die Bitte aus einem Signal oder über CEC kommt. Gut möglich also,
+dass nicht der Fernseher stur ist, sondern schlicht abgeschaltet war, worum
+ich ihn gebeten habe. **Der Versuch gehört wiederholt, nachdem der Schalter
+auf `Ein` steht.**
 
 **Ein Vorbehalt bleibt, und er ist wichtig:** Die Box hängt über einen
 DisplayPort-auf-HDMI-Adapter am Fernseher. Ein aktiver Wandler hält die
