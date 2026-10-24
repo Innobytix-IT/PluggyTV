@@ -327,18 +327,56 @@
     starte(name, url, false);
   }
 
+  /** Warum der Tuner gerade nicht umschaltet - oder "".
+   *
+   * Der Server kennt den Grund wortgenau ("Der Tuner nimmt gerade X
+   * auf"), nur kam er nie an: hls.js meldet bei einem 409 lediglich
+   * MANIFEST_LOAD_ERROR und wirft den Antworttext weg. Auf dem
+   * Fernseher stand dann "Sender vergibt gerade keinen Platz" -
+   * sachlich richtig und trotzdem nutzlos. Wer eine Aufnahme laufen
+   * hat, soll das lesen statt zu raten.
+   *
+   * Bei einer Stoerung der Auskunft wird nichts behauptet: lieber der
+   * allgemeine Satz als ein erfundener Grund.
+   */
+  async function tunerHindernis() {
+    try {
+      const antwort = await fetch("/api/dvb", { credentials: "same-origin" });
+      if (!antwort.ok) return "";
+      const stand = await antwort.json();
+      if (!stand.aufnahme) return "";
+      return stand.aktueller_sender
+        ? `Aufnahme l\u00e4uft: ${stand.aktueller_sender} \u2013 Umschalten nicht m\u00f6glich`
+        : "Aufnahme l\u00e4uft \u2013 Umschalten nicht m\u00f6glich";
+    } catch (fehler) {
+      return "";
+    }
+  }
+
   /** Auf einen freien Sitzungsplatz warten und dann anfangen. */
   function warteAufPlatz(name) {
     const meins = generation;
-    overlay(name, "Sender ist belegt – warte auf einen freien Platz…");
-    resolveOnServer(name).then((ziel) => {
+    overlay(name, "Sender ist belegt \u2013 warte auf einen freien Platz\u2026");
+
+    // Erst nachfragen, ob eine Aufnahme der Grund ist. Dann hat Warten
+    // naemlich keinen Zweck - der Tuner wird nicht frei, solange
+    // aufgenommen wird.
+    tunerHindernis().then((grund) => {
       if (meins !== generation) return;   // inzwischen weitergeschaltet
-      if (!ziel) {
-        overlay(name, "Sender vergibt gerade keinen Platz – später erneut");
-        toast(`${name} ist belegt`);
+      if (grund) {
+        overlay(name, grund);
+        toast(grund);
         return;
       }
-      starte(name, ziel, true);
+      resolveOnServer(name).then((ziel) => {
+        if (meins !== generation) return;
+        if (!ziel) {
+          overlay(name, "Sender vergibt gerade keinen Platz \u2013 sp\u00e4ter erneut");
+          toast(`${name} ist belegt`);
+          return;
+        }
+        starte(name, ziel, true);
+      });
     });
   }
 

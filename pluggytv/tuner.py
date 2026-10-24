@@ -770,7 +770,13 @@ class Tunerverwaltung:
                 "laeuft": laeuft,
                 "aktueller_sender": self._strom.sender.name if laeuft else "",
                 "frequenz_mhz": self._strom.sender.mhz if laeuft else 0,
-                "aufnahme": self._aufnahme_laeuft,
+                # Gefragt, nicht gemerkt. Seit die Wache nachfragt,
+                # steht _aufnahme_laeuft immer auf False - die
+                # Auskunft meldete also stets "keine Aufnahme". Und
+                # genau an dieser Zahl haengt der Satz, den der
+                # Zuschauer beim Umschaltversuch zu sehen bekommt.
+                "aufnahme": bool(
+                    laeuft and self._nimmt_auf(self._strom.sender.kennung)),
                 "leerlauf_s": round(self._strom.leerlauf(), 1) if laeuft else 0,
             }
 
