@@ -1061,6 +1061,34 @@ Eine eigene Kleinserie ergibt Sinn — aber als Kleinserie der **Box**, nicht
 des Tuners: gekauftes Tunermodul innen verbaut, nach außen ein Gerät. Dann
 bleibt die Zulassung eine Bewertung der Baugruppe statt einer Neuentwicklung.
 
+### HEVC braucht nur die Antenne — gemessen am 24.10.2026
+
+Beim Suchen nach Serienhardware hatte ich „HEVC in Hardware“ zur harten
+Forderung erklärt. Das gilt nur mit einer Einschränkung, und die ist
+groß:
+
+| Quelle | Codec | braucht HEVC? |
+|---|---|---|
+| **DVB-T2** (Antenne, Deutschland) | HEVC Main10 | **ja** |
+| **DVB-C** (Kabel) | H.264 / MPEG-2 | nein |
+| **die mitgelieferten Streams** | **H.264** | **nein** |
+
+Die letzte Zeile ist gemessen, nicht vermutet: `ffprobe` über vierzehn
+lebende Sender der Liste — BR Nord, BR Süd, HR, MDR dreimal, NDR viermal,
+RBB zweimal, SR, SWR — ergab **ausnahmslos `h264`**. Kein einziger HEVC.
+
+**Daraus folgt für den Einkauf:** Eine Box, die IPTV und Kabel bedient,
+braucht kein HEVC. Erst wenn **Antennenfernsehen zum Verkaufsargument**
+wird, ist es Pflicht — und kostet dann den Sprung von der Jaguar- auf die
+Gemini-Lake-Generation, am Gebrauchtmarkt rund 25 bis 30 € je Gerät.
+
+Das ist keine technische, sondern eine **Produktentscheidung**: Was steht
+auf der Packung? Steht dort „Antenne“, kostet jede Box 30 € mehr. Steht
+dort nur „Internet und Kabel“, reicht ein Vierkerner der alten Generation
+— und vier Kerne statt zwei sind ohnehin der größere Gewinn, weil die
+verworfenen Bilder beim gleichzeitigen Aufnehmen daran hängen und nicht am
+Codec.
+
 ### Was daraus für das Produkt folgt
 
 **Den Tuner mitverkaufen.** Damit lösen sich drei Dinge gleichzeitig:
