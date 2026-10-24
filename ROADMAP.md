@@ -52,9 +52,44 @@ ein Handgriff.
 DisplayPort-auf-HDMI-Adapter beherrscht kein CEC-Tunneling über den
 AUX-Kanal. Zwei Wege:
 
-* ein DP-auf-HDMI-Adapter, der das Tunneling kann (billig, aber steht in
-  keiner Produktbeschreibung — Prüfung: erscheint `/dev/cec0`?)
-* ein USB-CEC-Adapter, rund 45 €
+**Weg 1: DP-auf-HDMI mit CEC-Tunneling über AUX.** Seit DisplayPort 1.3
+(2014) vorgesehen; laut Arch-Wiki bestätigt mit **i915, nouveau und
+AMDGPU** — also genau unserem Treiber. Billig, wenn man den richtigen
+erwischt.
+
+Die Kernel-Dokumentation nennt die Chips, mit denen es nachweislich
+funktioniert: **Parade PS175, PS176, PS186 und MegaChips 2900.** Als
+untauglich gilt der Synaptics VMM7100 („Spyder“), der in etlichen
+DP-auf-HDMI-2.1-Adaptern steckt (z. B. Club3D CAC-1088) — er macht nur
+Signalaufbereitung.
+
+**Weg 2: USB-CEC-Adapter.** Pulse-Eight, SKU `P8-USBCECv1`, rund 45–50 €.
+Linux ist dort ausdrücklich nur „community supported“, Windows dagegen
+voll. **Nicht verwechseln** mit dem „NUC HDMI-CEC Adapter“ desselben
+Herstellers — anderes Produkt, nicht austauschbar. Auf eBay.de war er am
+24.10. ausverkauft.
+
+**Und die Prüfung ist NICHT `ls /dev/cec*`.** Das war hier zuerst falsch
+notiert. Die Kernel-Dokumentation warnt ausdrücklich: Viele Adapter melden
+Tunneling, haben den CEC-Pin aber gar nicht angeschlossen — dann entsteht
+ein Geräteknoten, der „ganz allein auf der Welt“ ist und nie ein anderes
+Gerät sieht. Ein `/dev/cec0` beweist also nichts. Richtig ist:
+
+```bash
+cec-ctl --playback      # den Rechner als Wiedergabegeraet anmelden
+cec-ctl -S              # Topologie zeigen
+```
+
+Erst wenn dort **mindestens zwei Geräte** stehen — der Rechner und der
+Fernseher —, funktioniert es wirklich. `cec-ctl` steckt im Paket
+`v4l-utils`.
+
+**Beim Einkauf gilt dieselbe Lehre wie beim Tuner:** Das Wort „CEC“ im
+Titel sagt nichts. Geprüft am 24.10. an zwei Angeboten — eine
+Goobay-HDMI-Kupplung (passives Verbindungsstück, CEC nur durchgereicht) und
+ein CY-IR-Adapter, dessen CEC-Schalter die Leitung sogar *stilllegt*. Die
+Faustregel: **Hat das Teil keine Verbindung zum Rechner und keinen Strom,
+kann es kein CEC sprechen.**
 
 **Wie es dazu kam, denn daran hängt mehr als dieser eine Fall:**
 
