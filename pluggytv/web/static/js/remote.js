@@ -891,6 +891,7 @@
       $("#btn-scan").addEventListener("click", () => this.startScan());
       $("#btn-dvb-antenne").addEventListener("click", () => this.dvbScan("antenne"));
       $("#btn-dvb-kabel").addEventListener("click", () => this.dvbScan("kabel"));
+      this.dvbKnoepfeZeigen();
       $("#btn-showdead").addEventListener("click", (e) => {
         this.showDead = !this.showDead;
         e.currentTarget.classList.toggle("pressed", this.showDead);
@@ -1011,6 +1012,41 @@
       } catch (err) {
         toast("Pr\u00fcflauf nicht startbar");
         $("#btn-scan").disabled = false;
+      }
+    },
+
+    /** Die Suchknoepfe nur zeigen, wenn ein Empfangsteil da ist.
+     *
+     * Ohne Tuner koennen sie nichts ausrichten; ein Knopf, der nur eine
+     * Absage erzeugt, gehoert nicht auf eine Fernbedienung. Der Anwender
+     * hat das am 24.10.2026 angemerkt, und er hat recht: die meisten
+     * Boxen werden ohne Tuner laufen.
+     *
+     * Die Auskunft nennt auch, WELCHE Normen das Geraet beherrscht -
+     * also wird gleich der einzelne Knopf ausgeblendet, wenn das Geraet
+     * diese Norm nicht kann. Ein Empfangsteil ohne Kabelteil soll keinen
+     * Kabelsuchlauf anbieten.
+     *
+     * Bei einer Stoerung der Auskunft bleibt die Zeile unsichtbar. Das
+     * ist die richtige Richtung: lieber ein Knopf zu wenig als einer,
+     * der ins Leere fuehrt.
+     */
+    async dvbKnoepfeZeigen() {
+      const zeile = $("#row-dvb");
+      if (!zeile) return;
+      try {
+        const antwort = await fetch("/api/dvb", { credentials: "same-origin" });
+        if (!antwort.ok) return;
+        const stand = await antwort.json();
+        const geraete = stand.tuner || [];
+        if (!geraete.length) return;
+
+        const kann = (merkmal) => geraete.some((g) => g[merkmal]);
+        $("#btn-dvb-antenne").style.display = kann("antenne") ? "" : "none";
+        $("#btn-dvb-kabel").style.display = kann("kabel") ? "" : "none";
+        if (kann("antenne") || kann("kabel")) zeile.style.display = "";
+      } catch (fehler) {
+        /* Auskunft nicht erreichbar: Zeile bleibt aus. */
       }
     },
 

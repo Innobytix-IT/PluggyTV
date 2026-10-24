@@ -281,6 +281,51 @@ def create_app(config: Config,
     gestartet = int(time.time())
     tv = TvService()
 
+    # --- Antennensender ohne Empfangsteil ---------------------------------
+    #
+    # Wird der Tuner abgezogen, bleiben seine Sender in der Liste stehen -
+    # und jeder Aufruf endet in einer Absage. Der Anwender hat das am
+    # 24.10.2026 angemerkt: "falls kein Tunergeraet angeschlossen ist
+    # sollen eventuell vorhandene Kabel und Antennen Sender nach 1 Std.
+    # automatisch aus der Senderliste fliegen."
+    #
+    # AUSGEBLENDET, nicht geloescht. Fuer den Anwender ist das dasselbe -
+    # sie sind aus der Liste weg -, aber beim Wiederanstecken sind sie
+    # sofort zurueck, ohne neuen Suchlauf. Wer sie wirklich los sein will,
+    # loescht sie von Hand.
+    #
+    # Die Stunde ist Absicht: ein Tuner ist beim Hochfahren manchmal ein
+    # paar Sekunden nicht da, und ein kurzer Wackler am USB-Stecker soll
+    # die Liste nicht umbauen.
+    TUNERFRIST_S = 3600.0
+    TUNERPRUEFUNG_S = 300.0
+
+    def tunerwache() -> None:
+        import time as zeit_modul
+        from . import dvb as dvb_pruefer
+
+        zuletzt_gesehen = zeit_modul.monotonic()
+        while True:
+            zeit_modul.sleep(TUNERPRUEFUNG_S)
+            try:
+                da = bool(dvb_pruefer.tuner_finden())
+            except Exception as exc:        # nie die Wache daran haengen
+                log.debug("Tunersuche fehlgeschlagen: %s", exc)
+                continue
+
+            if da:
+                zuletzt_gesehen = zeit_modul.monotonic()
+                if tv.store.dvb_einblenden():
+                    _liste_geaendert()
+                continue
+
+            if zeit_modul.monotonic() - zuletzt_gesehen < TUNERFRIST_S:
+                continue
+            if tv.store.dvb_ausblenden():
+                _liste_geaendert()
+
+
+
     # Aufnehmer einrichten. Er braucht den Ordner aus der Konfiguration und
     # muss vor der ersten Anfrage stehen - eine Aufnahme, die scheitert, weil
     # niemand ihn angelegt hat, waere ein alberner Fehler.
@@ -1281,6 +1326,13 @@ def create_app(config: Config,
         if not weg.startswith(MASCHINENWEGE):
             return flask.redirect("/")
         return flask.jsonify(error="nicht gefunden"), getattr(fehler, "code", 404)
+
+    # Erst hier starten: die Wache greift auf _liste_geaendert zu, und
+    # das ist weiter unten definiert. Die erste Pruefung kaeme zwar erst
+    # nach fuenf Minuten, aber auf diese Reihenfolge will ich mich nicht
+    # verlassen - sie steht in keiner Zeile, die jemand liest.
+    threading.Thread(target=tunerwache, name="tunerwache",
+                     daemon=True).start()
 
     return app, capture, tv
 

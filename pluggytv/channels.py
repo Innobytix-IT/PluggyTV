@@ -610,6 +610,55 @@ class ChannelStore:
         return {"added": hinzu, "skipped": uebersprungen, "found": len(neu),
                 "questionable": gesperrt}
 
+    #: Der Vermerk, mit dem ein ohne Tuner ausgeblendeter Sender
+    #: gekennzeichnet wird. Nur was ihn traegt, wird spaeter wieder
+    #: eingeblendet - was der Anwender selbst ausgeblendet hat, bleibt
+    #: ausgeblendet.
+    OHNE_TUNER = "kein Empfangsteil angeschlossen"
+
+    def dvb_ausblenden(self) -> int:
+        """Antennen- und Kabelsender ausblenden, solange kein Tuner da ist.
+
+        AUSBLENDEN, NICHT LOESCHEN. Fuer den Anwender sieht beides gleich
+        aus - die Sender sind aus der Liste weg -, aber beim Wiederanstecken
+        des Tuners sind sie sofort zurueck, ohne neuen Suchlauf. Geloescht
+        waeren sie endgueltig fort, und ein Suchlauf dauert Minuten.
+
+        Zurueckgegeben wird, wie viele neu ausgeblendet wurden.
+        """
+        anzahl = 0
+        with self._lock:
+            for kanal in self._channels:
+                if not kanal.url.startswith("/dvb/") or kanal.hidden:
+                    continue
+                kanal.hidden = True
+                kanal.error = self.OHNE_TUNER
+                anzahl += 1
+        if anzahl:
+            self.save()
+            log.info("%d Antennen-/Kabelsender ausgeblendet: %s",
+                     anzahl, self.OHNE_TUNER)
+        return anzahl
+
+    def dvb_einblenden(self) -> int:
+        """Zuruecknehmen, was wegen des fehlenden Tuners ausgeblendet wurde.
+
+        Nur das: ein Sender, den der Anwender selbst ausgeblendet hat,
+        bleibt es. Darum der Vermerk in OHNE_TUNER - ohne ihn wuesste
+        niemand, wessen Entscheidung das war.
+        """
+        anzahl = 0
+        with self._lock:
+            for kanal in self._channels:
+                if kanal.hidden and kanal.error == self.OHNE_TUNER:
+                    kanal.hidden = False
+                    kanal.error = ""
+                    anzahl += 1
+        if anzahl:
+            self.save()
+            log.info("%d Antennen-/Kabelsender wieder eingeblendet", anzahl)
+        return anzahl
+
     def dvb_uebernehmen(self, gefunden: list[dict]) -> int:
         """Gefundene Antennen- oder Kabelsender in die Liste aufnehmen.
 

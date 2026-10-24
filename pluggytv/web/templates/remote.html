@@ -154,7 +154,12 @@
         <button class="btn btn-small" id="btn-scan">&#128260; Sender pr&uuml;fen</button>
         <button class="btn btn-small" id="btn-showdead">Tote zeigen</button>
       </div>
-      <div class="row fixed" style="min-height:38px">
+      <!-- Erst sichtbar, wenn ein Empfangsteil angeschlossen ist.
+           Ohne Tuner koennen diese Knoepfe nichts ausrichten, und ein
+           Knopf, der nur eine Absage erzeugt, gehoert nicht auf eine
+           Fernbedienung. Eingeschaltet wird die Zeile von
+           dvbKnoepfeZeigen() in remote.js. -->
+      <div class="row fixed" id="row-dvb" style="min-height:38px; display:none">
         <button class="btn btn-small" id="btn-dvb-antenne">&#128225; Antenne suchen</button>
         <button class="btn btn-small" id="btn-dvb-kabel">&#128268; Kabel suchen</button>
       </div>
