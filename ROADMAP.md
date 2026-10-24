@@ -46,8 +46,46 @@ vor etwa 2009 war das noch nicht selbstverständlich.
    Gerät ist. Manche Aquos-Modelle haben getrennte Codes für Ein und Aus, das
    ließe sich beim Anlernen ausprobieren.
 
-**Nächster Schritt:** Modellbezeichnung und Baujahr des Fernsehers feststellen,
-dann Punkt 1 und 2 prüfen.
+### Punkt 1 geprüft am 24.10.2026: der Sharp wacht nicht auf Signal auf
+
+Zweimal gemessen, von der Box aus über `xrandr`:
+
+* **Erster Versuch:** Signal 9 Sekunden abgeschaltet (08:19:09–08:19:18).
+* **Zweiter Versuch:** 25 Sekunden (08:22:44–08:23:09). Die Bildschirmwache
+  aus `pluggytv-start.sh` funkte dabei dreimal dazwischen und legte das
+  Signal kurz wieder an — der Fernseher bekam dadurch **vier frische
+  Signale hintereinander** statt einer langen Pause, also eher mehr
+  Gelegenheiten zu reagieren als weniger.
+
+Beide Male **keine Reaktion an der Status-LED**, sie blieb rot.
+
+**Ein Vorbehalt bleibt, und er ist wichtig:** Die Box hängt über einen
+DisplayPort-auf-HDMI-Adapter am Fernseher. Ein aktiver Wandler hält die
+HDMI-Seite häufig unter Spannung, auch wenn die Quelle nichts mehr liefert.
+Dann sähe der Fernseher gar keinen Signalwechsel, und gemessen wäre der
+Adapter statt des Fernsehers. **Auflösen lässt sich das nur körperlich:**
+HDMI-Kabel am Fernseher abziehen, fünf Sekunden warten, wieder einstecken,
+währenddessen Bereitschaft. Wacht er dann auf, lag es am Adapter.
+
+**Wiederherstellen nicht vergessen**, falls jemand den Versuch wiederholt:
+der Ausgang läuft bewusst auf **1920x1080 bei 50 Hz**, und `underscan` steht
+auf **off** (der Rand kommt aus dem CSS, nicht aus xrandr). Die
+Bildschirmwache setzt beim Wiedereinschalten aber `--auto` (also 60 Hz) und
+`underscan on`. Nach jedem solchen Versuch also ausdrücklich zurückstellen:
+
+```bash
+xrandr --output DisplayPort-0 --mode 1920x1080 --rate 50 --primary
+xrandr --output DisplayPort-0 --set underscan off
+```
+
+**Nächster Schritt:** Punkt 2 — auf der Rückseite des Fernsehers nach einer
+9-poligen Sub-D-Buchse mit der Beschriftung `RS-232C` sehen. Und davor der
+Kabeltest oben, der den Vorbehalt ausräumt.
+
+**Für das Produkt gilt dieses Ergebnis ausdrücklich NICHT.** Der Sharp ist
+ein Gerät aus der Zeit vor CEC; Fernseher ab etwa 2010 beherrschen es fast
+durchweg. Aus „mein Fernseher wacht nicht auf" folgt nichts über die Boxen
+beim Kunden.
 
 ---
 
