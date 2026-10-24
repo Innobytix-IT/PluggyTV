@@ -123,6 +123,22 @@ dass nicht der Fernseher stur ist, sondern schlicht abgeschaltet war, worum
 ich ihn gebeten habe. **Der Versuch gehört wiederholt, nachdem der Schalter
 auf `Ein` steht.**
 
+**Wiederholt um 08:37:27–08:37:48 — und der Fernseher blieb aus.** Alle
+CEC-Schalter standen dabei auf `Ein`, einschließlich `TV Auto Power On`.
+Das Signal wurde viermal neu angelegt. Keine Reaktion.
+
+Damit steht fest, soweit es von hier aus feststellbar ist: **Der Fernseher
+wacht nicht auf das bloße Anliegen eines Signals auf. Er will eine echte
+CEC-Nachricht** (`<Image View On>` beziehungsweise `<Text View On>`).
+
+Der Vorbehalt mit dem Adapter bleibt dabei bestehen und ist jetzt der
+einzige offene Punkt an dieser Frage: Hält der aktive DisplayPort-Wandler
+die HDMI-Seite durchgehend unter Spannung, hat der Fernseher nie einen
+Wechsel gesehen, und gemessen wäre wieder der Adapter. Der Kabeltest von
+Hand klärt das in zehn Sekunden — und er ist es wert, denn bei einem
+Fernseher, der auf Signal aufwacht, bräuchte eine Box **gar keine**
+CEC-Hardware.
+
 **Ein Vorbehalt bleibt, und er ist wichtig:** Die Box hängt über einen
 DisplayPort-auf-HDMI-Adapter am Fernseher. Ein aktiver Wandler hält die
 HDMI-Seite häufig unter Spannung, auch wenn die Quelle nichts mehr liefert.
