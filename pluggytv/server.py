@@ -42,7 +42,7 @@ from .config import Config, app_dir
 from .display import DisplayController, Mode
 from .security import (COOKIE_NAME, SecurityManager, client_address,
                        require_origin, require_session, same_origin)
-from .tuner import Tunerverwaltung, liste_tragfaehig
+from .tuner import Tunerverwaltung, liste_ohne_vorlauf, liste_tragfaehig
 from .tv import TvService
 
 log = logging.getLogger(__name__)
@@ -907,8 +907,13 @@ def create_app(config: Config,
             return flask.jsonify(
                 error="Der Sender liefert kein Bild. Signal zu schwach?"), 504
 
-        antwort = flask.send_file(liste, mimetype="application/vnd.apple.mpegurl",
-                                  conditional=False)
+        # Ohne den Vorlauf ausliefern: das erste Segment eines frisch
+        # angeworfenen Stroms beginnt nicht mit einem Schluesselbild und
+        # ist damit unbrauchbar. Warum, steht bei liste_ohne_vorlauf.
+        text = liste_ohne_vorlauf(liste.read_text(encoding="utf-8",
+                                                  errors="ignore"))
+        antwort = flask.Response(text,
+                                 mimetype="application/vnd.apple.mpegurl")
         antwort.headers["Cache-Control"] = "no-store"
         return antwort
 

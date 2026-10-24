@@ -63,16 +63,77 @@ SEGMENTE_IN_LISTE = 6
 ABSTIMM_DECKEL = 25
 
 
-def liste_tragfaehig(liste: Path) -> bool:
-    """Nennt diese Abspielliste schon ein fertiges Segment?
+#: Das allererste Segment eines frisch angeworfenen Stroms. Es ist der
+#: einzige, der kein Schluesselbild enthaelt - siehe liste_ohne_vorlauf.
+VORLAUF = "s00000.ts"
 
-    Die Kopfzeilen allein genuegen nicht. Ein Abspieler braucht einen
+
+def liste_ohne_vorlauf(text: str) -> str:
+    """Das allererste Segment aus der Abspielliste nehmen.
+
+    ffmpeg faengt an zu schreiben, sobald Daten kommen - also mitten in
+    einer Bildgruppe. Das erste Segment beginnt deshalb NICHT mit einem
+    Schluesselbild, und ohne eines kann kein Dekodierer anfangen.
+
+    Am 24.10.2026 an TF1 gemessen: s00000.ts war 1,2 MB gross, und
+    ffprobe fand darin kein einziges dekodierbares Bild. s00001.ts
+    dagegen begann mit "1,I" - einem Schluesselbild. Im Mitschnitt des
+    Browsers sah man die Folge davon: hls.js holte s00000 und s00001,
+    verwarf beide, holte sie wieder, viermal - und gab auf. Auf dem
+    Fernseher stand derweil ein grauer Schirm mit Ladekreis.
+
+    Ab dem zweiten Segment splittet ffmpeg nur noch an Schluesselbildern,
+    dort ist also nichts zu tun. Der Preis sind rund zwei Sekunden Bild
+    beim Umschalten - die bemerkt niemand, der ohnehin auf den Tuner
+    wartet.
+
+    Faellt der Vorlauf irgendwann aus dem rollenden Fenster, findet diese
+    Funktion ihn nicht mehr und laesst die Liste unveraendert.
+    """
+    zeilen = text.splitlines()
+    try:
+        stelle = next(i for i, z in enumerate(zeilen)
+                      if z.strip() == VORLAUF)
+    except StopIteration:
+        return text
+
+    anfang = stelle - 1 if (stelle and
+                            zeilen[stelle - 1].startswith("#EXTINF")) else stelle
+    del zeilen[anfang:stelle + 1]
+
+    # Die laufende Nummer muss mitwandern, sonst haelt der Abspieler das
+    # erste ausgelieferte Segment fuer das geloeschte und rechnet mit
+    # einer Luecke.
+    for i, z in enumerate(zeilen):
+        if z.startswith("#EXT-X-MEDIA-SEQUENCE:"):
+            try:
+                nummer = int(z.split(":", 1)[1])
+            except ValueError:
+                break
+            zeilen[i] = "#EXT-X-MEDIA-SEQUENCE:%d" % (nummer + 1)
+            break
+
+    return "\n".join(zeilen) + "\n"
+
+
+def liste_tragfaehig(liste: Path) -> bool:
+    """Nennt diese Abspielliste schon ein BRAUCHBARES Segment?
+
+    Die Kopfzeilen allein genuegen nicht: ein Abspieler braucht einen
     #EXTINF-Eintrag, sonst hat er nichts zu holen.
+
+    Und der Vorlauf zaehlt nicht mit. Er steht zwar in der Liste, taugt
+    aber nicht zum Anfangen - er hat kein Schluesselbild. Wer ihn
+    mitzaehlt, liefert eine Liste aus, die nur ein unbrauchbares Segment
+    nennt, und der Abspieler gibt nach vier Versuchen auf.
     """
     try:
-        return "#EXTINF" in liste.read_text(encoding="utf-8", errors="ignore")
+        text = liste.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return False
+    return any(z.strip().endswith(".ts") and z.strip() != VORLAUF
+               and not z.startswith("#")
+               for z in text.splitlines())
 
 
 def kennung(name: str) -> str:
