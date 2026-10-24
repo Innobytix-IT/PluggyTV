@@ -677,6 +677,25 @@ class Recorder:
                 if auftrag.url.lower().startswith(("http://", "https://"))
                 else [])
 
+        # KEIN groesseres Analysefenster, obwohl ffmpeg selbst danach ruft.
+        #
+        # Bei HLS meldet es regelmaessig "Could not find codec parameters"
+        # und raet dazu, "analyzeduration" und "probesize" zu erhoehen. Das
+        # sieht nach der Ursache aus, ist aber eine falsche Faehrte -
+        # am 24.10.2026 durchgemessen:
+        #
+        #   * Die Warnung kommt bei ARTE auch dann, wenn die Aufnahme
+        #     einwandfrei laeuft, und sie bleibt mit erhoehten Werten
+        #     bestehen (ffmpeg bestaetigt dabei, dass es sie uebernommen
+        #     hat: "analyzeduration (10000000) ... probesize (20000000)").
+        #   * Dafuer faengt es SPAETER an zu schreiben: erstes Byte nach
+        #     6,2 s statt 4,7 s, zweimal gemessen. Es schoepft das groessere
+        #     Fenster aus, findet trotzdem nichts, und die Aufnahme verliert
+        #     anderthalb Sekunden Sendung.
+        #
+        # Eine Aufnahme, die unter Last gar nicht erst anlaeuft, faengt
+        # stattdessen die Stillstandswache ab - siehe STILLSTAND_SEKUNDEN.
+        # Die meldet wenigstens ehrlich, dass nichts kam.
         befehl = [ffmpeg_pfad(), "-hide_banner", "-loglevel", "error",
                   "-user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PluggyTV/10",
                   *netz,
