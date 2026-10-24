@@ -1694,9 +1694,15 @@ class _Connection:
         elif not self._tv.kann(action):
             # Kein Portal offen - oder eines, das diesen Befehl nicht kennt.
             # Beides heisst: ablehnen, damit die Ersatztaste greift.
+            # display_count ist eine Eigenschaft, keine Methode. Mit
+            # Klammern warf diese Zeile "'int' object is not callable" -
+            # und zwar BEVOR die Absage hinausging. Die Fernbedienung
+            # bekam also gar keine Antwort und schickte ihre Ersatztaste
+            # nie: Pfeiltasten taten nichts, wenn kein Portal offen war.
+            # Im Protokoll stand nur "Befehl 'tv' fehlgeschlagen".
             self._send_json({"t": "tv", "ok": False,
                              "msg": "Kein Portal offen"
-                                    if self._tv.display_count() == 0 else ""})
+                                    if self._tv.display_count == 0 else ""})
 
         else:
             # Steuerbefehle wie Pause oder Vollbild an die Portalseite geben.
