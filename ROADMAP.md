@@ -1147,3 +1147,117 @@ Und alles Unkritische um das Modul herum — Adapterplatinen,
 Stromverteilung, Taster- und Infrarotplatine, Frontblende, Kabelbäume,
 Montage. Das macht aus einem gekauften Modul erst die eigene Box, und dort
 spart die eigene Arbeit in einer Kleinserie wirklich Geld.
+
+## Antennenempfang: was gemessen ist, und was die Messung wert ist
+
+Stand 24.10.2026, Xbox-One-Tuner an der Prototypbox, passive Antenne
+draußen auf dem Baugerüst.
+
+### Der graue Bildschirm hatte drei Ursachen, und keine war der Empfang
+
+**1. Die Abspielliste war leer.** `bereit()` prüfte nur, ob
+`index.m3u8` existiert und nicht leer ist. ffmpeg schreibt die fünf
+Kopfzeilen aber, sobald der Muxer anläuft — lange vor dem ersten Segment.
+Der Abspieler bekam 122 Byte ohne einen einzigen Eintrag, fand nichts zum
+Holen und gab mit „level empty" auf. Weil er deshalb nie ein Segment
+abrief, hielt die Wache den Strom für unbeachtet und beendete ihn nach
+50 Sekunden. Jetzt zählt erst ein `#EXTINF` als bereit.
+
+**2. Der Abspieler hatte zu wenig Geduld.** Bis zur ersten tragfähigen
+Liste vergehen gemessene 8,8 Sekunden: Tuner einrasten, dann zwei
+Sekunden Bild sammeln. hls.js bricht nach seinen voreingestellten
+10 Sekunden ab. Knapp daneben ist auch vorbei — und der Wiederholversuch
+bekam dann `409 Sender belegt`, weil die erste Anfrage den Tuner noch
+hielt. Jetzt 30 Sekunden.
+
+**3. Der Prüflauf vergiftete die Senderliste.** Scheitert die Wiedergabe,
+meldet der Abspieler das zurück, und der Sender wird als `dead`
+markiert und ausgeblendet. Alle 41 Antennensender standen so auf
+„liefert kein Bild" — wegen Fehler 1. Nach einer erfolgreichen Wiedergabe
+korrigiert sich das von selbst; bis dahin hilft „tote Sender einblenden".
+
+Nachweis, dass die Kette danach trägt: 16 Segmente in 30 Sekunden,
+19,9 MB, **5,31 MBit/s** an den Abspieler geliefert.
+
+### Vier Fehler in der Bewertung des Signals
+
+Alle vier haben an einem Tag eine falsche Antwort erzeugt. Sie sind in
+`tests/test_signalurteil.py` einzeln festgenagelt.
+
+1. **Die letzte Statuszeile zählte.** Auf 506 MHz schwankte die
+   Paketfehlerrate zwischen 0 und 109x10^-3; die letzte Zeile meldete
+   zufällig 0, und die Frequenz bekam „gut — trägt ein stabiles Bild",
+   während der Fernseher grau blieb. Jetzt zählt der schlechteste Moment.
+2. **Zeilen aus der Abstimmphase zählten mit.** Weil der schlechteste
+   Wert gilt, griff sich die Auswertung genau deren Unsinn: 690 MHz
+   bekam einmal „C/N 2,0 dB" und kurz darauf „20,5 dB", bei
+   unveränderter Antenne. Jetzt nur noch eingerastete Zeilen.
+3. **Der Blockverlust wurde je Statuszeile gerechnet, nicht je Sekunde.**
+   dvbv5-zap schreibt nur etwa alle sieben Sekunden eine Zeile. In zwölf
+   Sekunden kamen vier — das vervierfachte jede Rate. Jetzt über die Uhr.
+4. **Der UCB-Zähler springt zurück.** Beim Neuabstimmen fängt er von vorn
+   an: in einer Sitzung 743515, kurz darauf 491. „Letzter minus erster"
+   zog Werte aus zwei Zählungen voneinander ab. Jetzt werden nur echte
+   Zuwächse summiert.
+
+Daraus folgte auch die Messdauer: sechs Sekunden liefern oft nur **eine**
+Statuszeile, und aus einer Zeile lässt sich weder ein schlechtester
+Moment noch ein Verlust ablesen. `ABSTIMM_SEKUNDEN` steht jetzt auf 12.
+Der Suchlauf dauert damit doppelt so lang. Er läuft einmal bei der
+Einrichtung; ein falsch bewerteter Sender ärgert jeden Abend.
+
+### Was an diesem Standort wirklich ankommt
+
+| MHz | Inhalt | Befund |
+|-----|--------|--------|
+| 482 | französisch (M6) | schwankend, zeitweise brauchbar |
+| 506 | französisch (TF1) | in **jeder** Messung gestört, PER 2–38 % |
+| 594 | deutsch DVB-T2 | zeitweise makellos, zeitweise schwer gestört |
+| 650 | französisch | durchgehend unbrauchbar, PER 90–100 % |
+| 690 | französisch (France 2) | meist zu schwach |
+
+Der wichtigste Befund ist nicht eine einzelne Zahl, sondern die
+**Schwankung**: 594 MHz war um 11:55 über dreißig Sekunden makellos
+(UCB konstant 491, PER 0) und um 12:25 schwer gestört (UCB +826, +508,
++3473, PER bis 55 %) — ohne dass jemand die Antenne angefasst hätte.
+
+Was daraus folgt:
+
+* **Für das Produkt:** Ein einmaliges Urteil aus dem Suchlauf trägt bei
+  einer schwankenden Antenne nicht. Die Wiedergabe weiß es besser und
+  korrigiert den Status ohnehin — dieser Weg ist der richtige, nicht ein
+  schärferer Suchlauf.
+* **Für diesen Standort:** Die passive Antenne auf dem Gerüst reicht für
+  die französischen Sender nicht. Eine gerichtete Außenantenne, auf den
+  Sender ausgerichtet, ist der nächste Schritt — nicht mehr Software.
+* **Für die Hardware-Entscheidung:** Verlässlich ist hier nur der
+  deutsche DVB-T2-Multiplex, und der ist HEVC. Die Rückfallebene
+  „HEVC nach H.264 übersetzen" ist damit kein Nebenschauplatz, sondern
+  der Hauptweg — und sie verlangt eine Maschine mit Quick Sync.
+
+### Nebenbefund: die Seite heilt sich jetzt selbst
+
+Am selben Tag stand auf dem Fernseher die rohe HTML-Seite ohne jede
+Gestaltung: nackte Schaltflächen, der Abspieler mit seinen eigenen
+Knöpfen, alles untereinander in der Ecke. Die Seite hatte sich während
+eines Serverneustarts neu geladen; das HTML kam durch, die beiden
+Stylesheets fielen in die 62 Sekunden, die der Server zum Einlesen der
+Programmdaten braucht. Der Browser nahm das hin und versuchte es nie
+wieder — bis jemand F5 drückte. An einem Fernseher an der Wand drückt das
+niemand.
+
+Jede Stylesheet-Datei trägt jetzt eine Nachweisvariable, und `tv.html`
+prüft beim Aufbau, ob beide angekommen sind. Fehlt eine, lädt die Seite
+sich selbst neu, mit wachsendem Abstand bis zu einer halben Minute.
+Gemessen: mit entferntem `tv.css` fiel die Seite auf 110 CSS-Regeln und
+`bereit 1`; nach dem Zurücklegen der Datei stand sie **ohne jeden
+Eingriff** wieder bei 311 Regeln und `bereit 4`.
+
+### Werkzeug: die Seite befragen statt fotografieren
+
+`werkzeuge/box-seite.py` spricht über den Debug-Anschluss von Chrome mit
+der Seite auf dem Fernseher und sagt, was wirklich geladen ist. Zwei
+Fehlschläge an einem Tag haben es nötig gemacht: ein Foto verriet nicht,
+dass ein Stylesheet fehlte, und ein `xdotool`-Tastendruck ging ins Leere,
+weil der Kioskbrowser den Eingabefokus nicht hatte — der Versuch sah
+danach aus, als wäre nichts kaputt gewesen.
