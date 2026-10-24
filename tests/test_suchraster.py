@@ -25,7 +25,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from pluggytv import dvb                                    # noqa: E402
+import shutil                                               # noqa: E402
+import tempfile                                             # noqa: E402
+
+from pluggytv import dvb, tuner                             # noqa: E402
 
 fehler: list[str] = []
 
@@ -111,6 +114,69 @@ pruefe("und keine Variante geht dabei verloren",
        sorted(reihe, key=repr) == sorted(gruppe, key=repr))
 pruefe("ohne Vorwissen bleibt die Reihenfolge wie sie ist",
        dvb._bewaehrtes_zuerst(gruppe, None) == gruppe)
+
+
+# --- Zwei Kanaldateien, ein Sender je Name -------------------------------
+#
+# Im Grenzgebiet laufen zwei Suchlaeufe, DVB-T2 und DVB-T. Der erste
+# findet die franzoesischen Sender ueber die Sendertabelle schon mit.
+# Blosses Anhaengen ergab am 24.10.2026 78 Abschnitte fuer 39 Sender - und
+# dvbv5-zap sucht sich bei gleichem Namen einen aus, womoeglich den mit
+# der falschen Frequenz.
+UM = chr(10)
+
+
+def conf_text(*abschnitte) -> str:
+    """Eine Kanaldatei bauen, aus (Name, Norm, Frequenz)."""
+    zeilen = []
+    for name, norm, frequenz in abschnitte:
+        zeilen += ["[%s]" % name,
+                   "    DELIVERY_SYSTEM = %s" % norm,
+                   "    FREQUENCY = %d" % frequenz,
+                   ""]
+    return UM.join(zeilen)
+
+
+ordner = Path(tempfile.mkdtemp())
+haupt = ordner / "haupt.conf"
+zweite = ordner / "zweite.conf"
+
+haupt.write_text(conf_text(("tagesschau24 HD", "DVBT2", 594_000_000),
+                           ("TF1", "DVBT", 506_000_000)), encoding="utf-8")
+zweite.write_text(conf_text(("TF1", "DVBT", 999_000_000),
+                            ("M6", "DVBT", 482_000_000)), encoding="utf-8")
+
+anzahl = dvb.conf_zusammenfuehren(haupt, zweite)
+inhalt = haupt.read_text(encoding="utf-8")
+pruefe("zusammengefuehrt bleiben drei Sender, nicht vier",
+       anzahl == 3, str(anzahl))
+pruefe("kein Name steht doppelt in der Datei",
+       inhalt.count("[TF1]") == 1, str(inhalt.count("[TF1]")))
+pruefe("der erste Eintrag gewinnt, nicht der angehaengte",
+       "506000000" in inhalt and "999000000" not in inhalt)
+pruefe("der Sender aus der zweiten Datei kommt dazu", "[M6]" in inhalt)
+pruefe("und die Parameterzeilen bleiben bei ihrem Abschnitt",
+       "DELIVERY_SYSTEM = DVBT2" in inhalt and "482000000" in inhalt)
+
+geladen = tuner.sender_laden(haupt)
+pruefe("der Tuner liest daraus drei Sender",
+       len(geladen) == 3, str(len(geladen)))
+
+# Und selbst wenn doch einmal Doppelte in der Datei landen, darf der
+# Tuner nicht ins Schleudern geraten - er soll nicht raten, welcher
+# Abschnitt gemeint ist.
+schmutzig = ordner / "schmutzig.conf"
+schmutzig.write_text(conf_text(("TF1", "DVBT", 506_000_000),
+                               ("TF1", "DVBT", 999_000_000),
+                               ("TF1", "DVBT", 111_000_000)), encoding="utf-8")
+unsauber = tuner.sender_laden(schmutzig)
+pruefe("drei gleichnamige Abschnitte ergeben einen Sender",
+       len(unsauber) == 1, str(len(unsauber)))
+pruefe("und zwar den ersten",
+       unsauber[0].frequenz_hz == 506_000_000,
+       str(unsauber[0].frequenz_hz) if unsauber else "keiner")
+
+shutil.rmtree(ordner, ignore_errors=True)
 
 
 # --- Was der Suchlauf insgesamt kostet -----------------------------------

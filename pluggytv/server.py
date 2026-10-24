@@ -1026,13 +1026,22 @@ def create_app(config: Config,
                     # Zusammenfuehren geht, weil jeder Eintrag seine Norm
                     # selbst mitbringt (DELIVERY_SYSTEM). Eine gemischte
                     # Datei ist fuer dvbv5-zap voellig in Ordnung.
+                    #
+                    # Nicht anhaengen, sondern abgleichen: der
+                    # DVB-T2-Suchlauf findet die franzoesischen Sender
+                    # ueber die Sendertabelle schon mit. Blosses
+                    # Anhaengen ergab am 24.10.2026 78 Abschnitte fuer
+                    # 39 Sender, und dvbv5-zap sucht sich bei gleichem
+                    # Namen einen davon aus - womoeglich den mit der
+                    # falschen Frequenz.
                     try:
-                        zusatz = zweite_conf.read_text(encoding="utf-8")
-                        with haupt_conf.open("a", encoding="utf-8") as ziel:
-                            ziel.write("\n" + zusatz)
+                        anzahl = dvb_modul.conf_zusammenfuehren(
+                            haupt_conf, zweite_conf)
+                        log.info("Kanaldatei: %d Sender nach dem "
+                                 "Zusammenfuehren", anzahl)
                     except OSError as exc:
-                        log.warning("Kanaldateien nicht zusammenfuehrbar: %s",
-                                    exc)
+                        log.warning(
+                            "Kanaldateien nicht zusammenfuehrbar: %s", exc)
                 elif not sender:
                     # Beide leer: der Hinweis von DVB-T2 ist der
                     # brauchbarere, denn in Deutschland ist das die Norm.

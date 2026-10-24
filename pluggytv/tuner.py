@@ -110,13 +110,38 @@ def sender_laden(datei: Path) -> list[DvbSender]:
         return []
 
     sender: list[DvbSender] = []
+    gesehen: set[str] = set()
+    doppelt = 0
+
+    def merken(roher_name: str, frequenz: int) -> None:
+        """Den ersten Eintrag je Name gelten lassen.
+
+        Die Datei kann denselben Sender mehrfach nennen: dvbv5-scan
+        findet einen Dienst ueber mehrere Transponder, und im Grenzgebiet
+        kommen zwei Suchlaeufe zusammen - DVB-T2 und DVB-T. Am 24.10.2026
+        standen die franzoesischen Sender dreifach darin, 78 Abschnitte
+        fuer 39 Sender.
+
+        Das ist nicht harmlos: dvbv5-zap sucht sich bei mehreren
+        gleichnamigen Abschnitten einen aus, und der kann auf einer
+        Frequenz liegen, die hier gar nichts traegt. Der Zuschauer sieht
+        dann grau, und niemand weiss warum.
+        """
+        nonlocal doppelt
+        schluessel = kennung(roher_name)
+        if schluessel in gesehen:
+            doppelt += 1
+            return
+        gesehen.add(schluessel)
+        sender.append(DvbSender(schluessel, roher_name, frequenz))
+
     name = ""
     frequenz = 0
     for zeile in datei.read_text(encoding="utf-8", errors="replace").splitlines():
         roh = zeile.strip()
         if roh.startswith("[") and roh.endswith("]"):
             if name and frequenz:
-                sender.append(DvbSender(kennung(name), name, frequenz))
+                merken(name, frequenz)
             name = roh[1:-1].strip()
             frequenz = 0
             continue
@@ -124,7 +149,11 @@ def sender_laden(datei: Path) -> list[DvbSender]:
         if treffer:
             frequenz = int(treffer.group(1))
     if name and frequenz:
-        sender.append(DvbSender(kennung(name), name, frequenz))
+        merken(name, frequenz)
+
+    if doppelt:
+        log.info("Kanaldatei: %d doppelte Eintraege uebergangen, %d Sender "
+                 "bleiben", doppelt, len(sender))
     return sender
 
 

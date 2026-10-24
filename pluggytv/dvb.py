@@ -726,6 +726,51 @@ def _durchsuchen(abstimmungen: list[Abstimmung], system: str, adapter: int,
         return _ergebnis_lesen(ausgabe, gruppe)
 
 
+def conf_zusammenfuehren(haupt: Path, zweite: Path) -> int:
+    """Zwei Kanaldateien zu einer machen, ohne Doppelte.
+
+    Im Grenzgebiet laufen zwei Suchlaeufe: DVB-T2 fuer die deutschen
+    Multiplexe, DVB-T fuer die franzoesischen. Beide Ergebnisse muessen in
+    EINE Datei, weil dvbv5-zap nur eine liest - sonst kennt der Tuner die
+    Namen der gefundenen Sender, aber nicht ihre Frequenzen.
+
+    Der erste Entwurf hat die zweite Datei schlicht angehaengt. Am
+    24.10.2026 standen die franzoesischen Sender danach DREIFACH in der
+    Hauptdatei: der DVB-T2-Suchlauf hatte sie ueber die Sendertabelle
+    schon mitgefunden, und das Anhaengen legte sie noch einmal obendrauf.
+    78 Abschnitte fuer 39 Sender.
+
+    Es gilt der erste Abschnitt je Name. Zurueckgegeben wird, wie viele
+    Sender am Ende in der Hauptdatei stehen.
+    """
+    abschnitte: dict[str, list[str]] = {}
+
+    for datei in (haupt, zweite):
+        if not datei.exists():
+            continue
+        name: str | None = None
+        puffer: list[str] = []
+        for zeile in datei.read_text(encoding="utf-8",
+                                     errors="replace").splitlines():
+            roh = zeile.strip()
+            if roh.startswith("[") and roh.endswith("]"):
+                if name is not None:
+                    abschnitte.setdefault(name, puffer)
+                name = roh[1:-1].strip()
+                puffer = [zeile]
+                continue
+            if name is not None:
+                puffer.append(zeile)
+        if name is not None:
+            abschnitte.setdefault(name, puffer)
+
+    haupt.write_text(
+        "".join("\n".join(zeilen).rstrip() + "\n\n"
+                for zeilen in abschnitte.values()),
+        encoding="utf-8")
+    return len(abschnitte)
+
+
 def _ergebnis_lesen(datei: Path, gruppe: str) -> list[dict]:
     """Die von dvbv5-scan geschriebene Kanaldatei in Sender uebersetzen.
 
