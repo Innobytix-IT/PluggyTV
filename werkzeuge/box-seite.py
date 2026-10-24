@@ -53,7 +53,11 @@ class Draht:
         rest = url.split("://", 1)[1]
         wirt, pfad = rest.split("/", 1)
         name, _, hafen = wirt.partition(":")
-        self.s = socket.create_connection((name, int(hafen or 80)), timeout=15)
+        # Grosszuegig: ein Ausdruck darf eine halbe Minute messen, bevor
+        # er antwortet. Mit 15 s brach die Verbindung mitten in einem
+        # Abspielversuch ab - und die Messung war verloren.
+        self.s = socket.create_connection((name, int(hafen or 80)),
+                                          timeout=180)
         schluessel = base64.b64encode(os.urandom(16)).decode()
         self.s.sendall((
             f"GET /{pfad} HTTP/1.1\r\n"
