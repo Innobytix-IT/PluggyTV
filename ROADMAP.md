@@ -1348,10 +1348,44 @@ Hardware. Die FUTRO S740 (Celeron J4105, UHD Graphics 600, Quick Sync)
 kann HEVC dekodieren und H.264 kodieren — genau die Kombination, die hier
 gebraucht wird. Preis zum Zeitpunkt der Messung: 39 €.
 
-**Zu prüfen beim Kauf:** WLAN-Modul (nicht ab Werk, und die Box nutzt
-WLAN als Rückfall), RAM und SSD-Größe. Und: zwei DisplayPort, kein HDMI,
-nur DP 1.2a — CEC über DisplayPort gibt es erst ab 1.3, der Fernseher
-lässt sich damit also weiterhin nicht einschalten.
+**Gekauft am 24.10.2026** für 45,55 €, Lieferung 27.–29. Oktober.
+
+Abnahme beim Eintreffen, in dieser Reihenfolge — der dritte Punkt
+entscheidet, ob das Gerät seinen Zweck erfüllt:
+
+1. `lscpu` — ist es wirklich ein **J4105** mit vier Kernen? (Der S740
+   wurde auch mit schwächeren Varianten verkauft.)
+2. `vainfo --display drm --device /dev/dri/renderD128` — steht dort
+   **`VAProfileHEVCMain`** mit `VAEntrypointVLD`?
+3. **Messung** HEVC 1080p50 → H.264, entflochten. Muss über **1,0×**
+   liegen. Zum Vergleich der S920: 0,24× rechnerisch, also viermal zu
+   langsam.
+4. WLAN-Modul vorhanden? Nicht ab Werk — und die Box nutzt WLAN als
+   Rückfall, wenn das Kabel gezogen wird.
+5. RAM und SSD-Größe. Üblich sind 4 GB und 8–16 GB M.2; die 8 GB sind
+   für Aufnahmen zu klein.
+
+**Was auch das Gerät nicht löst:** zwei DisplayPort, kein HDMI, und nur
+DP 1.2a. CEC über DisplayPort gibt es erst ab 1.3 — der Fernseher lässt
+sich damit weiterhin nicht einschalten. Dafür bleibt der Infrarotweg die
+naheliegende Lösung.
+
+### Aufnehmen von Antennensendern
+
+Seit 24.10.2026 möglich — vorher scheiterte **jede** Aufnahme eines
+Antennensenders, weil der Rekorder die Adresse `/dvb/<kennung>/…` als
+Dateipfad las. Gemessen nach dem Umbau: 42,8 MB in 60 s, h264 1920×1080
+progressive mit AAC, Tuner danach freigegeben.
+
+Die Wache des Tuners **fragt** jetzt beim Rekorder nach, ob auf diesen
+Sender aufgenommen wird, statt sich das melden zu lassen. Der
+Unterschied ist nicht akademisch: `aufnahme_melden()` gab es seit dem
+ersten Entwurf und wurde nie aufgerufen — eine laufende Aufnahme wäre
+nach 50 Sekunden als „unbeachtet" abgeschaltet worden.
+
+**Noch offen:** aufnehmen, *während* man einen anderen Sender sieht. Mit
+einem Tuner geht das nur innerhalb desselben Multiplexes; alles andere
+braucht ein zweites Empfangsteil.
 
 ### Nebenbefund: eine Klammer
 
