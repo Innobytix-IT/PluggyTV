@@ -1261,3 +1261,107 @@ Fehlschläge an einem Tag haben es nötig gemacht: ein Foto verriet nicht,
 dass ein Stylesheet fehlte, und ein `xdotool`-Tastendruck ging ins Leere,
 weil der Kioskbrowser den Eingabefokus nicht hatte — der Versuch sah
 danach aus, als wäre nichts kaputt gewesen.
+
+## Antennenfernsehen im Browser: warum Durchreichen nicht genügt
+
+Stand 24.10.2026, nachmittags. Am Vormittag waren fünf Fehler zwischen
+Tuner und Bildschirm behoben, das Signal war sauber (TF1: C/N 23,9 dB,
+PER 0, kein Blockverlust) — und der Fernseher blieb grau. Der sechste
+Grund lag nicht in unserer Verarbeitung.
+
+### Der Befund
+
+```
+ffprobe TF1:   field_order = tt      r_frame_rate = 50/1
+                                     avg_frame_rate = 25/1
+```
+
+**Französisches TNT HD sendet 1080i25, im Zeilensprungverfahren.** Chromes
+H.264-Dekodierer kann Halbbilder nicht. Im Browser mitgeschnitten:
+
+```
+Spuren:  video=avc1.640028, audio=mp4a.40.5
+gepuffert sn=94, sn=95
+PIPELINE_ERROR_DECODE: Failed to send video packet for decoding
+```
+
+Der Anwender sah genau diese zwei Segmente als „ein kurzes Bild". Danach
+war Schluss. Zwei Irrwege davor, beide ausgeschlossen: die deklarierte
+H.264-Stufe (4.0 statt nötiger 5.1 — behoben, half nicht) und die
+Referenzbild-Fehler beim Dekodieren einzelner Segmente (normal, weil die
+Vorbilder im vorigen Segment liegen).
+
+### Damit ist Umwandeln der einzige Weg zum Bild
+
+| Verfahren | Geschwindigkeit | Bilder/s |
+|---|---|---|
+| Software, x264 veryfast + yadif | **0,40×** | 9,3 |
+| **Grafikeinheit, VAAPI** | **1,84×** | **43** |
+| nur Dekodieren (VAAPI) | 2,39× | 56 |
+
+0,4-fach heißt: Der Rückstand wächst mit jeder Sekunde, kein Puffer hilft.
+Die Grafikeinheit trägt es mit 84 % Luft — und zwar die **vorhandene**
+Box, nicht erst neue Hardware. Unter Last gemessen: ffmpeg 22 % CPU,
+Chrome 66 % (Dekodieren und Darstellen kosten mehr als das Umwandeln).
+
+### Fragmentiertes MP4 statt Transportstrom
+
+Nach dem Umbau lieferten die Segmente zwar h264, aber:
+
+```
+profile=unknown   width=0   height=0   level=-99
+hls.js: "Found no media in msn 5"
+```
+
+Ein Kodierer schreibt die Bildparameter (SPS/PPS) nur **einmal** an den
+Anfang des Stroms. Im Transportstrom muss sie jedes Segment selbst
+mitbringen, sonst kann dort niemand einsteigen. `-bsf:v dump_extra` half
+nicht. Fragmentiertes MP4 löst es an der Wurzel: Die Parameter stehen in
+`init.mp4`, auf die die Abspielliste mit `#EXT-X-MAP` verweist.
+
+Nachweis nach dem Umbau, TF1 im Browser der Box:
+
+```
+Spuren:   audiovideo = mp4a.40.2, avc1.644028  video/mp4
+gepuffert sn=1 bis sn=22, ununterbrochen
+bild=1920x1080   bereit=4
+```
+
+### Was das für die Hardware heißt
+
+Die Grafikeinheit dieser Box (Kabini, UVD) kann laut `vainfo`:
+
+```
+MPEG2, VC1, H.264 (dekodieren UND kodieren), VideoProc
+```
+
+**Kein HEVC — weder dekodieren noch kodieren.** Damit:
+
+* **Französisches TNT HD (H.264, 1080i)** läuft auf der vorhandenen Box.
+  Entflechten und Neukodieren in der Grafikeinheit, 1,84-fach.
+* **Deutsches DVB-T2 (HEVC, 1080p50)** läuft dort nicht. Bliebe nur
+  Dekodieren in Software, und das ist auf zwei Jaguar-Kernen
+  aussichtslos — siehe die 0,40× oben, die schon für H.264 galten.
+
+Wer beide Normen will, braucht eine Maschine mit HEVC-Dekodierung in
+Hardware. Die FUTRO S740 (Celeron J4105, UHD Graphics 600, Quick Sync)
+kann HEVC dekodieren und H.264 kodieren — genau die Kombination, die hier
+gebraucht wird. Preis zum Zeitpunkt der Messung: 39 €.
+
+**Zu prüfen beim Kauf:** WLAN-Modul (nicht ab Werk, und die Box nutzt
+WLAN als Rückfall), RAM und SSD-Größe. Und: zwei DisplayPort, kein HDMI,
+nur DP 1.2a — CEC über DisplayPort gibt es erst ab 1.3, der Fernseher
+lässt sich damit also weiterhin nicht einschalten.
+
+### Nebenbefund: eine Klammer
+
+```
+WARNING pluggytv.server  Befehl 'tv' fehlgeschlagen:
+                         'int' object is not callable
+```
+
+`display_count()` statt `display_count` — eine Eigenschaft mit Klammern
+gelesen. Die Ausnahme flog, **bevor** die Absage an die Fernbedienung
+hinausging; die schickte deshalb ihre Ersatztaste nie, und die
+Pfeiltasten taten nichts, solange kein Portal offen war.
+`tests/test_eigenschaften.py` schließt diese Fehlerart jetzt aus.
