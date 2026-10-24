@@ -26,7 +26,18 @@
   const linkstate = $("#linkstate");
 
   let hls = null;
-  let channels = [];          // flach, in Anzeigereihenfolge
+  let channels = [];          // flach, in Anzeigereihenfolge - ALLE
+  /* Was tatsaechlich in der Liste steht, in genau dieser Reihenfolge.
+   *
+   * Zum Nachschlagen eines Namens taugt "channels"; zum Weiterschalten
+   * nicht. renderChannels() laesst naemlich dreierlei weg: Sender, die
+   * der Suchtext ausschliesst, tote Sender (solange "tote zeigen" aus
+   * ist) und alles in zugeklappten Gruppen. Der Auswahlbalken lief
+   * trotzdem ueber die volle Liste - und landete auf Sendern, die links
+   * gar nicht zu sehen waren. Der Anwender hat das am 24.10.2026 beim
+   * Durchzappen mit angeschlossener Antenne bemerkt.
+   */
+  let sichtbare = [];
   let grouped = [];           // wie vom Server gebuendelt
   let current = "";           // laufender Sender
   let cursor = 0;             // Auswahlbalken der Pfeiltasten
@@ -750,19 +761,19 @@
   // --- Auswahlbalken --------------------------------------------------------
 
   function step(delta) {
-    if (!channels.length) return;
-    cursor = (cursor + delta + channels.length) % channels.length;
+    if (!sichtbare.length) return;
+    cursor = (cursor + delta + sichtbare.length) % sichtbare.length;
     renderCursor();
   }
 
   function enter() {
-    const ziel = channels[cursor];
+    const ziel = sichtbare[cursor];
     if (ziel) play(ziel.name, ziel.url);
   }
 
   function renderCursor() {
     $$(".chan").forEach((el) => el.classList.remove("cursor"));
-    const ziel = channels[cursor];
+    const ziel = sichtbare[cursor];
     if (!ziel) return;
     const el = $(`.chan[data-name="${CSS.escape(ziel.name)}"]`);
     if (el) {
@@ -866,6 +877,7 @@
     const filter = $("#filter").value.trim().toLowerCase();
     const liste = $("#channel-list");
     liste.innerHTML = "";
+    sichtbare = [];
 
     grouped.forEach((gruppe) => {
       const treffer = gruppe.channels.filter(
@@ -900,8 +912,17 @@
       huelle.appendChild(kopf);
 
       if (zu) return;
-      treffer.forEach((kanal) => huelle.appendChild(channelRow(kanal)));
+      treffer.forEach((kanal) => {
+        sichtbare.push(kanal);
+        huelle.appendChild(channelRow(kanal));
+      });
     });
+
+    // Der Balken darf nicht ins Leere zeigen, wenn die Liste
+    // schrumpft - etwa weil eine Gruppe zugeklappt wurde.
+    if (cursor >= sichtbare.length) {
+      cursor = sichtbare.length ? sichtbare.length - 1 : 0;
+    }
 
     if (!liste.children.length) {
       liste.innerHTML = `<div class="hint" style="padding:20px">Kein Sender gefunden.</div>`;
@@ -2180,7 +2201,10 @@
     mitte.innerHTML = `<span class="cname">${kanal.name}</span>` + metaHtml(kanal)
                     + Programm.zeileHtml(kanal.name);
     mitte.addEventListener("click", () => {
-      cursor = channels.findIndex((c) => c.name === kanal.name);
+      // Index in der SICHTBAREN Liste - sonst zeigt der Balken nach
+      // dem naechsten Tastendruck woanders hin als auf den Sender,
+      // den man gerade angeklickt hat.
+      cursor = sichtbare.findIndex((c) => c.name === kanal.name);
       play(kanal.name, kanal.url);
       // Gefunden heisst fertig gesucht. Bliebe der Filter stehen, suchte
       // man beim naechsten Umschalten die uebrigen Sender.
@@ -2993,7 +3017,7 @@
       start = channels.find((c) => c.status !== "dead") || channels[0];
     }
     if (start) {
-      cursor = channels.findIndex((c) => c.name === start.name);
+      cursor = sichtbare.findIndex((c) => c.name === start.name);
       play(start.name, start.url);
     }
     Link.connect();

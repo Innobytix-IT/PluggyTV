@@ -35,6 +35,15 @@
 #    offen, und SSH wartet darauf, dass sie sich schliesst - also bis der
 #    Server endet. Der Server lief dabei laengst richtig; es sah nur nach
 #    einem Haenger aus. Deshalb "setsid" und eigene Ein- und Ausgabe.
+#
+# 7. Auf der Box laeuft eine AUFSICHT: pluggytv-start.sh wirft den Server
+#    in einer Schleife wieder an, sobald er endet ("Server beendet,
+#    Wiederanlauf in 5 s"). Wer hier einfach killt und selbst neu startet,
+#    stellt einen zweiten Server daneben - und beide streiten um Port
+#    5000. Am 24.10.2026 habe ich das an einem Tag rund zehnmal getan;
+#    im Protokoll standen danach neun Startvorgaenge, und ein Prozess
+#    drehte mit 107 Prozent CPU. Deshalb wird jetzt erst nachgesehen, ob
+#    eine Aufsicht laeuft, und ihr dann nur die Arbeit ueberlassen.
 export LC_ALL=C
 
 # Nach einem Neustart der X-Sitzung gilt eine neue Berechtigungsdatei.
@@ -46,10 +55,22 @@ for i in $(seq 1 20); do pgrep -f "$MUSTER" >/dev/null || break; sleep 1; done
 for pid in $(pgrep -f "$MUSTER"); do kill -9 "$pid" 2>/dev/null; done
 echo "  Prozess nach ${i} s beendet"
 
-for i in $(seq 1 20); do ss -ltn | grep -q ":5000 " || break; sleep 1; done
-echo "  kein Listener mehr nach ${i} s"
+# Laeuft eine Aufsicht, die den Server von selbst wieder anwirft?
+#
+# Ihre Kommandozeile lautet "/bin/bash /home/pluggy/pluggytv-start.sh".
+# Das Muster steht bewusst nicht in einer Variablen, die spaeter in einer
+# Kommandozeile auftaucht - siehe Falle 1.
+AUFSICHT=$(pgrep -f "pluggytv-start" 2>/dev/null | head -1)
 
-setsid su - pluggy -c "cd ~/pluggytv && DISPLAY=:0 XAUTHORITY=$AUTH .venv/bin/python -m pluggytv $* --no-open --no-qr > ~/pluggytv.log 2>&1" < /dev/null > /dev/null 2>&1 &
+if [ -n "$AUFSICHT" ]; then
+  echo "  Aufsicht laeuft (PID $AUFSICHT) - sie startet selbst neu"
+  # Und das Protokoll NICHT ueberschreiben: es gehoert der Aufsicht, die
+  # haengt mit ">>" daran. Ein ">" von hier aus wuerfe ihre Geschichte weg.
+else
+  for i in $(seq 1 20); do ss -ltn | grep -q ":5000 " || break; sleep 1; done
+  echo "  kein Listener mehr nach ${i} s"
+  setsid su - pluggy -c "cd ~/pluggytv && DISPLAY=:0 XAUTHORITY=$AUTH .venv/bin/python -m pluggytv $* --no-open --no-qr >> ~/pluggytv.log 2>&1" < /dev/null > /dev/null 2>&1 &
+fi
 
 for i in $(seq 1 90); do
   sleep 1
