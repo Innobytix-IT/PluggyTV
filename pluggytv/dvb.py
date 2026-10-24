@@ -40,14 +40,50 @@ log = logging.getLogger(__name__)
 #: Wie lange ein Abstimmversuch je Frequenz hoechstens dauern darf.
 #: Sechs Sekunden reichen zum Einrasten; laenger zu warten verlaengert nur
 #: den Suchlauf ueber 28 Frequenzen ins Unertraegliche.
-ABSTIMM_SEKUNDEN = 6
-ABSTIMM_DECKEL = 14
+# Wie lange auf einer Frequenz gemessen wird.
+#
+# Sechs Sekunden waren zu wenig, und zwar aus einem Grund, den man nur
+# durch Hinsehen findet: dvbv5-zap schreibt seine Statuszeile nur etwa
+# alle sieben Sekunden. In sechs Sekunden kommt oft nur EINE - und aus
+# einer einzigen Zeile laesst sich weder der schlechteste Moment noch ein
+# Blockverlust ablesen. Zwoelf Sekunden geben zwei bis drei Zeilen.
+#
+# Das verlangsamt den Suchlauf, und das ist der Preis. Ein Suchlauf laeuft
+# einmal bei der Einrichtung; ein falsch bewerteter Sender aergert jeden
+# Abend.
+ABSTIMM_SEKUNDEN = 12
+ABSTIMM_DECKEL = 25
 
 #: Ab hier traegt deutsches DVB-T2 HD (256QAM) ein stabiles Bild.
 CN_GUT = 17.0
 
+#: Unkorrigierbare Bloecke je Sekunde, ab denen ein Sender unbrauchbar ist.
+#: Darunter, aber ueber null, gibt es sichtbare Aussetzer - mehr nicht.
+#: Am 24.10.2026 an derselben Antenne gemessen: 482 MHz verlor 0,6 Bloecke
+#: je Sekunde (gelegentliches Stocken), 506 MHz 30 und 650 MHz 637 - das
+#: letzte ist kein Fernsehbild mehr, sondern Rauschen mit Struktur.
+UCB_GRENZE_JE_SEKUNDE = 1.0
+
 #: Darunter rastet der Tuner zwar ein, liest aber keine Sendertabelle.
 CN_GRENZE = 10.0
+
+#: Ab welcher Paketfehlerrate das Bild aufbricht.
+#:
+#: Das C/N allein luegt. Am 24.10.2026 in Offenburg gemessen, TF1 auf
+#: 506 MHz:
+#:
+#:     Lock (0x1f) Quality= Poor Signal= 63,44% C/N= 19,09dB
+#:                 UCB= 658594  PER= 58,6x10^-3
+#:
+#: 19 dB sehen gut aus, und der Einrichtungsassistent urteilte denn auch
+#: "gut - traegt ein stabiles Bild". Tatsaechlich waren 5,9 Prozent der
+#: Pakete kaputt: ffmpeg fand nicht einmal einen vollstaendigen Bildkopf
+#: ("non-existing PPS 0 referenced"), in zwanzig Sekunden entstand kein
+#: einziges Segment, und am Fernseher blieb es grau.
+#:
+#: Nach der Fehlerkorrektur gehoert die Paketfehlerrate auf null. Alles
+#: darueber bricht sichtbar auf - daher die Schwelle dicht am Nullpunkt.
+PER_GRENZE = 0.001
 
 #: Die deutschen DVB-T2-Kanaele. Oberhalb 694 MHz wurde das Band dem
 #: Mobilfunk zugeschlagen; was darueber liegt, braucht niemand mehr zu
@@ -111,6 +147,35 @@ class Messwert:
     eingerastet: bool
     signal_prozent: float | None = None
     cn_db: float | None = None
+    #: Paketfehlerrate NACH der Fehlerkorrektur, als Bruchteil
+    #: (0,0586 = 5,86 %). Die ehrlichste Zahl von allen, siehe PER_GRENZE.
+    per: float | None = None
+    #: Unkorrigierbare Bloecke seit dem Einrasten.
+    ucb: int | None = None
+    #: Das Urteil, das dvbv5-zap selbst faellt: "Good", "Ok", "Poor".
+    qualitaet: str | None = None
+    #: Wie viele unkorrigierbare Bloecke WAEHREND der Messung dazukamen.
+    #: Der absolute UCB-Stand sagt nichts - er laeuft seit dem Einrasten
+    #: weiter. Der Zuwachs sagt alles: jeder Block ist ein Loch im Bild.
+    ucb_zuwachs: int | None = None
+    #: Wie viele Statuszeilen die Messung umfasste - nur zur Einordnung.
+    proben: int | None = None
+    #: Wie lange gemessen wurde, in Sekunden.
+    sekunden: float | None = None
+
+    @property
+    def ucb_je_sekunde(self) -> float | None:
+        """Verlorene Bloecke je Sekunde, oder None ohne Messdauer.
+
+        Gerechnet wird ueber die Uhr, nicht ueber die Zahl der
+        Statuszeilen. Der Unterschied ist kein Feinschliff: dvbv5-zap
+        schrieb am 24.10.2026 in zwoelf Sekunden genau VIER Zeilen. Wer
+        durch die Zeilen teilt, vervierfacht jede Rate - und erklaert
+        einen brauchbaren Sender fuer unbrauchbar.
+        """
+        if self.ucb_zuwachs is None or not self.sekunden:
+            return None
+        return self.ucb_zuwachs / self.sekunden
 
     @property
     def mhz(self) -> int:
@@ -121,9 +186,28 @@ class Messwert:
         """Ein Satz, den man einem Anwender zeigen kann."""
         if not self.eingerastet:
             return "nichts empfangen"
+        # Stoerung schlaegt gutes C/N. Wer hier nur aufs C/N sieht,
+        # schickt den Anwender mit einem "gut" vor einen grauen Schirm.
+        if self.per is not None and self.per > PER_GRENZE:
+            return "gestoert - Signal da, Daten unbrauchbar"
+        # Auch wenn PER noch null meldet: sagt das Werkzeug selbst "Poor",
+        # taugt der Empfang nicht.
+        if (self.qualitaet or "").lower() == "poor":
+            return "gestoert - Signal da, Daten unbrauchbar"
+        # UCB waechst nur, wenn Bloecke verloren gingen, die keine
+        # Fehlerkorrektur mehr retten konnte. Jeder einzelne ist ein
+        # sichtbarer Aussetzer - und anders als PER laesst sich das nicht
+        # durch eine guenstige Stichprobe wegmitteln.
+        rate = self.ucb_je_sekunde
+        if rate is not None and rate >= UCB_GRENZE_JE_SEKUNDE:
+            return "gestoert - Signal da, Daten unbrauchbar"
         if self.cn_db is None:
             return "eingerastet, Guete unbekannt"
         if self.cn_db >= CN_GUT:
+            # Ein paar verlorene Bloecke reichen nicht fuer "unbrauchbar",
+            # aber sie verbieten ein "stabil": man sieht sie.
+            if rate:
+                return "grenzwertig - Aussetzer moeglich"
             return "gut - traegt ein stabiles Bild"
         if self.cn_db >= CN_GRENZE:
             return "grenzwertig - Aussetzer moeglich"
@@ -263,12 +347,101 @@ def _eine_frequenz(datei: Path, adapter: int, frequenz: int) -> Messwert:
         log.debug("dvbv5-zap auf %d Hz: %s", frequenz, exc)
         return Messwert(frequenz, False)
 
-    text = (lauf.stdout or "") + (lauf.stderr or "")
+    return messwert_aus_text(frequenz,
+                             (lauf.stdout or "") + (lauf.stderr or ""),
+                             float(ABSTIMM_SEKUNDEN))
+
+
+def messwert_aus_text(frequenz: int, text: str,
+                      sekunden: float | None = None) -> Messwert:
+    """Die Statuszeilen von dvbv5-zap zu einem Urteil verdichten.
+
+    ``sekunden`` ist die Dauer der Messung. Ohne sie laesst sich der
+    Blockverlust nicht in eine Rate umrechnen, und das Urteil stuetzt
+    sich nur auf Paketfehlerrate und C/N.
+
+    Getrennt vom Abstimmvorgang, damit sich das Urteil pruefen laesst,
+    ohne eine Antenne zu brauchen - siehe tests/test_signalurteil.py.
+    """
     if "Lock" not in text:
         return Messwert(frequenz, False)
+
+    # Nur eingerastete Statuszeilen auswerten.
+    #
+    # dvbv5-zap schreibt schon waehrend des Abstimmens Zeilen, und die
+    # Zahlen darin sind Unsinn. Weil hier der SCHLECHTESTE Wert zaehlt,
+    # greift sich die Auswertung sonst genau diesen Unsinn: am 24.10.2026
+    # bekam 690 MHz im ersten Lauf "C/N 2.0 dB - zu schwach" und im
+    # zweiten "20.5 dB - gut", bei unveraenderter Antenne. Der Unterschied
+    # war keine Schwankung der Luft, sondern eine Zeile aus der
+    # Abstimmphase.
+    text = "\n".join(z for z in text.splitlines() if "Lock" in z)
+    # PER kommt in ZWEI Formen: "PER= 0" bei sauberem Empfang und
+    # "PER= 58.6x10^-3" bei Stoerungen. Der erste Versuch am 24.10.2026
+    # verlangte die Zehnerpotenz - und schrieb dazu noch einen doppelten
+    # Rueckstrich ins Muster, womit es ueberhaupt nichts mehr fand. Die
+    # Potenz ist jetzt optional, der Rueckstrich einfach.
+    #
+    # Genommen wird der SCHLECHTESTE Wert, nicht der letzte. Am
+    # 24.10.2026 hat mich das einen halben Tag gekostet: 506 MHz bekam
+    # das Urteil "gut - traegt ein stabiles Bild", weil die letzte
+    # Statuszeile zufaellig PER= 0 meldete. Im laufenden Betrieb
+    # schwankte dieselbe Frequenz zwischen 0 und 109x10^-3 - jedes
+    # zehnte Paket unrettbar, der Fernseher blieb grau. Eine Stichprobe
+    # am Ende sagt nichts ueber eine Leitung, die zwischendurch
+    # einbricht; und gerade der Einbruch ist das, was der Anwender sieht.
+    per = None
+    werte = []
+    for mantisse, potenz in re.findall(
+            r"PER= *([0-9.]+)(?:x10\^(-?[0-9]+))?", text):
+        try:
+            werte.append(float(mantisse) * (10 ** int(potenz) if potenz else 1))
+        except ValueError:
+            continue
+    if werte:
+        per = max(werte)
+
+    # Das Urteil, das dvbv5-zap selbst faellt. Steht in jeder Statuszeile
+    # und war am 24.10.2026 ehrlicher als jede Einzelzahl: waehrend des
+    # laufenden Stroms "Quality= Poor" bei 19 dB C/N. Auch hier zaehlt
+    # der schlechteste Moment - ein "Good" am Ende wiegt kein "Poor"
+    # dazwischen auf.
+    rang = {"poor": 0, "ok": 1, "good": 2}
+    gueten = re.findall(r"Quality= *(\w+)", text)
+    schlechteste = (min(gueten, key=lambda g: rang.get(g.lower(), 1))
+                    if gueten else None)
+
+    # Nur echte Zuwaechse zaehlen.
+    #
+    # UCB laeuft nicht monoton: beim Neuabstimmen faengt der Zaehler wieder
+    # von vorn an. Am 24.10.2026 stand er in einer Sitzung bei 743515 und
+    # kurz darauf, nach einem neuen Abstimmvorgang, bei 491. Wer schlicht
+    # "letzter minus erster" rechnet, zieht dann Werte aus zwei
+    # verschiedenen Zaehlungen voneinander ab und bekommt Unsinn - mal
+    # negativ, mal gewaltig. Ein Ruecksprung heisst nicht "Fehler
+    # rueckgaengig gemacht", er heisst "neue Zaehlung": er zaehlt als null.
+    stand = [int(z) for z in re.findall(r"UCB= *([0-9]+)", text)]
+    zuwachs = (sum(max(0, b - a) for a, b in zip(stand, stand[1:]))
+               if len(stand) >= 2 else None)
     return Messwert(frequenz, True,
-                    _letzte_zahl(text, r"Signal= *([0-9.]+)%"),
-                    _letzte_zahl(text, r"C/N= *([0-9.]+)dB"))
+                    _kleinste_zahl(text, r"Signal= *([0-9.]+)%"),
+                    _kleinste_zahl(text, r"C/N= *([0-9.]+)dB"),
+                    per,
+                    stand[-1] if stand else None,
+                    schlechteste,
+                    zuwachs,
+                    len(stand) or None,
+                    sekunden)
+
+
+def _kleinste_zahl(text: str, muster: str) -> float | None:
+    """Der schlechteste Messwert aus allen Statuszeilen.
+
+    Fuer C/N: ein Mittelwert oder der letzte Wert verschweigt genau den
+    Einbruch, den der Zuschauer als Klotzbildung sieht.
+    """
+    zahlen = [float(z) for z in re.findall(muster, text)]
+    return min(zahlen) if zahlen else None
 
 
 def _letzte_zahl(text: str, muster: str) -> float | None:
