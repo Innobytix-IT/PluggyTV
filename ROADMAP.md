@@ -56,9 +56,24 @@ AUX-Kanal. Zwei Wege:
   keiner Produktbeschreibung — Prüfung: erscheint `/dev/cec0`?)
 * ein USB-CEC-Adapter, rund 45 €
 
-**Die Lehre fester als das Ergebnis:** „nach Einschätzung des Besitzers
-nicht vorhanden" hat zwei Monate lang einen ganzen Lösungsweg blockiert.
-Ins Menü sehen hätte fünf Minuten gedauert.
+**Wie es dazu kam, denn daran hängt mehr als dieser eine Fall:**
+
+Hier stand „Sharp nennt das ‚Aquos Link'". Gesucht wurde daraufhin nach
+*Aquos Link* — das Menü heißt aber schlicht **HDMI CEC**. Die Notiz hat die
+Suche also in die falsche Richtung geschickt, und das Ergebnis dieser Suche
+wurde dann als Befund hier eingetragen und zwei Monate nicht mehr
+angefasst.
+
+Zwei Dinge sind daran zu lernen. Erstens: **ein Eindruck ist eine
+Beobachtung, kein Ergebnis.** „nicht vorhanden" gehörte als offene Frage
+notiert, nicht als Tatsache, aus der eine Wegentscheidung folgt. Zweitens:
+**einen Herstellernamen für eine Funktion nie als DEN Namen hinschreiben.**
+CEC heißt bei Sharp „Aquos Link", bei Samsung „Anynet+", bei LG
+„SimpLink", bei Panasonic „Viera Link" — und bei vielen Geräten eben doch
+nur „HDMI CEC". Wer nach einem Namen sucht, findet die Funktion nicht.
+
+Für die Installationsanleitung des Produkts gilt dasselbe: dort gehören
+alle geläufigen Bezeichnungen hin, nicht eine.
 
 **Reihenfolge, in der zu prüfen wäre:**
 
