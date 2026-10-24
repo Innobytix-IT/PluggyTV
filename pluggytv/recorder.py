@@ -374,9 +374,25 @@ class Recorder:
         self._ordner.mkdir(parents=True, exist_ok=True)
         self._plan_datei = self._ordner / "geplant.json"
 
+        #: Wandelt die gespeicherte Adresse in eine Quelle um, aus der
+        #: ffmpeg wirklich lesen kann. Gesetzt vom Server, siehe dort.
+        #:
+        #: Noetig fuer Antennensender: deren Adresse lautet
+        #: "/dvb/<kennung>/index.m3u8" und zeigt auf das Portal selbst.
+        #: ffmpeg las sie als Dateipfad, und die Aufnahme scheiterte am
+        #: 24.10.2026 mit "No such file or directory" - Antennensender
+        #: liessen sich ueberhaupt nicht aufnehmen.
+        #:
+        #: Aufgeloest wird beim START, nicht beim Planen: der Arbeits-
+        #: ordner eines Senders entsteht erst beim Abstimmen, und eine
+        #: Aufnahme kann Stunden vorher vorgemerkt werden.
+        self.quelle_aufloesen = None
+
         self._lock = threading.Lock()
         self._auftraege: dict[str, Auftrag] = {}
         self._prozesse: dict[str, subprocess.Popen] = {}
+        #: Auftraege, die gerade angeworfen werden. Siehe _anwerfen.
+        self._anlaufend: set[str] = set()
         #: Kennung -> (zuletzt gesehene Groesse, wann sie zuletzt wuchs).
         #: Grundlage der Stillstandswache, siehe STILLSTAND_SEKUNDEN.
         self._wachstum: dict[str, tuple[int, float]] = {}
@@ -656,8 +672,57 @@ class Recorder:
         name = f"{wann}_{_sauber(auftrag.channel, 30)}_{_sauber(auftrag.title)}.mp4"
         return self._ordner / name
 
+    def laufende_quellen(self) -> list[str]:
+        """Die Adressen aller gerade laufenden Aufnahmen.
+
+        Damit kann der Tuner entscheiden, ob er einen Strom halten muss.
+        Abgefragt statt gemeldet: ein gemeldeter Zustand veraltet, sobald
+        eine Aufnahme auf ungewoehnlichem Weg endet - ein abgefragter
+        nie.
+        """
+        with self._lock:
+            return [a.url for a in self._auftraege.values()
+                    if a.status == STATUS_LAEUFT]
+
     def _anwerfen(self, auftrag: Auftrag) -> None:
+        """Eine Aufnahme anwerfen - aber nur einmal gleichzeitig.
+
+        Zwischen "faellig" und "laeuft" liegt echte Zeit. Bei einem
+        Antennensender wartet das Aufloesen der Quelle, bis der Tuner
+        eingerastet ist und das erste Segment geschrieben wurde -
+        gemessen neun Sekunden. In dieser Spanne steht der Auftrag
+        weiterhin auf "geplant", und der Zeitgeber warf ihn ein zweites
+        Mal an: am 24.10.2026 schrieben dadurch ZWEI ffmpeg in dieselbe
+        Datei.
+
+        Die Sperre haengt an der Auftragskennung, nicht am Zustand - der
+        wird ja erst am Ende gesetzt, und genau das ist das Problem.
+        """
+        with self._lock:
+            if auftrag.id in self._anlaufend:
+                log.debug("Auftrag %s laeuft schon an", auftrag.id)
+                return
+            self._anlaufend.add(auftrag.id)
+        try:
+            self._anwerfen_jetzt(auftrag)
+        finally:
+            with self._lock:
+                self._anlaufend.discard(auftrag.id)
+
+    def _anwerfen_jetzt(self, auftrag: Auftrag) -> None:
         ziel = self._dateiname(auftrag)
+
+        quelle = auftrag.url
+        if self.quelle_aufloesen is not None:
+            quelle, hindernis = self.quelle_aufloesen(auftrag.url)
+            if not quelle:
+                with self._lock:
+                    auftrag.status = STATUS_FEHLER
+                    auftrag.error = hindernis or "Quelle nicht verfuegbar"
+                log.warning("Aufnahme \"%s\" ohne Quelle: %s",
+                            auftrag.title, auftrag.error)
+                self._sichern()
+                return
         # Netzquellen bekommen ein Lesezeitlimit und duerfen sich neu
         # verbinden.
         #
@@ -671,10 +736,18 @@ class Recorder:
         # waeren die Schalter sinnlos, und ein Schalter, den das Protokoll
         # nicht kennt, laesst ffmpeg gar nicht erst anlaufen. Gegen ffmpeg
         # 5.1.9 auf der Box einzeln an einem echten Sender geprueft.
-        netz = (["-rw_timeout", "60000000",
+        #
+        # Der Browserausweis gehoert in dieselbe Klammer. Er ist eine
+        # HTTP-Einstellung, und an einer oertlichen Datei bricht ffmpeg
+        # damit ab: "Option user_agent not found." Aufgefallen am
+        # 24.10.2026, als Antennensender erstmals aufnehmbar wurden -
+        # deren Quelle ist eine Datei im Arbeitsordner, keine Adresse.
+        netz = (["-user_agent",
+                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PluggyTV/10",
+                 "-rw_timeout", "60000000",
                  "-reconnect", "1", "-reconnect_streamed", "1",
                  "-reconnect_delay_max", "30"]
-                if auftrag.url.lower().startswith(("http://", "https://"))
+                if quelle.lower().startswith(("http://", "https://"))
                 else [])
 
         # KEIN groesseres Analysefenster, obwohl ffmpeg selbst danach ruft.
@@ -697,9 +770,8 @@ class Recorder:
         # stattdessen die Stillstandswache ab - siehe STILLSTAND_SEKUNDEN.
         # Die meldet wenigstens ehrlich, dass nichts kam.
         befehl = [ffmpeg_pfad(), "-hide_banner", "-loglevel", "error",
-                  "-user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PluggyTV/10",
                   *netz,
-                  "-i", auftrag.url,
+                  "-i", quelle,
                   # Bild wird durchgereicht, Ton neu kodiert.
                   #
                   # Der teure Teil - das Bild - bleibt eine reine Kopie. Beim

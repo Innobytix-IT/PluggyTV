@@ -566,6 +566,9 @@ class Tunerverwaltung:
         self._sperre = threading.RLock()
         self._strom: _Strom | None = None
         self._aufnahme_laeuft = False
+        #: Fragt nach, ob auf diesen Sender gerade aufgenommen wird.
+        #: Gesetzt vom Server. Ohne sie gilt die gemeldete Fassung.
+        self.aufnahme_prueferin = None
         self._wache: threading.Thread | None = None
         self._sender: list[DvbSender] = []
         self.neu_laden()
@@ -691,7 +694,7 @@ class Tunerverwaltung:
                 if self._strom.sender.kennung == kennung_gesucht:
                     self._strom.beruehrt = time.monotonic()
                     return self._strom.ordner, ""
-                if self._aufnahme_laeuft:
+                if self._nimmt_auf(self._strom.sender.kennung):
                     return None, (
                         f"Der Tuner nimmt gerade {self._strom.sender.name} "
                         f"auf. Umschalten wuerde die Aufnahme abbrechen.")
@@ -726,6 +729,22 @@ class Tunerverwaltung:
         with self._sperre:
             if self._strom is not None and self._strom.sender.kennung == kennung_gesucht:
                 self._strom.beruehrt = time.monotonic()
+
+    def _nimmt_auf(self, kennung: str) -> bool:
+        """Laeuft auf diesem Sender gerade eine Aufnahme?
+
+        Gefragt wird beim Rekorder, nicht in einem gemerkten Schalter.
+        Der Unterschied zaehlt, wenn eine Aufnahme ungewoehnlich endet:
+        ein gemerkter Schalter bliebe stehen und wuerde den Tuner fuer
+        immer festhalten. Eine Frage kann nicht veralten.
+        """
+        if self.aufnahme_prueferin is None:
+            return self._aufnahme_laeuft
+        try:
+            return bool(self.aufnahme_prueferin(kennung))
+        except Exception as exc:          # nie den Tuner daran haengen
+            log.debug("Aufnahmefrage fehlgeschlagen: %s", exc)
+            return False
 
     def aufnahme_melden(self, laeuft: bool) -> None:
         """Dem Tuner sagen, dass aufgezeichnet wird.
@@ -788,7 +807,7 @@ class Tunerverwaltung:
                     strom.stoppen()
                     self._strom = None
                     return
-                if self._aufnahme_laeuft:
+                if self._nimmt_auf(strom.sender.kennung):
                     continue
                 if strom.leerlauf() > LEERLAUF_SEKUNDEN:
                     log.info("DVB-Strom %s seit %.0f s unbeachtet - beendet",

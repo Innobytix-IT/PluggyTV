@@ -215,6 +215,62 @@ def create_app(config: Config,
         conf_datei=app_dir() / "dvb-sender.conf",
         arbeitsordner=Path(tempfile.gettempdir()) / "pluggytv-dvb")
 
+    def dvb_kennung(adresse: str) -> str:
+        """Die Senderkennung aus "/dvb/<kennung>/..." - oder nichts."""
+        teile = adresse.split("/")
+        return teile[2] if adresse.startswith("/dvb/") and len(teile) > 2 else ""
+
+    def aufnahmequelle(adresse: str) -> tuple[str, str]:
+        """Woraus eine Aufnahme liest - und warum es sonst nicht geht.
+
+        Ein Antennensender steht in der Liste mit der Adresse
+        "/dvb/<kennung>/index.m3u8". Die zeigt auf das Portal selbst und
+        ist fuer ffmpeg kein Pfad: Am 24.10.2026 scheiterte jede Aufnahme
+        eines Antennensenders mit "No such file or directory" - sie waren
+        schlicht nicht aufnehmbar.
+
+        Genommen wird deshalb der ARBEITSORDNER des laufenden Stroms,
+        nicht der Umweg ueber HTTP. Das spart die Anmeldung und haengt
+        nicht daran, ob die Ausnahme fuer das eigene Geraet gerade gilt -
+        hinter einem Reverse Proxy gilt sie naemlich nicht.
+
+        Der Aufruf von anfordern() ist beabsichtigt: er stimmt den Sender
+        ab, falls noch niemand zusieht.
+        """
+        kennung = dvb_kennung(adresse)
+        if not kennung:
+            return adresse, ""
+        ordner, grund = tuner_verwaltung.anfordern(kennung)
+        if ordner is None:
+            return "", grund
+
+        # Auf die erste tragfaehige Abspielliste warten.
+        #
+        # anfordern() stimmt nur ab; bis das erste Segment geschrieben
+        # ist, vergehen gemessene neun Sekunden. Ohne diese Schleife
+        # startete ffmpeg sofort und scheiterte an einer Datei, die es
+        # noch gar nicht gab - derselbe Fehlertext wie vorher, nur mit
+        # einem anderen Pfad darin.
+        liste = ordner / "index.m3u8"
+        for _ in range(100):                 # bis zu 25 Sekunden
+            if liste_tragfaehig(liste):
+                return str(liste), ""
+            time.sleep(0.25)
+        return "", "Der Sender liefert kein Bild. Signal zu schwach?"
+
+    def nimmt_auf(kennung: str) -> bool:
+        """Laeuft auf diesem Sender gerade eine Aufnahme?
+
+        Die Wache des Tuners fragt das, bevor sie einen unbeachteten
+        Strom beendet. Gefragt statt gemeldet: ein gemerkter Schalter
+        bliebe stehen, wenn eine Aufnahme ungewoehnlich endet, und wuerde
+        den Tuner fuer immer festhalten.
+        """
+        return any(dvb_kennung(q) == kennung
+                   for q in RECORDER.laufende_quellen())
+
+    tuner_verwaltung.aufnahme_prueferin = nimmt_auf
+
     #: Wann dieser Server angefangen hat - auf ganze Sekunden.
     #:
     #: Die Portalseite merkt sich daran, ob sie die Kopplungseinblendung in
@@ -235,6 +291,11 @@ def create_app(config: Config,
             vorlauf=config.recording.pre_minutes,
             nachlauf=config.recording.post_minutes)
         RECORDER.starten()
+
+    # Erst jetzt: vorher gibt es den Rekorder noch nicht. Ohne diese
+    # Zeile bleibt ein Antennensender unaufnehmbar - ffmpeg bekaeme
+    # "/dvb/<kennung>/index.m3u8" und laese es als Dateipfad.
+    RECORDER.quelle_aufloesen = aufnahmequelle
 
     app.extensions["security"] = security
 
