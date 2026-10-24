@@ -9,6 +9,10 @@
  */
 
 :root {
+  /* Nachweis, dass dieses Stylesheet angekommen ist.
+     Die Seite prueft das selbst - warum, steht in tv.html. */
+  --app-css: 1;
+
   --bg: #111;
   /* Ebenen, von unten nach oben. Einmal benannt, damit niemand mehr eine
      Zahl raten muss.

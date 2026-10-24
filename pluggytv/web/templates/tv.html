@@ -18,6 +18,50 @@
   <link rel="icon" href="{{ url_for('static', filename='icons/favicon.png') }}" sizes="64x64">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css', v=assets) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/tv.css', v=assets) }}">
+
+  <script>
+    /* Notbremse gegen die halb geladene Seite.
+     *
+     * Am 24.10.2026 stand auf dem Fernseher die rohe HTML-Seite: nackte
+     * Schaltflaechen, der Abspieler mit seinen eigenen Knoepfen, alles
+     * untereinander in der linken oberen Ecke. Die Ursache war kein
+     * Fehler in der Seite, sondern ihr Zeitpunkt. Sie hatte sich
+     * waehrend eines Serverneustarts neu geladen: das HTML kam durch,
+     * sobald der Server antwortete, die beiden Stylesheets fielen in die
+     * 62 Sekunden, die er zum Einlesen der Programmdaten braucht. Der
+     * Browser nahm die Fehlschlaege hin und versuchte es nie wieder. Die
+     * Seite blieb kaputt, bis jemand F5 drueckte - und an einem
+     * Fernseher an der Wand drueckt das niemand.
+     *
+     * Deshalb prueft die Seite sich hier selbst. Die Stylesheets stehen
+     * darueber und halten den Aufbau an: laeuft diese Zeile, sind sie
+     * entweder da oder gescheitert. Als Nachweis dient je eine Variable,
+     * die nur im jeweiligen Stylesheet steht. Fehlt eine, ist die Seite
+     * unbrauchbar und holt sich selbst zurueck.
+     *
+     * Der Abstand waechst mit jedem Versuch bis auf eine halbe Minute:
+     * ist der Server laenger weg, soll die Box nicht im Sekundentakt
+     * anklopfen - aufgeben soll sie aber auch nicht.
+     */
+    (function () {
+      const stil = getComputedStyle(document.documentElement);
+      const fehlt = ["--app-css", "--tv-css"]
+        .filter((v) => stil.getPropertyValue(v).trim() === "");
+
+      if (!fehlt.length) {
+        sessionStorage.removeItem("css-versuche");
+        return;
+      }
+
+      const versuch = Number(sessionStorage.getItem("css-versuche") || 0) + 1;
+      sessionStorage.setItem("css-versuche", String(versuch));
+      const warten = Math.min(2000 * 2 ** (versuch - 1), 30000);
+      console.warn(
+        `Stylesheet fehlt (${fehlt.join(", ")}) - neuer Versuch in ${warten} ms` +
+        ` (Versuch ${versuch})`);
+      setTimeout(() => location.reload(), warten);
+    })();
+  </script>
 </head>
 <body class="portal">
 

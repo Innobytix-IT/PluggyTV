@@ -43,6 +43,10 @@
  * das 48 mal 27 Geraetepixel und trifft damit genau den beschnittenen Rand.
  */
 :root {
+  /* Nachweis, dass dieses Stylesheet angekommen ist.
+     Die Seite prueft das selbst - warum, steht in tv.html. */
+  --tv-css: 1;
+
   --tv-rand-h: 2.5vw;
   --tv-rand-v: 2.5vh;
 }
