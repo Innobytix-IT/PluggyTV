@@ -644,10 +644,19 @@ class ChannelStore:
                     continue
 
                 order = max((k.order for k in self._channels), default=0) + 1
-                self._channels.append(Channel(
+                kanal = Channel(
                     name=name, url=url,
                     group=eintrag.get("group") or "Antenne",
-                    tvg_id=eintrag.get("tvg_id") or "", order=order))
+                    tvg_id=eintrag.get("tvg_id") or "", order=order)
+                # Der Suchlauf darf einen Eintrag von vornherein
+                # ausblenden - Platzhalter ohne lesbaren Namen und
+                # Doppelgaenger desselben Datenstroms. Ausgeblendet,
+                # nicht weggelassen: wer nachsehen will, blendet tote
+                # Sender ein und findet sie samt Begruendung.
+                if eintrag.get("hidden"):
+                    kanal.hidden = True
+                    kanal.error = eintrag.get("error") or ""
+                self._channels.append(kanal)
                 neu_dazu += 1
 
         if neu_dazu:

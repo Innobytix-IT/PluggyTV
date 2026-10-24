@@ -782,21 +782,79 @@ def _ergebnis_lesen(datei: Path, gruppe: str) -> list[dict]:
     """
     sender: list[dict] = []
     gesehen: set[str] = set()
-    for zeile in datei.read_text(encoding="utf-8", errors="replace").splitlines():
-        roh = zeile.strip()
-        if not (roh.startswith("[") and roh.endswith("]")):
-            continue
-        name = roh[1:-1].strip()
+    stroeme: dict[tuple[str, str], str] = {}
+    name = ""
+    frequenz = ""
+    bild_pid = ""
+
+    def ablegen() -> None:
+        """Einen fertig gelesenen Abschnitt als Sender aufnehmen."""
         if not name or name in gesehen:
-            continue
+            return
         gesehen.add(name)
-        sender.append({
+
+        grund = ""
+        if PLATZHALTER.match(name):
+            # dvbv5-scan setzt Frequenz und Dienstnummer ein, wenn die
+            # Sendertabelle keinen Namen hergab. "594.00MHz#1771" ist
+            # nichts, was jemand auswaehlen kann.
+            grund = "ohne lesbaren Namen"
+        elif bild_pid:
+            schluessel = (frequenz, bild_pid)
+            zwilling = stroeme.get(schluessel)
+            if zwilling:
+                # Gleiche Frequenz, gleicher Bild-PID: das ist derselbe
+                # Datenstrom unter anderem Namen. Am 24.10.2026 auf
+                # 594 MHz gemessen: fuenfzehn Eintraege zeigten allesamt
+                # auf Bild-PID 8085 - die HbbTV-Platzhalter des deutschen
+                # DVB-T2-Angebots. Der Tuner kann sie nicht
+                # unterscheiden, wer einen waehlt bekommt immer dasselbe.
+                grund = "derselbe Strom wie " + zwilling
+            else:
+                stroeme[schluessel] = name
+
+        eintrag = {
             "name": name,
             "url": f"/dvb/{_kennung(name)}/index.m3u8",
             "group": gruppe,
             "tvg_id": "",
-        })
+        }
+        if grund:
+            # Ausblenden, nicht weglassen. Wer die Liste kennt, soll
+            # nachsehen koennen, was der Suchlauf gefunden hat - und wer
+            # es doch braucht, blendet tote Sender ein.
+            eintrag["hidden"] = True
+            eintrag["error"] = grund
+        sender.append(eintrag)
+
+    for zeile in datei.read_text(encoding="utf-8", errors="replace").splitlines():
+        roh = zeile.strip()
+        if roh.startswith("[") and roh.endswith("]"):
+            ablegen()
+            name = roh[1:-1].strip()
+            frequenz = ""
+            bild_pid = ""
+            continue
+        schluessel, _, wert = roh.partition("=")
+        schluessel = schluessel.strip()
+        if schluessel == "FREQUENCY":
+            frequenz = wert.strip()
+        elif schluessel == "VIDEO_PID":
+            bild_pid = wert.strip()
+    ablegen()
+
+    versteckt = sum(1 for e in sender if e.get("hidden"))
+    if versteckt:
+        log.info("Suchlauf: %d von %d Eintraegen ausgeblendet - Platzhalter "
+                 "oder derselbe Strom unter anderem Namen",
+                 versteckt, len(sender))
     return sender
+
+
+#: Namen, die dvbv5-scan selbst erfunden hat, weil die Sendertabelle
+#: keinen hergab - etwa "594.00MHz#1771". Fuer einen Zuschauer ist das
+#: kein Sendername, sondern eine Zeile zum Ueberblaettern.
+PLATZHALTER = re.compile(r"^[0-9]+(?:\.[0-9]+)?MHz#[0-9]+$")
 
 
 def _kennung(name: str) -> str:

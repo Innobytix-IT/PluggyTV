@@ -179,6 +179,71 @@ pruefe("und zwar den ersten",
 shutil.rmtree(ordner, ignore_errors=True)
 
 
+# --- Platzhalter und Doppelgaenger ---------------------------------------
+#
+# Auf 594 MHz standen am 24.10.2026 fuenfzehn Eintraege, die allesamt auf
+# Bild-PID 8085 zeigten: die HbbTV-Platzhalter des deutschen
+# DVB-T2-Angebots. Ein einziger Datenstrom unter fuenfzehn Namen - der
+# Tuner kann sie nicht unterscheiden, wer einen waehlt bekommt immer
+# dasselbe. Dazu sechs Eintraege, deren Namen dvbv5-scan selbst erfunden
+# hatte, weil die Sendertabelle keinen hergab: "594.00MHz#1771".
+#
+# Beides wird AUSGEBLENDET, nicht geloescht. Wer nachsehen will, blendet
+# tote Sender ein und findet sie samt Begruendung.
+
+
+def conf_mit_pids(*abschnitte) -> str:
+    """Kanaldatei aus (Name, Frequenz, Bild-PID)."""
+    zeilen = []
+    for name, frequenz, pid in abschnitte:
+        zeilen += ["[%s]" % name,
+                   "    DELIVERY_SYSTEM = DVBT2",
+                   "    FREQUENCY = %d" % frequenz,
+                   "    VIDEO_PID = %s" % pid,
+                   ""]
+    return UM.join(zeilen)
+
+
+ordner2 = Path(tempfile.mkdtemp())
+mux = ordner2 / "mux.conf"
+mux.write_text(conf_mit_pids(
+    ("tagesschau24 HD", 594_000_000, "401"),
+    ("arte Mediathek (Internet)", 594_000_000, "8085"),
+    ("SWR1 BW (Internet)", 594_000_000, "8085"),
+    ("594.00MHz#1771", 594_000_000, "8085"),
+    ("M6", 482_000_000, "120"),
+    ("TF1", 506_000_000, "120")), encoding="utf-8")
+
+eintraege = dvb._ergebnis_lesen(mux, "Antenne")
+nach_namen = {e["name"]: e for e in eintraege}
+sichtbar = [e["name"] for e in eintraege if not e.get("hidden")]
+
+pruefe("alle Eintraege bleiben erhalten, keiner faellt weg",
+       len(eintraege) == 6, str(len(eintraege)))
+pruefe("der echte Sender bleibt sichtbar",
+       "tagesschau24 HD" in sichtbar, repr(sichtbar))
+pruefe("der erste des geteilten Stroms bleibt sichtbar",
+       "arte Mediathek (Internet)" in sichtbar, repr(sichtbar))
+pruefe("der zweite mit demselben Bild-PID wird ausgeblendet",
+       nach_namen["SWR1 BW (Internet)"].get("hidden") is True)
+pruefe("und sagt, wessen Strom er ist",
+       "arte Mediathek" in nach_namen["SWR1 BW (Internet)"]["error"],
+       nach_namen["SWR1 BW (Internet)"].get("error", ""))
+pruefe("ein Platzhaltername wird ausgeblendet",
+       nach_namen["594.00MHz#1771"].get("hidden") is True)
+pruefe("und nennt den Grund",
+       "lesbaren Namen" in nach_namen["594.00MHz#1771"]["error"],
+       nach_namen["594.00MHz#1771"].get("error", ""))
+
+# Derselbe Bild-PID auf einer ANDEREN Frequenz ist ein anderer Sender.
+# M6 und TF1 liegen beide auf PID 120 - das ist in verschiedenen
+# Multiplexen voellig normal und darf nichts ausblenden.
+pruefe("gleicher PID auf anderer Frequenz ist ein eigener Sender",
+       "M6" in sichtbar and "TF1" in sichtbar, repr(sichtbar))
+
+shutil.rmtree(ordner2, ignore_errors=True)
+
+
 # --- Was der Suchlauf insgesamt kostet -----------------------------------
 #
 # Nicht als Grenzwert gedacht, sondern als Warnung, falls jemand die
