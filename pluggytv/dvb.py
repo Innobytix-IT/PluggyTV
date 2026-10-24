@@ -158,6 +158,11 @@ class Messwert:
     #: Der absolute UCB-Stand sagt nichts - er laeuft seit dem Einrasten
     #: weiter. Der Zuwachs sagt alles: jeder Block ist ein Loch im Bild.
     ucb_zuwachs: int | None = None
+    #: Das BESTE C/N der Messung. Getrennt vom schlechtesten, weil zwei
+    #: verschiedene Fragen daran haengen: ob es sich lohnt, hier nach
+    #: Sendern zu suchen (dafuer zaehlt der beste Moment), und wie gut
+    #: der Empfang ist (dafuer der schlechteste).
+    cn_db_hoch: float | None = None
     #: Wie viele Statuszeilen die Messung umfasste - nur zur Einordnung.
     proben: int | None = None
     #: Wie lange gemessen wurde, in Sekunden.
@@ -235,7 +240,20 @@ class Messwert:
 
     @property
     def taugt(self) -> bool:
-        return self.eingerastet and (self.cn_db or 0) >= CN_GRENZE
+        """Lohnt es sich, auf dieser Frequenz nach Sendern zu suchen?
+
+        Bewusst der BESTE gemessene Wert, nicht der schlechteste. Das ist
+        kein Widerspruch zum Urteil, sondern die Trennung zweier Fragen:
+        hier geht es darum, ob ueberhaupt etwas da ist, das sich
+        auslesen laesst - das Urteil sagt danach, wie gut es ankommt.
+
+        Waeren beide an denselben Wert gebunden, wuerde die ehrlichere
+        Bewertung vom 24.10.2026 Sender KOSTEN: ein einziger Einbruch
+        unter 10 dB haette einen Multiplex verworfen, der sonst tadellos
+        traegt, und der Anwender saehe die Sender darauf nie wieder.
+        """
+        bestes = self.cn_db_hoch if self.cn_db_hoch is not None else self.cn_db
+        return self.eingerastet and (bestes or 0) >= CN_GRENZE
 
 
 def werkzeuge_da() -> tuple[bool, str]:
@@ -430,8 +448,15 @@ def messwert_aus_text(frequenz: int, text: str,
                     stand[-1] if stand else None,
                     schlechteste,
                     zuwachs,
+                    _groesste_zahl(text, r"C/N= *([0-9.]+)dB"),
                     len(stand) or None,
                     sekunden)
+
+
+def _groesste_zahl(text: str, muster: str) -> float | None:
+    """Der beste Messwert aus allen Statuszeilen."""
+    zahlen = [float(z) for z in re.findall(muster, text)]
+    return max(zahlen) if zahlen else None
 
 
 def _kleinste_zahl(text: str, muster: str) -> float | None:

@@ -188,6 +188,29 @@ pruefe("und der Zuwachs steht trotzdem da", ohne.ucb_zuwachs == 120,
        repr(ohne.ucb_zuwachs))
 
 
+# --- Suchen und beurteilen sind zwei Fragen ------------------------------
+#
+# Ein Multiplex, der kurz einbricht und sonst tadellos traegt, muss weiter
+# durchsucht werden - sonst kostet die ehrlichere Bewertung Sender. Das
+# Urteil darf trotzdem streng bleiben.
+einbrecher = zeilen((21.5, 100, "0", "Good"),
+                    ( 8.0, 100, "0", "Good"),
+                    (21.9, 100, "0", "Good"))
+e = messwert_aus_text(594_000_000, einbrecher, 12.0)
+pruefe("auf einer kurz einbrechenden Frequenz wird weiter gesucht",
+       e.taugt, "taugt=%s cn=%s hoch=%s" % (e.taugt, e.cn_db, e.cn_db_hoch))
+pruefe("das Urteil nennt trotzdem den schlechtesten Moment",
+       e.cn_db is not None and abs(e.cn_db - 8.0) < 1e-9, repr(e.cn_db))
+pruefe("und das beste C/N steht daneben",
+       e.cn_db_hoch is not None and abs(e.cn_db_hoch - 21.9) < 1e-9,
+       repr(e.cn_db_hoch))
+
+nichts = zeilen((4.0, 10, "0", "Poor"),
+                (3.5, 10, "0", "Poor"))
+pruefe("wo auch im besten Moment nichts ist, wird nicht gesucht",
+       not messwert_aus_text(500_000_000, nichts, 12.0).taugt)
+
+
 # --- Nichts empfangen ----------------------------------------------------
 pruefe("ohne Lock wird nichts behauptet",
        messwert_aus_text(500_000_000, "").urteil == "nichts empfangen")
