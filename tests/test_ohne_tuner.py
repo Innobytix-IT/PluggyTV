@@ -116,6 +116,45 @@ pruefe("und das ueberlebt das Neuladen von der Platte",
        len(neu.channels) == 5 and "M6" in {k.name for k in neu.channels},
        str(len(neu.channels)))
 
+# --- Der Merker ueberlebt den Neustart -----------------------------------
+#
+# Ohne ihn lief die Stundenfrist ab dem SERVERSTART. Startet die Box
+# oefter als einmal pro Stunde neu - am 24.10.2026 tat sie das reichlich
+# -, wird die Stunde nie voll, und die Sender eines abgezogenen Tuners
+# bleiben fuer immer stehen.
+from pluggytv.config import (tuner_gesehen_lesen,              # noqa: E402
+                             tuner_gesehen_schreiben)
+import time                                                    # noqa: E402
+
+merker = ordner / "tuner-gesehen"
+pruefe("ohne Datei gibt es keinen Zeitpunkt",
+       tuner_gesehen_lesen(merker) == 0.0, repr(tuner_gesehen_lesen(merker)))
+
+jetzt = time.time()
+tuner_gesehen_schreiben(jetzt, merker)
+pruefe("geschrieben und wiedergelesen",
+       abs(tuner_gesehen_lesen(merker) - jetzt) < 1.5,
+       "%.1f gegen %.1f" % (tuner_gesehen_lesen(merker), jetzt))
+
+pruefe("die Datei ist winzig und lesbar",
+       merker.read_text(encoding="utf-8").strip().isdigit(),
+       repr(merker.read_text(encoding="utf-8")))
+
+merker.write_text("kaputt", encoding="utf-8")
+pruefe("unlesbarer Inhalt zaehlt wie kein Zeitpunkt",
+       tuner_gesehen_lesen(merker) == 0.0, repr(tuner_gesehen_lesen(merker)))
+
+# Und die Rechnung, auf die es ankommt: ein Zeitpunkt von vor zwei
+# Stunden heisst, dass die Frist abgelaufen ist - auch wenn der Server
+# seitdem zehnmal neu gestartet wurde.
+tuner_gesehen_schreiben(time.time() - 7200, merker)
+pruefe("ein zwei Stunden alter Merker loest aus",
+       time.time() - tuner_gesehen_lesen(merker) >= 3600)
+tuner_gesehen_schreiben(time.time() - 600, merker)
+pruefe("ein zehn Minuten alter Merker loest nicht aus",
+       time.time() - tuner_gesehen_lesen(merker) < 3600)
+
+
 shutil.rmtree(ordner, ignore_errors=True)
 
 if fehler:

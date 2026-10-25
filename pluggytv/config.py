@@ -30,6 +30,41 @@ def app_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def tunermerker() -> Path:
+    """Die Datei, in der steht, wann zuletzt ein Empfangsteil da war."""
+    return app_dir() / "tuner-gesehen"
+
+
+def tuner_gesehen_lesen(datei: Path | None = None) -> float:
+    """Der gemerkte Zeitpunkt, oder 0.0 wenn es keinen gibt.
+
+    Bewusst die Uhr an der Wand (time.time()) und nicht monotonic(): der
+    Wert muss einen Neustart ueberleben, und monotonic() faengt dann
+    wieder bei null an.
+
+    Warum es den Merker gibt: ohne ihn lief die Frist, nach der die
+    Sender eines abgezogenen Tuners verschwinden, ab dem SERVERSTART.
+    Startet die Box oefter als einmal pro Stunde neu - am 24.10.2026 tat
+    sie das reichlich -, wird die Stunde nie voll, und die Sender bleiben
+    fuer immer stehen.
+    """
+    datei = datei or tunermerker()
+    try:
+        return float(datei.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return 0.0
+
+
+def tuner_gesehen_schreiben(wann: float, datei: Path | None = None) -> None:
+    """Festhalten, dass gerade ein Empfangsteil da war."""
+    datei = datei or tunermerker()
+    try:
+        datei.parent.mkdir(parents=True, exist_ok=True)
+        datei.write_text("%.0f" % wann, encoding="utf-8")
+    except OSError as exc:
+        log.debug("Tunerzeitpunkt nicht schreibbar: %s", exc)
+
+
 @dataclass
 class CaptureConfig:
     """Einstellungen der Bildschirmaufnahme."""

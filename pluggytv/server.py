@@ -38,7 +38,8 @@ from . import channels
 from . import epg as epg_modul
 from . import recorder as recorder_modul
 from .capture import ScreenCapture
-from .config import Config, app_dir
+from .config import (Config, app_dir, tuner_gesehen_lesen,
+                     tuner_gesehen_schreiben)
 from .display import DisplayController, Mode
 from .security import (COOKIE_NAME, SecurityManager, client_address,
                        require_origin, require_session, same_origin)
@@ -304,25 +305,45 @@ def create_app(config: Config,
         import time as zeit_modul
         from . import dvb as dvb_pruefer
 
-        zuletzt_gesehen = zeit_modul.monotonic()
+        # Der Zeitpunkt ueberlebt den Neustart.
+        #
+        # Vorher lief die Frist ab dem SERVERSTART. Startet die Box
+        # oefter als einmal pro Stunde neu - und am 24.10.2026 hat sie
+        # das reichlich getan -, wird die Stunde nie voll, und die Sender
+        # eines abgezogenen Tuners bleiben fuer immer stehen.
+        zuletzt = tuner_gesehen_lesen()
+        if not zuletzt:
+            # Noch nie etwas gemerkt: nichts behaupten, Frist faengt
+            # jetzt an. Ein frisch eingerichtetes Geraet soll seine
+            # Senderliste nicht im ersten Moment leerraeumen.
+            zuletzt = zeit_modul.time()
+            tuner_gesehen_schreiben(zuletzt)
+
+        # Gleich beim Start pruefen, nicht erst in fuenf Minuten: war die
+        # Box einen Tag aus und der Tuner ist weg, soll das sofort
+        # auffallen.
         while True:
-            zeit_modul.sleep(TUNERPRUEFUNG_S)
             try:
                 da = bool(dvb_pruefer.tuner_finden())
             except Exception as exc:        # nie die Wache daran haengen
                 log.debug("Tunersuche fehlgeschlagen: %s", exc)
+                zeit_modul.sleep(TUNERPRUEFUNG_S)
                 continue
 
+            jetzt = zeit_modul.time()
             if da:
-                zuletzt_gesehen = zeit_modul.monotonic()
+                # Nicht bei jedem Durchgang schreiben - eine Minute
+                # Koernung genuegt, und die Platte dankt es.
+                if jetzt - zuletzt > 60:
+                    tuner_gesehen_schreiben(jetzt)
+                zuletzt = jetzt
                 if tv.store.dvb_einblenden():
                     _liste_geaendert()
-                continue
+            elif jetzt - zuletzt >= TUNERFRIST_S:
+                if tv.store.dvb_ausblenden():
+                    _liste_geaendert()
 
-            if zeit_modul.monotonic() - zuletzt_gesehen < TUNERFRIST_S:
-                continue
-            if tv.store.dvb_ausblenden():
-                _liste_geaendert()
+            zeit_modul.sleep(TUNERPRUEFUNG_S)
 
 
 
