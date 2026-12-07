@@ -47,6 +47,20 @@ def pruefe(name: str, bedingung: bool, gefunden: str = "") -> None:
 ordner = Path(tempfile.mkdtemp())
 recorder = Recorder(ordner)
 
+# Ohne ffmpeg waere dieser Test rot, ohne dass am geprueften Verhalten
+# etwas falsch ist: Recorder.verfuegbar() blockt dann ab, bevor die
+# Entscheidung getroffen wird, um die es hier geht. Gestartet wird ffmpeg
+# in diesen Faellen ohnehin nicht - es genuegt, die Auskunft zu ersetzen.
+# Ist ffmpeg da, bleibt alles wie gehabt.
+#
+# Aufgefallen am 07.12.2026, als nach der Neuinstallation des Laptops der
+# Testsatz zum ersten Mal wieder dort lief: gruen auf der Box, rot hier.
+from pluggytv import recorder as recorder_modul                 # noqa: E402
+
+if not recorder_modul.ffmpeg_pfad():
+    recorder_modul.ffmpeg_pfad = lambda: "ffmpeg"
+    print("  [--]  ffmpeg fehlt - geprueft werden nur die Entscheidungen")
+
 
 # --- Ohne Haken bleibt alles wie es war ----------------------------------
 pruefe("ohne Haken ist die Aufloesung abgeschaltet",

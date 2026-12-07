@@ -45,6 +45,21 @@ ordner = Path(tempfile.mkdtemp())
 recorder = Recorder(ordner)
 jetzt = datetime.now(timezone.utc)
 
+# Ohne ffmpeg waere dieser Test rot, ohne dass am geprueften Verhalten
+# etwas falsch ist: Recorder.verfuegbar() blockt dann ab, und sofort()
+# nennt als Grund das fehlende Werkzeug statt "die Sendung ist vorbei" -
+# also genau die Auskunft, die hier geprueft wird. Gestartet wird ffmpeg
+# in diesen Faellen nicht; es genuegt, die Auskunft zu ersetzen. Ist
+# ffmpeg da, bleibt alles wie gehabt.
+#
+# Aufgefallen am 07.12.2026, als nach der Neuinstallation des Laptops der
+# Testsatz zum ersten Mal wieder dort lief: gruen auf der Box, rot hier.
+from pluggytv import recorder as recorder_modul                 # noqa: E402
+
+if not recorder_modul.ffmpeg_pfad():
+    recorder_modul.ffmpeg_pfad = lambda: "ffmpeg"
+    print("  [--]  ffmpeg fehlt - geprueft werden nur die Entscheidungen")
+
 
 def laufend(name: str, datei: Path, ende: datetime | None) -> Auftrag:
     """Eine Aufnahme eintragen, die vorgeblich laeuft - ohne ffmpeg."""
