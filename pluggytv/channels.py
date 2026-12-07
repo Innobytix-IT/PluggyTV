@@ -491,6 +491,33 @@ class ChannelStore:
         self.save()
         return True
 
+    def privat_leeren(self) -> int:
+        """Alle privaten Sender entfernen. Gibt die Anzahl zurueck.
+
+        Gebraucht beim Einlesen vom Datentraeger, wenn der Anwender
+        "ersetzen" statt "ergaenzen" waehlt.
+
+        Warum das ueberhaupt noetig ist: Beim Laden gewinnt privat.json
+        gegen privat.m3u, und gleichnamige Eintraege werden uebersprungen
+        (siehe _privat_laden). Wer eine neue Liste einspielt, ohne die
+        alte zu raeumen, sieht deshalb keine Aenderung - die alten
+        Eintraege verdraengen die neuen. Am 07.12.2026 stand genau diese
+        Falle im Raum: 16 tote Adressen in privat.json haetten jede
+        frische Liste blockiert.
+
+        Nur privat.json wird geleert. Die Datei privat.m3u ist Eingang
+        und wird von PluggyTV grundsaetzlich nicht geschrieben - wer sie
+        liegen laesst, bekommt ihren Inhalt beim naechsten Start wieder.
+        """
+        with self._lock:
+            vorher = len(self._channels)
+            self._channels = [k for k in self._channels if not k.privat]
+            weg = vorher - len(self._channels)
+        if weg:
+            self.save()
+            log.info("%d private Sender entfernt", weg)
+        return weg
+
     # --- Prueflauf -----------------------------------------------------------
 
     def scan_status(self) -> dict:
@@ -562,7 +589,8 @@ class ChannelStore:
     # --- Import --------------------------------------------------------------
 
     def import_m3u(self, text: str, default_group: str = "Importiert",
-                   source_url: str = "", single_name: str = "") -> dict:
+                   source_url: str = "", single_name: str = "",
+                   privat: bool = False) -> dict:
         """M3U-Playlist einlesen und mit der eigenen Liste zusammenfuehren.
 
         Sender, die es dem Namen nach schon gibt, werden uebersprungen - die
@@ -579,7 +607,7 @@ class ChannelStore:
                 return {"added": 0, "skipped": 1, "found": 1, "single": True,
                         "name": name,
                         "message": f"{name} steht bereits in der Liste"}
-            self.add(name, source_url, default_group)
+            self.add(name, source_url, default_group, privat=privat)
             return {"added": 1, "skipped": 0, "found": 1, "single": True,
                     "name": name,
                     "message": f"{name} als einzelner Sender aufgenommen"}
@@ -600,7 +628,8 @@ class ChannelStore:
             with self._lock:
                 order = max((k.order for k in self._channels), default=0) + 1
                 self._channels.append(Channel(name=name, url=url, group=gruppe,
-                                              tvg_id=kennung, order=order))
+                                              tvg_id=kennung, order=order,
+                                              privat=privat))
             hinzu += 1
 
         if hinzu:
@@ -984,6 +1013,34 @@ _aufloese_sperre = threading.Lock()
 #: schlicht falsch.
 AUFLOESUNG_HALTBAR = 20.0
 
+#: Fehlgeschlagene Aufloesungen: Master-Adresse -> (Fehlertext, Versuche, Zeit).
+#:
+#: Bisher wurde nur der Erfolg gemerkt. Ein Fehlschlag kostete jedes Mal den
+#: vollen Lauf - und der darf bis zu 40 Sekunden dauern.
+_gescheitert: dict[str, tuple[str, int, float]] = {}
+
+#: Gerade laufende Aufloesungen: Master-Adresse -> Signal fuer die Wartenden.
+_laeuft: dict[str, threading.Event] = {}
+
+#: Wie lange ein Fehlschlag gemerkt wird.
+#:
+#: Am 07.12.2026 standen im Protokoll sechs Anfragen fuer Kabel Eins in
+#: 14 Sekunden, drei davon in derselben Sekunde:
+#:
+#:     18:43:04  18:43:06  18:43:06  18:43:06  18:43:07  18:43:13
+#:
+#: Jede startete einen eigenen Lauf mit eigenem Budget, macht rund 30
+#: Anlaeufe gegen eine Quelle, die ohnehin nicht konnte. Die Portalseite
+#: trifft daran keine Schuld: sie fragt je Einschaltvorgang genau einmal
+#: (umwegVersucht in tv.js). Wer schnell durchschaltet, loest aber mehrere
+#: Vorgaenge aus, und deren Antworten verwirft erst die generation-Sperre -
+#: die Anfragen sind da laengst unterwegs.
+#:
+#: Kuerzer als AUFLOESUNG_HALTBAR: ein Fehlschlag soll schneller vergessen
+#: werden als ein Erfolg. Sonst wartet jemand, der den Stecker wieder
+#: einsteckt, unnoetig lange auf sein Bild.
+FEHLSCHLAG_HALTBAR = 15.0
+
 
 def playable_url(url: str, frist: float = 40.0) -> tuple[str, int, str]:
     """Adresse liefern, die der Browser wirklich abspielen kann.
@@ -1002,11 +1059,55 @@ def playable_url(url: str, frist: float = 40.0) -> tuple[str, int, str]:
             return eintrag[0], 0, ""
         log.info("Gemerkte Adresse gilt nicht mehr, loese neu auf")
 
-    ziel, versuche, fehler, _master = resolve_stream(url, frist=frist)
-    if ziel:
+    # Hat es gerade eben schon nicht geklappt? Dann nicht noch einmal
+    # dieselbe Wand anrennen - siehe FEHLSCHLAG_HALTBAR.
+    with _aufloese_sperre:
+        pech = _gescheitert.get(url)
+    if pech and time.perf_counter() - pech[2] < FEHLSCHLAG_HALTBAR:
+        return "", pech[1], pech[0]
+
+    # Laeuft fuer dieselbe Adresse schon einer? Dann anhaengen statt
+    # danebenherlaufen. Das ist der Fall der drei Anfragen in derselben
+    # Sekunde: ohne diese Zusammenfassung arbeiten drei Vorgaenge
+    # gleichzeitig gegen dieselbe ueberlastete Quelle.
+    with _aufloese_sperre:
+        warten = _laeuft.get(url)
+        fuehrend = warten is None
+        if fuehrend:
+            warten = threading.Event()
+            _laeuft[url] = warten
+
+    if not fuehrend:
+        # Nicht laenger warten, als der Fuehrende hoechstens braucht.
+        warten.wait(timeout=frist + 5.0)
         with _aufloese_sperre:
-            _aufgeloest[url] = (ziel, time.perf_counter())
-    return ziel, versuche, fehler
+            eintrag = _aufgeloest.get(url)
+            pech = _gescheitert.get(url)
+        if eintrag and time.perf_counter() - eintrag[1] < AUFLOESUNG_HALTBAR:
+            return eintrag[0], 0, ""
+        if pech:
+            return "", pech[1], pech[0]
+        return "", 0, "Aufloesung dauert noch an"
+
+    try:
+        ziel, versuche, fehler, _master = resolve_stream(url, frist=frist)
+        jetzt = time.perf_counter()
+        with _aufloese_sperre:
+            if ziel:
+                _aufgeloest[url] = (ziel, jetzt)
+                _gescheitert.pop(url, None)
+            else:
+                # Beim Schreiben gleich ausmisten: die Liste soll nicht mit
+                # jedem je gescheiterten Sender weiterwachsen.
+                for alt in [k for k, v in _gescheitert.items()
+                            if jetzt - v[2] >= FEHLSCHLAG_HALTBAR]:
+                    del _gescheitert[alt]
+                _gescheitert[url] = (fehler, versuche, jetzt)
+        return ziel, versuche, fehler
+    finally:
+        with _aufloese_sperre:
+            _laeuft.pop(url, None)
+        warten.set()
 
 
 def _antwortet(url: str) -> bool:
