@@ -527,6 +527,50 @@ class ChannelStore:
             "total": self._scan_total,
         }
 
+    def _leitung_pruefen(self, kanaele: list[Channel]) -> str:
+        """Taugt die Leitung fuer ein Urteil? Leerer Text heisst ja.
+
+        Der Anwender hat es am 07.12.2026 auf den Punkt gebracht:
+        "vielleicht sollte pluggyTV tatsaechlich die Leitung erst messen
+        bevor es behauptet 'leitung schwach'".
+
+        Geprueft werden bis zu PILOT_ANZAHL Sender, die beim letzten Mal
+        liefen - einzeln und nacheinander, damit der Pilot die Leitung
+        misst statt sie zu belasten. Als Bezugsgroesse dienen bewusst die
+        eigenen Sender und keine fremde Adresse: "Antworten die, die
+        zuletzt liefen, noch?" haengt von niemandem ab.
+
+        Gibt es zu wenige solche Sender - ein frisch eingerichtetes
+        Geraet -, wird nicht abgelehnt: dann gibt es nichts zu
+        vergleichen, und ein erster Prueflauf soll moeglich sein.
+        """
+        bekannt = [k for k in kanaele
+                   if k.status == STATUS_OK and k.url.startswith("http")]
+        if len(bekannt) < PILOT_MINDESTENS:
+            return ""
+
+        # Gleichmaessig verteilt, nicht die ersten fuenf: sonst
+        # entscheidet immer dieselbe Handvoll, und liegt die zufaellig
+        # bei einem ausgefallenen Anbieter, findet nie wieder ein
+        # Prueflauf statt.
+        schritt = max(1, len(bekannt) // PILOT_ANZAHL)
+        proben = bekannt[::schritt][:PILOT_ANZAHL]
+
+        erreicht = 0
+        for kanal in proben:
+            try:
+                status = _probe(kanal.url)[0]
+            except Exception:                      # pragma: no cover
+                continue
+            if status == STATUS_OK:
+                erreicht += 1
+
+        if erreicht >= PILOT_MINDESTENS:
+            return ""
+        return ("Leitung zu schlecht fuer ein Urteil - nur %d von %d "
+                "bekannten Sendern antworten. Es wurde nichts geaendert."
+                % (erreicht, len(proben)))
+
     def scan(self, on_progress=None, only_unknown: bool = False) -> dict:
         """Alle Sender pruefen.
 
@@ -541,11 +585,17 @@ class ChannelStore:
         if not kanaele:
             return {"ok": 0, "dead": 0, "duration": 0.0}
 
+        lage = self._leitung_pruefen(kanaele)
+        if lage:
+            log.warning("Prueflauf abgelehnt: %s", lage)
+            return {"error": lage, "leitung": True}
+
         self._scan_running = True
         self._scan_done = 0
         self._scan_total = len(kanaele)
         begonnen = time.perf_counter()
 
+        ergebnisse: list[tuple] = []
         try:
             with concurrent.futures.ThreadPoolExecutor(max_workers=SCAN_WORKERS) as pool:
                 laeufe = {pool.submit(_probe, k.url, k.resolve_first): k
@@ -569,15 +619,14 @@ class ChannelStore:
                     # Master-Playlist antwortete dreimal von drei.
                     #
                     # Eine Messung setzt ihn, eine Messung hebt ihn auf.
-                    if direkt and kanal.resolve_first:
-                        kanal.resolve_first = False
-                        log.info("%s braucht den Umweg nicht mehr", kanal.name)
-
-                    kanal.status = status
-                    kanal.resolution = resolution
-                    kanal.latency_ms = int(latenz)
-                    kanal.error = fehler
-                    kanal.checked = datetime.now().isoformat(timespec="seconds")
+                    #
+                    # Angewandt wird beides erst unten, wenn feststeht,
+                    # dass das Ergebnis ueberhaupt taugt. Sonst faellt
+                    # der Vermerk wegen einer schlechten Leitung - und
+                    # ein Sender, der den Umweg wirklich braucht, waere
+                    # danach dauerhaft langsam.
+                    ergebnisse.append((kanal, status, resolution,
+                                       int(latenz), fehler, direkt))
 
                     self._scan_done += 1
                     if on_progress is not None:
@@ -587,7 +636,60 @@ class ChannelStore:
                             pass
         finally:
             self._scan_running = False
-            self.save()
+
+        # --- Taugt das Ergebnis? -----------------------------------------
+        #
+        # Der Pilot kann gut ausgegangen sein und die Leitung danach
+        # einbrechen - oder unter der Last des Laufs selbst. Scheitert
+        # ein unplausibler Anteil am TRANSPORT, wird nichts geschrieben.
+        gescheitert = [k for k, st, _r, _l, f, _d in ergebnisse
+                       if st != STATUS_OK
+                       and any(t in (f or "") for t in TRANSPORTFEHLER)]
+        if ergebnisse and len(gescheitert) / len(ergebnisse) >= TRANSPORT_SCHWELLE:
+            # Viele Transportfehler auf einmal. Zwei Ursachen sehen hier
+            # gleich aus, und sie verlangen das Gegenteil voneinander:
+            #
+            #   die Leitung taugt gerade nichts  -> nichts schreiben
+            #   ein Anbieter ist wirklich weg    -> unbedingt schreiben
+            #
+            # Unterschieden wird durch Nachfragen: einzeln, nacheinander,
+            # ohne die Parallellast des Laufs. Wer dann antwortet, war nie
+            # tot - wer weiter schweigt, ist es.
+            schritt = max(1, len(gescheitert) // NACHPROBE_ANZAHL)
+            proben = gescheitert[::schritt][:NACHPROBE_ANZAHL]
+            lebt = 0
+            for kanal in proben:
+                try:
+                    if _probe(kanal.url)[0] == STATUS_OK:
+                        lebt += 1
+                except Exception:                  # pragma: no cover
+                    pass
+
+            if proben and lebt * 2 >= len(proben):
+                meldung = ("Leitung brach waehrend des Prueflaufs ein - %d "
+                           "von %d Sendern scheiterten am Transport, aber "
+                           "%d von %d antworten einzeln befragt. Es wurde "
+                           "nichts geaendert."
+                           % (len(gescheitert), len(ergebnisse), lebt,
+                              len(proben)))
+                log.warning("%s", meldung)
+                return {"error": meldung, "leitung": True,
+                        "duration": round(time.perf_counter() - begonnen, 1)}
+
+            log.info("%d Sender am Transport gescheitert, und auch einzeln "
+                     "befragt antwortet keiner - das Urteil wird "
+                     "geschrieben", len(gescheitert))
+
+        for kanal, status, resolution, latenz, fehler, direkt in ergebnisse:
+            if direkt and kanal.resolve_first:
+                kanal.resolve_first = False
+                log.info("%s braucht den Umweg nicht mehr", kanal.name)
+            kanal.status = status
+            kanal.resolution = resolution
+            kanal.latency_ms = latenz
+            kanal.error = fehler
+            kanal.checked = datetime.now().isoformat(timespec="seconds")
+        self.save()
 
         dauer = time.perf_counter() - begonnen
         lebendig = sum(1 for k in kanaele if k.status == STATUS_OK)
@@ -1018,6 +1120,54 @@ def _steht_still(url: str, playlist: str) -> bool:
         return False
     return _kante(zweite) == _kante(dritte)
 
+
+#: Fehlertexte, die ueber die LEITUNG entstehen und nichts ueber den
+#: Sender aussagen.
+#:
+#: Die Unterscheidung ist der Kern der Leitungspruefung: "HTTP 404" ist
+#: ein Urteil ueber den Sender, "timed out" ist eines ueber den Weg
+#: dorthin. Am 07.12.2026 schrieb ein Prueflauf ueber eine ueberlastete
+#: Mobilfunkbruecke 156 von 193 Sendern auf tot - acht von acht
+#: Stichproben antworteten danach mit HTTP 200.
+TRANSPORTFEHLER = (
+    "timed out", "URLError", "Network is unreachable", "ValueError",
+    "Temporary failure in name", "Connection reset", "No route to host",
+    "Nicht erreichbar",
+)
+
+#: Wie viele Sender der Pilotlauf vorab einzeln prueft.
+#:
+#: Einzeln, nicht parallel: Der Pilot soll die Leitung messen, nicht
+#: belasten. Fuenf genuegen - bei einer gesunden Leitung dauert das rund
+#: zwei Sekunden.
+PILOT_ANZAHL = 5
+
+#: Wie viele davon antworten muessen, damit ueberhaupt geprueft wird.
+#:
+#: Zwei von fuenf. Ein einzelner Ausfall ist normal - ein Sender kann
+#: gerade weg sein. Vier von fuenf sind kein Zufall mehr.
+PILOT_MINDESTENS = 2
+
+#: Ab welchem Anteil an Transportfehlern genauer hingesehen wird.
+#:
+#: Nicht verworfen - hingesehen. Der Unterschied ist wichtig, und der
+#: Anwender hat ihn am 07.12.2026 angemahnt: "bitte denk daran das
+#: morgen sender nicht mehr erreichbar sein koennen weil der hoster zb.
+#: den link geaendert hat oder der streamserver umgezogen oder offline
+#: ist."
+#:
+#: Faellt ein Anbieter mit hundert Sendern aus, sind das hundert
+#: Transportfehler - und die gehoeren geschrieben. Eine Schwelle allein
+#: koennte das nicht von einer schlechten Leitung unterscheiden.
+TRANSPORT_SCHWELLE = 0.5
+
+#: Wie viele der gescheiterten Sender danach einzeln nachgeprueft werden.
+#:
+#: Das ist die eigentliche Unterscheidung: Ein wirklich abgeschalteter
+#: Server antwortet auch dann nicht, wenn man ihn in Ruhe und allein
+#: fragt. Eine ueberlastete Leitung traegt, sobald die Parallellast weg
+#: ist.
+NACHPROBE_ANZAHL = 5
 
 #: Einmal aufgeloeste Adressen: Master-Adresse -> (Spurliste, Zeitpunkt).
 _aufgeloest: dict[str, tuple[str, float]] = {}
