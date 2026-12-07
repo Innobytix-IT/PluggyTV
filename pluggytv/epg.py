@@ -82,6 +82,25 @@ ZWISCHENSPEICHER = "epg-zwischenspeicher"
 #: laden ist grosszuegig genug fuer Programmaenderungen und schont die Quelle.
 HALTBAR_SEKUNDEN = 6 * 3600
 
+#: Frueher nachfassen, wenn die Daten die Uhr nicht mehr abdecken.
+#:
+#: Am 07.12.2026 war das Netz einige Stunden weg. Um 14:58 nahm die Box
+#: wie vorgesehen den Zwischenspeicher. Der alterte, und am Abend lagen
+#: ALLE gespeicherten Sendungen in der Vergangenheit - bei "laeuft jetzt"
+#: stand nichts mehr. Gemerkt haette die Box es erst beim naechsten
+#: regulaeren Durchgang, also bis zu sechs Stunden spaeter.
+#:
+#: Die Pruefung "ist mein letzter Ladevorgang lange her" reicht dafuer
+#: nicht: entscheidend ist nicht, wann geladen wurde, sondern ob das
+#: Geladene noch bis zur Uhr reicht.
+NACHFASSEN_SEKUNDEN = 15 * 60
+
+#: Wie weit die Daten mindestens in die Zukunft reichen muessen, damit sie
+#: als brauchbar gelten. Nicht null: sonst faellt es erst auf, wenn die
+#: Anzeige schon leer ist. Eine Stunde Vorlauf genuegt, um vorher zu
+#: handeln - die Dateien reichen im Normalfall eine Woche weit.
+VORLAUF_SEKUNDEN = 3600
+
 #: Vorsilben, die unsere Namen tragen und die Programmdaten nicht.
 VORSILBEN = ("ARD ", "ZDF ")
 
@@ -144,6 +163,19 @@ class EpgStore:
         self._aus_speicher: list[str] = []
         self._laedt = False
         self._fehler = ""
+        #: Wann zuletzt VERSUCHT wurde - nicht, wann es geklappt hat.
+        #: Ohne diesen Merker bleibt veraltet() nach einem gescheiterten
+        #: Ladevorgang dauerhaft wahr, weil _geladen nie gesetzt wird, und
+        #: jeder Abruf der Portalseite stoesst einen neuen Versuch an. Die
+        #: Seite fragt alle zwei Minuten.
+        self._versucht = 0.0
+        #: Bis wann die geladenen Sendungen reichen (Zeitstempel).
+        self._bis = 0.0
+        #: Wie oft hintereinander ein Versuch die Luecke NICHT geschlossen
+        #: hat. Staffelt die Wartezeit, damit eine Quelle, die zwar
+        #: antwortet, aber veraltete Dateien ausliefert, nicht alle 15
+        #: Minuten 14 MB schickt.
+        self._vergeblich = 0
 
     # --- Zustand ------------------------------------------------------------
 
@@ -163,11 +195,54 @@ class EpgStore:
                 "age_seconds": int(alter) if alter is not None else None,
                 "error": self._fehler,
                 "from_cache": list(self._aus_speicher),
+                # Damit die Portalseite nicht nur leer bleibt, sondern
+                # sagen kann, warum. Vorher las sie "state" gar nicht aus.
+                "covers_now": bool(self._geladen) and self._bis > time.time(),
+                "covers_until": int(self._bis) if self._bis else None,
+                "retry_in": (max(0, int(self._versucht + self._pause()
+                                        - time.time()))
+                             if self._versucht else 0),
+                "attempts_in_vain": self._vergeblich,
             }
 
     def veraltet(self) -> bool:
+        """Soll neu geladen werden?
+
+        Drei Gruende, in dieser Reihenfolge:
+
+        1. Der regulaere Takt ist um (sechs Stunden).
+        2. Es gibt ueberhaupt noch nichts.
+        3. Die Daten reichen nicht mehr weit genug in die Zukunft.
+
+        Fall 2 und 3 fassen frueher nach, aber nicht bei jedem Abruf: die
+        Portalseite fragt alle zwei Minuten, und ohne Bremse waere das ein
+        Dauerlauf gegen eine Quelle, die vielleicht gerade nicht kann.
+        """
         with self._lock:
-            return time.time() - self._geladen > HALTBAR_SEKUNDEN
+            jetzt = time.time()
+            if self._geladen and jetzt - self._geladen > HALTBAR_SEKUNDEN:
+                return True
+            if self._geladen and self._bis - jetzt >= VORLAUF_SEKUNDEN:
+                return False
+            return jetzt - self._versucht >= self._pause()
+
+    def _pause(self) -> float:
+        """Wartezeit bis zum naechsten Nachfassen.
+
+        Nur mit gehaltener Sperre aufrufen - self._lock ist nicht
+        wiedereintrittsfaehig.
+
+        Verdoppelt sich mit jedem vergeblichen Versuch und ist beim
+        regulaeren Takt gedeckelt: haeufiger zu fragen bringt dann nichts
+        mehr, kostet aber jedes Mal die vollen Dateien.
+        """
+        return min(NACHFASSEN_SEKUNDEN * (2 ** min(self._vergeblich, 5)),
+                   float(HALTBAR_SEKUNDEN))
+
+    def deckt_ab(self) -> bool:
+        """Reichen die geladenen Sendungen noch bis zur Uhr?"""
+        with self._lock:
+            return bool(self._geladen) and self._bis > time.time()
 
     # --- Laden --------------------------------------------------------------
 
@@ -186,6 +261,8 @@ class EpgStore:
 
     def _laden(self) -> None:
         begonnen = time.perf_counter()
+        with self._lock:
+            self._versucht = time.time()
         sendungen: dict[str, list] = {}
         namen: dict[str, str] = {}
         kennungen: dict[str, str] = {}
@@ -212,15 +289,35 @@ class EpgStore:
         for liste in sendungen.values():
             liste.sort(key=lambda e: e[0])
 
+        # Bis wann reicht das Geladene? Das Maximum ueber alle Enden, nicht
+        # das letzte Listenelement: sortiert wird nach Beginn, und die
+        # zuletzt beginnende Sendung ist nicht die zuletzt endende.
+        bis = max((ende for liste in sendungen.values() for _, ende, _ in liste),
+                  default=None)
+        bis_zeit = bis.timestamp() if bis is not None else 0.0
+
         with self._lock:
             if sendungen:
                 self._sendungen = sendungen
                 self._namen = namen
                 self._kennungen = kennungen
                 self._geladen = time.time()
+                self._bis = bis_zeit
             self._fehler = "; ".join(fehler)
             self._aus_speicher = list(aus_speicher)
             self._laedt = False
+            # Hat dieser Versuch die Luecke geschlossen? Wenn nicht, beim
+            # naechsten Mal laenger warten.
+            if bis_zeit - time.time() >= VORLAUF_SEKUNDEN:
+                self._vergeblich = 0
+            else:
+                self._vergeblich += 1
+                log.warning("Programmdaten reichen nur bis %s - %d. "
+                            "vergeblicher Versuch, naechster in %.0f min",
+                            time.strftime("%d.%m. %H:%M",
+                                          time.localtime(bis_zeit))
+                            if bis_zeit else "nirgendwohin",
+                            self._vergeblich, self._pause() / 60)
 
         log.info("Programmdaten: %d Sender, %d Sendungen in %.1f s%s",
                  len(sendungen), sum(len(v) for v in sendungen.values()),

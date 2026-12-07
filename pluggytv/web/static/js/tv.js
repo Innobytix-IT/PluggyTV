@@ -866,11 +866,36 @@
    *  "1 nicht erreichbar" fuer etwas, das gerade laeuft. */
   let zahlen = { count: 0, total: 0, dead: 0, hidden: 0 };
 
+  /* Zustand der Programmdaten, wie ihn /api/epg meldet.
+   *
+   * Am 07.12.2026 waren die Programmdaten stundenlang veraltet - alle
+   * gespeicherten Sendungen lagen in der Vergangenheit, und die Spalte
+   * "laeuft jetzt" blieb einfach leer. Die Seite holte sich damals zwar
+   * "state" mit, las es aber nie aus, also stand nirgends, woran es lag.
+   * Ein leeres Feld ohne Begruendung sieht aus wie ein kaputtes Geraet. */
+  let programmlage = null;
+
+  function programmHinweis() {
+    const s = programmlage;
+    if (!s || s.covers_now) return "";
+    const farbe = "color:#ffcc80";
+    if (s.loading) {
+      return ` · <span style="${farbe}">Programm wird geladen</span>`;
+    }
+    const minuten = Math.ceil((s.retry_in || 0) / 60);
+    const was = s.covers_until ? "Programmdaten veraltet"
+                               : "Programmdaten fehlen";
+    return ` · <span style="${farbe}">${was}` +
+           (minuten > 0 ? `, neuer Versuch in ${minuten} min` : ", wird geholt") +
+           "</span>";
+  }
+
   function renderSummary() {
     $("#summary").innerHTML =
       `${zahlen.count} Sender sichtbar, ${zahlen.total} insgesamt` +
       (zahlen.dead ? ` · <span style="color:#ff8a80">${zahlen.dead} nicht erreichbar</span>` : "") +
-      (zahlen.hidden ? ` · ${zahlen.hidden} ausgeblendet` : "");
+      (zahlen.hidden ? ` · ${zahlen.hidden} ausgeblendet` : "") +
+      programmHinweis();
   }
 
   function renderChannels() {
@@ -960,8 +985,10 @@
         const antwort = await fetch("/api/epg", { credentials: "same-origin" });
         const inhalt = await antwort.json();
         this.daten = inhalt.epg || {};
+        programmlage = inhalt.state || null;
       } catch (err) { return; }   // Server weg - beim naechsten Mal
       renderChannels();
+      renderSummary();            // der Hinweis in der Fusszeile
       this.zeigeLaufende(true);   // nur auffrischen, nicht aufpoppen
       Uebersicht.auffrischen();
     },
