@@ -46,6 +46,18 @@ LISTE = """#EXTM3U
 https://beispiel.invalid/sender/index.m3u8
 """
 
+
+def schreibe(pfad: Path, text: str = LISTE) -> None:
+    """Probedatei anlegen - byteweise, nicht als Text.
+
+    write_text() wandelt unter Windows jedes \\n in \\r\\n. Die Datei
+    waere dort drei Bytes groesser als unter Linux, und die Pruefung der
+    gemeldeten Groesse schluege fehl - auf dem Entwicklungsrechner rot,
+    auf der Box gruen. Ein Test, der je nach Betriebssystem etwas anderes
+    sagt, ist schlimmer als keiner.
+    """
+    pfad.write_bytes(text.encode("utf-8"))
+
 ordner = Path(tempfile.mkdtemp())
 ORT = ordner / "media"
 ORT.mkdir()
@@ -68,7 +80,7 @@ pruefe("gar kein Verzeichnis: auch keine Funde",
 print()
 print("--- Der feste Name ---")
 sdb1 = stick_anlegen("sdb1")
-(sdb1 / "pluggytv.m3u").write_text(LISTE, encoding="utf-8")
+schreibe(sdb1 / "pluggytv.m3u")
 
 funde = stick.gefunden(ORT)
 pruefe("die Datei wird gefunden", len(funde) == 1, str(len(funde)))
@@ -82,10 +94,10 @@ pruefe("die Groesse stimmt", funde and funde[0].groesse == len(LISTE.encode()),
 # --- Und jede andere .m3u ------------------------------------------------
 print()
 print("--- Jede andere .m3u zaehlt auch ---")
-(sdb1 / "andere.m3u").write_text(LISTE, encoding="utf-8")
-(sdb1 / "noch-eine.m3u8").write_text(LISTE, encoding="utf-8")
+schreibe(sdb1 / "andere.m3u")
+schreibe(sdb1 / "noch-eine.m3u8")
 (sdb1 / "urlaubsfoto.jpg").write_text("kein Sender", encoding="utf-8")
-(sdb1 / "liste.txt").write_text(LISTE, encoding="utf-8")
+schreibe(sdb1 / "liste.txt")
 
 funde = stick.gefunden(ORT)
 namen = [f.pfad.name for f in funde]
@@ -102,9 +114,9 @@ pruefe("eine .txt ebenfalls", "liste.txt" not in namen)
 print()
 print("--- Eine Ebene tiefer ---")
 (sdb1 / "Sender").mkdir()
-(sdb1 / "Sender" / "meine.m3u").write_text(LISTE, encoding="utf-8")
+schreibe(sdb1 / "Sender" / "meine.m3u")
 (sdb1 / "Sender" / "tief").mkdir()
-(sdb1 / "Sender" / "tief" / "zutief.m3u").write_text(LISTE, encoding="utf-8")
+schreibe(sdb1 / "Sender" / "tief" / "zutief.m3u")
 
 namen = [f.pfad.name for f in stick.gefunden(ORT)]
 pruefe("eine Ebene tiefer wird gefunden", "meine.m3u" in namen, repr(namen))
@@ -116,7 +128,7 @@ pruefe("zwei Ebenen tiefer nicht mehr", "zutief.m3u" not in namen,
 print()
 print("--- Zwei Sticks gleichzeitig ---")
 sdc1 = stick_anlegen("sdc1")
-(sdc1 / "pluggytv.m3u").write_text(LISTE, encoding="utf-8")
+schreibe(sdc1 / "pluggytv.m3u")
 funde = stick.gefunden(ORT)
 bevorzugte = [f for f in funde if f.bevorzugt]
 pruefe("beide bevorzugten Dateien stehen vorn",
@@ -148,7 +160,7 @@ pruefe("eine echte Datei wird gelesen", inhalt.startswith("#EXTM3U"),
        repr(inhalt[:20]))
 
 geheim = ordner / "geheim.m3u"
-geheim.write_text("#EXTM3U\nnicht fuer dich\n", encoding="utf-8")
+schreibe(geheim, "#EXTM3U\nnicht fuer dich\n")
 
 
 def wird_abgelehnt(pfad, warum: str) -> None:
