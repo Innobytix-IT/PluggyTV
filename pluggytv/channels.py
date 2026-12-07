@@ -553,10 +553,25 @@ class ChannelStore:
                 for lauf in concurrent.futures.as_completed(laeufe):
                     kanal = laeufe[lauf]
                     try:
-                        status, resolution, latenz, fehler = lauf.result()
+                        status, resolution, latenz, fehler, direkt = lauf.result()
                     except Exception as exc:      # pragma: no cover
-                        status, resolution, latenz, fehler = (
-                            STATUS_DEAD, "", 0, str(exc))
+                        status, resolution, latenz, fehler, direkt = (
+                            STATUS_DEAD, "", 0, str(exc), False)
+
+                    # Der Vermerk faellt, wenn die Master-Playlist von sich
+                    # aus antwortet.
+                    #
+                    # Gesetzt wird er, sobald der Umweg einmal noetig war -
+                    # und bisher nie wieder aufgehoben. Am 07.12.2026 reichte
+                    # ein neun Sekunden langer DNS-Aussetzer, um ZDF dauerhaft
+                    # auf den langsameren Weg zu schicken. Gemessen am selben
+                    # Tag: sechs von sechzehn Vermerken waren unnoetig, die
+                    # Master-Playlist antwortete dreimal von drei.
+                    #
+                    # Eine Messung setzt ihn, eine Messung hebt ihn auf.
+                    if direkt and kanal.resolve_first:
+                        kanal.resolve_first = False
+                        log.info("%s braucht den Umweg nicht mehr", kanal.name)
 
                     kanal.status = status
                     kanal.resolution = resolution
@@ -768,10 +783,16 @@ class ChannelStore:
 
 # --- Hilfsfunktionen --------------------------------------------------------
 
-def _probe(url: str, geduldig: bool = False) -> tuple[str, str, float, str]:
+def _probe(url: str,
+           geduldig: bool = False) -> tuple[str, str, float, str, bool]:
     """Einen Sender pruefen - die Master-Playlist UND eine Variante dahinter.
 
-    Gibt (Status, beste Aufloesung, Dauer in ms, Fehlertext) zurueck.
+    Gibt (Status, beste Aufloesung, Dauer in ms, Fehlertext, direkt)
+    zurueck. "direkt" heisst: die Master-Playlist hat von sich aus
+    geantwortet, der Umweg ueber die Spurliste war also nicht noetig.
+    Daran hebt der Prueflauf den Vermerk resolve_first wieder auf -
+    gesetzt wird er durch eine Messung, also soll er auch durch eine
+    Messung fallen.
 
     Warum zwei Abfragen noetig sind: Eine Master-Playlist ist oft eine
     statische Datei und wird noch lange ausgeliefert, nachdem die eigentlichen
@@ -806,18 +827,18 @@ def _probe(url: str, geduldig: bool = False) -> tuple[str, str, float, str]:
                     medien = ""
                 if "#EXTINF" in medien:
                     return (STATUS_OK, best_resolution(master),
-                            (time.perf_counter() - begonnen) * 1000, "")
+                            (time.perf_counter() - begonnen) * 1000, "", False)
             return (STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000,
-                    "Sitzungsplaetze belegt")
-        return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, f"HTTP {exc.code}"
+                    "Sitzungsplaetze belegt", False)
+        return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, f"HTTP {exc.code}", False
     except urllib.error.URLError as exc:
-        return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, f"{exc.reason}"
+        return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, f"{exc.reason}", False
     except Exception as exc:
-        return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, type(exc).__name__
+        return STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000, type(exc).__name__, False
 
     if not roh.lstrip().startswith("#EXTM3U"):
         return (STATUS_DEAD, "", (time.perf_counter() - begonnen) * 1000,
-                "Keine gueltige Playlist")
+                "Keine gueltige Playlist", False)
 
     aufloesung = best_resolution(roh)
     zeilen = roh.splitlines()
@@ -831,26 +852,26 @@ def _probe(url: str, geduldig: bool = False) -> tuple[str, str, float, str]:
             break
 
     if variante is None:
-        return STATUS_OK, aufloesung, (time.perf_counter() - begonnen) * 1000, ""
+        return STATUS_OK, aufloesung, (time.perf_counter() - begonnen) * 1000, "", True
 
     try:
         medien = hole(variante, 8192)
     except urllib.error.HTTPError as exc:
         return (STATUS_DEAD, aufloesung, (time.perf_counter() - begonnen) * 1000,
-                f"Stream fehlt (HTTP {exc.code})")
+                f"Stream fehlt (HTTP {exc.code})", True)
     except Exception as exc:
         return (STATUS_DEAD, aufloesung, (time.perf_counter() - begonnen) * 1000,
-                f"Stream nicht abrufbar ({type(exc).__name__})")
+                f"Stream nicht abrufbar ({type(exc).__name__})", True)
 
     dauer = (time.perf_counter() - begonnen) * 1000
     if "#EXTINF" not in medien:
-        return STATUS_DEAD, aufloesung, dauer, "Stream ohne Segmente"
+        return STATUS_DEAD, aufloesung, dauer, "Stream ohne Segmente", True
 
     if _steht_still(variante, medien):
         return (STATUS_DEAD, aufloesung, (time.perf_counter() - begonnen) * 1000,
-                "Sender steht still - kein neues Segment")
+                "Sender steht still - kein neues Segment", True)
 
-    return STATUS_OK, aufloesung, dauer, ""
+    return STATUS_OK, aufloesung, dauer, "", True
 
 
 #: Ab welchem Alter des juengsten Segments genauer hingesehen wird.
