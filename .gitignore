@@ -20,8 +20,7 @@ config.json.*
 # angemeldet, ohne die PIN je gesehen zu haben. Sie gehoeren auf dieses eine
 # Geraet und in kein Archiv.
 geraete.json
-pluggytv.log
-
+*.log
 # Editor / OS
 .vscode/
 .idea/
