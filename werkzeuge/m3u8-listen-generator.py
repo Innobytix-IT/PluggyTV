@@ -17,7 +17,40 @@ HEADERS = {
     )
 }
 
+# Welcher Sendername zu welcher Adresse gehoert.
+#
+# Ohne Eintrag nimmt _get_channel_name() den Seitentitel und schneidet
+# ihn am ersten Bindestrich ab. Das ergab am 07.12.2026 Namen wie
+# "RTL Live Stream Kostenlos Ohne Anmeldung" - und aus "N-TV Live
+# Stream..." wurde schlicht "N". Solche Namen passen auf keinen Eintrag
+# der Senderliste: Beim Einlesen entstuenden Dubletten statt
+# Aktualisierungen.
+#
+# DIE REIHENFOLGE ZAEHLT. Geprueft wird mit "Schluessel kommt in der
+# Adresse vor", und der erste Treffer gewinnt. "rtl-live" steckt auch in
+# "super-rtl-live" - der laengere Schluessel muss deshalb oben stehen.
+# Dasselbe gilt fuer kabel-1 / kabel-1-doku.
 NAME_MAPPING = {
+    # Erst die langen, sonst schnappt der kuerzere zu.
+    "super-rtl-live": "SUPER RTL",
+    "rtl-nitro-tv": "RTL NITRO",
+    "rtl2-live": "RTL ZWEI",
+    "rtl-live": "RTL",
+    "prosieben-maxx-tv": "ProSieben MAXX",
+    "kabel-1-doku": "Kabel Eins Doku",
+    "kabel-1": "Kabel Eins",
+    "sat1-gold": "SAT.1 Gold",
+    "sat-1": "SAT.1",
+    # Der Rest ist eindeutig.
+    "n-tv-live": "ntv",
+    "pro7": "ProSieben",
+    "vox": "VOX",
+    "tlc": "TLC",
+    "dmax": "DMAX",
+    "sixx": "sixx",
+    "tele-5": "Tele 5",
+    "comedy-central": "Comedy Central",
+    "disney-channel": "Disney Channel",
     "bibeltv": "Bibel TV",
     "weltderwunder": "Welt der Wunder",
 }
