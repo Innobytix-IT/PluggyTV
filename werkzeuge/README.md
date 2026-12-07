@@ -146,3 +146,45 @@ verloren, Box kurz vom Strom nehmen, neu koppeln.
 
 Das Skript bleibt als Nothelfer liegen — etwa wenn die Portalseite selbst
 nicht startet.
+
+---
+
+## Senderlisten
+
+### `m3u8-listen-generator.py` + `LiveTVCrawlerListe.txt`
+
+Holt jede Seite aus einer Linkliste und zieht die dort eingebettete
+`.m3u8`-Adresse heraus. Das Ergebnis ist eine fertige M3U, die als
+`privat.m3u` ins Datenverzeichnis gelegt werden kann.
+
+```bash
+cd werkzeuge && python m3u8-listen-generator.py
+```
+
+Eine tkinter-Oberfläche, kein Kommandozeilenwerkzeug: Adressen hineinkopieren
+oder über „Laden" aus `LiveTVCrawlerListe.txt` holen, Gruppennamen vergeben,
+starten. Gesucht wird mit einem einzigen Ausdruck über den Quelltext:
+
+```python
+r'(https?://[^"\'\s<>]+\.m3u8(?:\?[^"\'\s<>]*)?)'
+```
+
+**Falle:** Die Ausgabedatei steht als `os.path.abspath("Senderliste.txt")`
+im Feld, also relativ zum **Startverzeichnis**. Wer das Werkzeug aus einem
+anderen Ordner aufruft, schreibt das Ergebnis dorthin und sucht es danach.
+
+**Haltbarkeit.** Die Adressen der privaten Sender wechseln laufend. In der
+`privat.m3u` vom 22.10.2026 stand `…/rtltt/…`, in der `privat.json` vom
+3.11. `…/rtlt1/…`; am 16.11. lieferten beide 404, und die Meldung „RTL nicht
+aufloesbar" stand zu dem Zeitpunkt 25-mal im Protokoll. Am selben Tag alle
+17 Adressen frisch angefragt: 15 trugen noch, RTL und BILD TV nicht. Diese
+Quellen sind keine offiziellen Angebote der Sender — daher das Rotieren.
+Wer einen dieser Sender dauerhaft will, nimmt den Tuner; die Kabelsuche
+steht in `pluggytv/dvb.py`.
+
+Die beiden letzten Zeilen der Linkliste sind die Ausnahme: `bibeltv.de`
+und `weltderwunder.de` sind offizielle Livestreams und halten.
+
+Herkunft: vom Anwender geschrieben und am 24.10.2026 in vier Fassungen
+durchgesehen. Lag bis zum 16.11.2026 unter `tests/` — dort stand es nur,
+weil es beim Durchsehen dort gelandet war, geprüft wird damit nichts.
