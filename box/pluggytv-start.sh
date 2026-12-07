@@ -53,6 +53,42 @@ PROFIL="$HOME/.pluggytv-chrome"
 AUS_UND_DRAN='/ connected/ { if ($0 !~ /[0-9][+][0-9]/) print $1 }'
 ALLE_DRAN='/ connected/ { print $1 }'
 
+# Der zweite Fall, am 16.11.2026 erlebt und oben nicht abgedeckt: der
+# Ausgang ist AN, aber in der Notaufloesung.
+#
+#     DisplayPort-0 connected primary 640x480+0+0 ... 575mm x 323mm
+#        1920x1080  60.00 +     <- der Fernseher kann es und will es
+#        640x480    59.94*      <- gelaufen ist trotzdem das hier
+#
+# Die Box war um 18:11 hochgefahren, waehrend der Fernseher aus war. X
+# nahm 640x480, weil es nichts zu fragen gab. Als der Fernseher anging,
+# las X zwar alle Modi neu ein - aber niemand schaltete um.
+#
+# Die Wache darueber half nicht: deren Zeile traegt "640x480+0+0", und
+# das "0+0" erfuellt ihr Muster "hat eine Geometrie". Fuer sie war alles
+# in Ordnung. bildschirm.log hatte seit dem 24.10. keinen Eintrag mehr,
+# waehrend am Fernseher ein 500x320 grosses Fenster stand.
+#
+# Deshalb hier nicht "hat der Ausgang eine Geometrie", sondern "ist der
+# laufende Modus auch der bevorzugte". xrandr markiert den laufenden mit
+# * und den bevorzugten mit +; sind beide gleich, steht auf derselben
+# Zeile "*+" und es gibt nichts zu tun.
+#
+# Ein mit "--off" abgeschalteter Ausgang hat gar keinen laufenden Modus
+# und wird hier nicht angefasst - sonst wuerde diese Wache dem
+# Fernsehmodus aus display.py alle zehn Sekunden ins Handwerk pfuschen.
+FALSCHE_AUFLOESUNG='
+  function melde() {
+    if (name != "" && aktiv != "" && gut != "" && aktiv != gut) print name
+  }
+  / connected/    { melde(); name=$1; aktiv=""; gut=""; next }
+  / disconnected/ { melde(); name="";  aktiv=""; gut=""; next }
+  /^[[:space:]]+[0-9]+x[0-9]+/ {
+    if (index($0, "*") > 0) aktiv=$1
+    if (index($0, "+") > 0) gut=$1
+  }
+  END { melde() }'
+
 #: Overscan ausgleichen. Viele Fernseher schneiden am HDMI-Eingang zwei bis
 #: fuenf Prozent ringsum ab und ziehen den Rest auf - ein Erbe aus der
 #: Roehrenzeit. Am 22.10.2026 am Geraet gesehen: von der Programmtabelle
@@ -90,12 +126,23 @@ bildschirm_einschalten() {
   done
 }
 
+aufloesung_richten() {
+  for ausgang in $(xrandr --query 2>/dev/null | awk "$FALSCHE_AUFLOESUNG"); do
+    jetzt=$(xrandr --query | awk '/[*]/ { print $1; exit }')
+    echo "$(date '+%F %H:%M:%S') $ausgang laeuft auf $jetzt statt auf dem bevorzugten Modus" \
+      >> "$HOME/bildschirm.log"
+    xrandr --output "$ausgang" --auto >> "$HOME/bildschirm.log" 2>&1
+    bild_anpassen
+  done
+}
+
 # Einmal sofort, damit das Bild steht, bevor der Browser kommt - sonst
 # oeffnet er sich auf der Notaufloesung und bleibt zu klein.
 bildschirm_einschalten
+aufloesung_richten
 bild_anpassen
 
-( while true; do bildschirm_einschalten; sleep 10; done ) &
+( while true; do bildschirm_einschalten; aufloesung_richten; sleep 10; done ) &
 
 # --- Ton --------------------------------------------------------------------
 #
