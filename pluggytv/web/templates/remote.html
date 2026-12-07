@@ -42,6 +42,15 @@
       <button class="tab" data-view="text">&#9000;</button>
       <button class="tab" data-view="sender">&#128225;</button>
       <button class="tab" data-view="setup">&#9881;</button>
+      <!-- Kein sechster Reiter, sondern eine Einblendung: sie legt sich
+           ueber die laufende Ansicht, statt sie zu ersetzen. Wer das
+           Menue aufruft, verliert damit seinen Platz nicht mehr.
+
+           Die Klasse heisst bewusst nicht "tab": der Reiterwechsel in
+           remote.js sucht seine Ziele mit .tab und wuerde hier nach
+           einer Ansicht namens "undefined" greifen - querySelector gibt
+           dann null, und der Griff danach beendet das ganze Skript. -->
+      <button class="tabmenu" id="menu-open" title="Men&uuml;">&#9776;</button>
     </div>
 
     <!-- Fernsehbedienung, uebernommen aus Version 9 des Vorgaengerprojekts -->
@@ -221,15 +230,10 @@
       <div class="row fixed" style="min-height:42px">
         <button class="btn btn-small" id="save-settings">Als Standard speichern</button>
       </div>
-      <div class="row fixed" style="min-height:42px">
-        <button class="btn btn-small" data-hotkey="lock">PC sperren</button>
-        <button class="btn btn-small" data-hotkey="taskmanager">Task-Manager</button>
-      </div>
-      <div class="row fixed" style="min-height:42px">
-        <form method="post" action="{{ url_for('logout') }}" style="flex:1;display:flex">
-          <button class="btn btn-small btn-danger" type="submit" style="flex:1">Abmelden</button>
-        </form>
-      </div>
+      <!-- Sperren, Task-Manager und Abmelden stehen jetzt im Menue und
+           sind damit aus jeder Ansicht erreichbar. Hier geht es um
+           Bildrate, Qualitaet und WLAN; Systembefehle hatten in den
+           Anzeigeeinstellungen nie etwas zu suchen. -->
       <div class="hint" id="info-line"></div>
     </div>
   </div>
@@ -241,6 +245,99 @@
       <div id="apps-list"></div>
       <div class="sheet-buttons">
         <button class="btn" id="apps-cancel">Schlie&szlig;en</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Das Menue. Hier steht, was man selten braucht, aber von
+       ueberall: ein Platz fuer die Handvoll Dinge, fuer die man bisher
+       die Ansicht wechseln musste. -->
+  <div id="menu-sheet" class="sheet">
+    <div class="sheet-inner">
+      <h2>Men&uuml;</h2>
+      <!-- Erst sichtbar, wenn auf einem angesteckten Datentraeger eine
+           Senderdatei liegt. Steht ganz oben: wer gerade einen Stick
+           eingesteckt hat, sucht genau diesen Eintrag und keinen
+           anderen. Eingeschaltet wird die Zeile von Stick.pruefen(). -->
+      <button class="appact" id="stick-open" style="display:none">
+        <span class="sym">&#128190;</span>
+        <span>Sender einlesen<span class="sub" id="stick-unterzeile">Datentr&auml;ger erkannt</span></span>
+      </button>
+      <button class="appact" id="pair-open">
+        <span class="sym">&#128241;</span>
+        <span>Handy verbinden<span class="sub">Adresse und QR-Code f&uuml;r ein weiteres Ger&auml;t</span></span>
+      </button>
+      <button class="appact" data-hotkey="lock">
+        <span class="sym">&#128274;</span>
+        <span>PC sperren<span class="sub">Sperrbildschirm am Ger&auml;t</span></span>
+      </button>
+      <button class="appact" data-hotkey="taskmanager">
+        <span class="sym">&#128203;</span>
+        <span>Task-Manager<span class="sub">am Ger&auml;t &ouml;ffnen</span></span>
+      </button>
+      <form method="post" action="{{ url_for('logout') }}">
+        <button class="appact" type="submit">
+          <span class="sym">&#9099;</span>
+          <span>Abmelden<span class="sub">diese Fernbedienung trennen</span></span>
+        </button>
+      </form>
+      <div class="sheet-buttons">
+        <button class="btn" id="menu-cancel">Schlie&szlig;en</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ein weiteres Handy anmelden, ohne zum Fernseher zu laufen.
+       Adresse und QR-Code sind kein Geheimnis und duerfen aufs Handy.
+       Die PIN nicht: sie gilt, bis man sie aendert, und steckt in jeder
+       Sitzung, die daraus entsteht. Deshalb gibt /api/pairing sie nur an
+       das Geraet selbst heraus - die Begruendung steht bei
+       api_pairing() in server.py. Hier steht also bewusst nur der halbe
+       Weg, dafuer aber auch, wo der andere zu finden ist. -->
+  <div id="pair-sheet" class="sheet">
+    <div class="sheet-inner">
+      <h2>Handy verbinden</h2>
+      <div class="pair-qr" id="pair-qr-m"></div>
+      <div class="pair-adr" id="pair-adr-m"></div>
+      <div class="pair-name" id="pair-name-m"></div>
+      <div class="hint">
+        Am neuen Handy diese Adresse aufrufen oder den QR-Code scannen.
+        Die <b>PIN</b> wird dort noch verlangt; sie steht am Fernseher
+        unter &bdquo;Handy verbinden&ldquo;. Hier erscheint sie nicht:
+        sie gilt dauerhaft, und eine abgeh&ouml;rte Fernbedienung soll
+        daraus keinen Dauerschl&uuml;ssel machen k&ouml;nnen.
+      </div>
+      <div class="sheet-buttons">
+        <button class="btn" id="pair-cancel">Schlie&szlig;en</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sender von einem angesteckten Datentraeger einlesen.
+       Begruendung des Anwenders vom 07.12.2026: "im echten leben hat
+       niemand eine Tastatur an der PluggyTV Box." Eine ganze Liste
+       tippt niemand ab; ein Stick ist in zwei Sekunden eingesteckt.
+
+       Vor dem Einlesen steht hier, WAS hereinkaeme - Anzahl und die
+       ersten Namen. Ein Knopf, der ungefragt 200 Sender in die Liste
+       kippt, waere keine Erleichterung, sondern eine Zumutung. -->
+  <div id="stick-sheet" class="sheet">
+    <div class="sheet-inner">
+      <h2>Sender einlesen</h2>
+      <div id="stick-liste"></div>
+      <div class="hint">
+        <b>Erg&auml;nzen</b> l&auml;sst vorhandene Sender stehen und f&uuml;gt
+        nur Neues hinzu. <b>Ersetzen</b> wirft die bisherige private Liste
+        vorher weg &ndash; n&ouml;tig, wenn dieselben Sender neue Adressen
+        bekommen haben, denn gleichnamige Eintr&auml;ge werden sonst
+        &uuml;bersprungen.
+      </div>
+      <div class="sheet-buttons">
+        <button class="btn btn-ok" id="stick-ergaenzen">Erg&auml;nzen</button>
+        <button class="btn btn-danger" id="stick-ersetzen">Ersetzen</button>
+      </div>
+      <div class="sheet-buttons">
+        <button class="btn" id="stick-cancel">Schlie&szlig;en</button>
       </div>
     </div>
   </div>

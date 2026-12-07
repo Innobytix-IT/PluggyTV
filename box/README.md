@@ -444,6 +444,93 @@ Wer die Fernbedienung über die **WLAN-Adresse** öffnet, überlebt den
 Kabelzug vollständig — diese Verbindung läuft nie über das Kabel und merkt
 nichts davon.
 
+## Senderlisten vom USB-Stick
+
+Der Anwender hat den Fall am 07.12.2026 gestellt, und er trifft den Kern
+des Produkts:
+
+> im echten leben hat niemand eine Tastatur an der PluggyTV Box.
+
+Eine ganze Senderliste über die Bildschirmtastatur eines Handys einzugeben
+macht niemand, und ein Kunde mit einer fertigen Box erst recht nicht. Ein
+Stick dagegen ist in zwei Sekunden eingesteckt. Die Fernbedienung meldet
+dann „Neue Senderdatei erkannt", und ein Knopf übernimmt sie.
+
+### Drei Dateien, ein Einrichtungsschritt
+
+| Datei | Platz |
+|---|---|
+| `pluggytv-stick.sh` | `/usr/local/sbin/` |
+| `pluggytv-stick@.service` | `/etc/systemd/system/` |
+| `99-pluggytv-stick.rules` | `/etc/udev/rules.d/` |
+
+```bash
+bash stick-einrichten.sh            # einrichten
+bash stick-einrichten.sh --pruefen  # nur nachsehen
+```
+
+Das Skript kopiert, setzt die Rechte, legt `/media/pluggytv` an und liest
+udev und systemd neu ein. Drei Handgriffe wären drei Gelegenheiten, einen
+zu vergessen.
+
+### Warum das Einhängen nicht in PluggyTV steckt
+
+PluggyTV läuft als `pluggy` und ist aus dem Netz erreichbar. Ein solcher
+Dienst darf keine Datenträger einhängen — das wäre der Hebel, mit dem eine
+erbeutete Sitzung an das ganze Gerät käme. Deshalb die Teilung:
+
+* **Das System hängt ein**, als root, ausgelöst von udev, **nur lesend**
+  und mit `nosuid,nodev,noexec`.
+* **PluggyTV liest nur**, was unter `/media/pluggytv/` liegt
+  (`pluggytv/stick.py`).
+
+Vier Sicherungen stecken im Skript, und keine davon ist verhandelbar: nur
+USB (die Systemplatte sitzt an SATA), nur lesend, nur bekannte
+Dateisysteme, und der Einhängepunkt heißt nach dem **Kernel**-Gerätenamen —
+ein Stick kann sich seinen Platz also nicht selbst aussuchen.
+
+Dazu prüft `stick.lesen()` jeden Pfad gegen den Einhängeort, bevor es etwas
+öffnet. Die Oberfläche bekommt den Pfad genannt und schickt ihn zum
+Einlesen zurück; wer die Schnittstelle von außen anspricht, kann dort alles
+hineinschreiben. Ohne diese Prüfung wäre das ein Weg zu jeder Datei des
+Geräts. `tests/test_stick.py` nagelt das fest, `/etc/passwd` eingeschlossen.
+
+### `BindsTo` ist die Zeile, auf die es ankommt
+
+Im Dienst steht `BindsTo=dev-%i.device`. Damit beendet systemd ihn in dem
+Moment, in dem der Stick gezogen wird — und erst dadurch läuft `ExecStop`
+und hängt sauber aus. Ohne diese Zeile bliebe nach jedem Abziehen ein toter
+Einhängepunkt stehen, und der nächste Stick mit demselben Gerätenamen käme
+nicht mehr herein.
+
+### Welche Datei gilt
+
+Beides, auf ausdrücklichen Wunsch: `pluggytv.m3u` hat Vorrang und steht in
+der Auswahl oben, jede andere `.m3u` oder `.m3u8` wird aber ebenfalls
+angeboten. Gesucht wird eine Verzeichnisebene tief, Dateien über 4 MB
+bleiben liegen.
+
+### Ergänzen oder ersetzen
+
+Die Einblendung bietet beides, und das ist kein Luxus. Beim Laden gewinnt
+`privat.json` gegen `privat.m3u`, und gleichnamige Einträge werden
+übersprungen (`_privat_laden` in `channels.py`). Wer eine neue Liste
+einspielt, ohne die alte zu räumen, sieht deshalb **keine Änderung** — die
+alten Einträge verdrängen die neuen. Am 07.12.2026 stand genau diese Falle
+im Raum: 16 tote Adressen in `privat.json` hätten jede frische Liste
+blockiert. „Ersetzen" ruft `privat_leeren()` und räumt vorher auf.
+
+### Was ohne echten Stick nicht prüfbar ist
+
+Alles außer dem udev-Ereignis selbst: Einhängen, Erkennen, Vorschau,
+Einlesen, Abziehen und die Oberfläche sind über ein Loop-Gerät
+nachgestellt und abgenommen. Das Auslösen beim **physischen Einstecken**
+muss am Gerät geprüft werden:
+
+```bash
+tail -f /var/log/pluggytv-stick.log
+```
+
 Dafür muss die WLAN-Adresse fest sein, sonst wandert sie beim nächsten
 Mietende und das Lesezeichen am Handy zeigt ins Leere. Auf dem Prototyp ist
 das erledigt: in der FRITZ!Box trägt das Gerät mit der MAC des Sticks

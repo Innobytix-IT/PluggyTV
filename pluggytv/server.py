@@ -37,6 +37,7 @@ from . import apps
 from . import channels
 from . import epg as epg_modul
 from . import recorder as recorder_modul
+from . import stick as stick_modul
 from .capture import ScreenCapture
 from .config import (Config, app_dir, tuner_gesehen_lesen,
                      tuner_gesehen_schreiben)
@@ -970,6 +971,73 @@ def create_app(config: Config,
 
         if ergebnis.get("added"):
             _liste_geaendert()
+        ergebnis["channels"] = tv.as_dict(include_hidden=True)
+        return flask.jsonify(ergebnis)
+
+    @app.get("/api/stick")
+    @require_session
+    def api_stick():
+        """Liegt auf einem angesteckten Datentraeger eine Senderdatei?
+
+        Der Anwender hat den Fall am 07.12.2026 beschrieben: "im echten
+        leben hat niemand eine Tastatur an der PluggyTV Box." Eine ganze
+        Senderliste tippt niemand ab - ein Stick ist in zwei Sekunden
+        eingesteckt.
+
+        Dieser Aufruf sieht nur nach und liest die Dateien, um sagen zu
+        koennen, WAS hereinkaeme. Uebernommen wird nichts; dafuer gibt es
+        den Knopf darunter. Eingehaengt wird ohnehin nicht hier, sondern
+        vom System - siehe box/pluggytv-stick.sh.
+        """
+        funde = []
+        for f in stick_modul.gefunden():
+            eintrag = f.as_dict()
+            try:
+                roh = stick_modul.lesen(f.pfad)
+                sender = channels.parse_m3u(roh, "Privat")
+                eintrag["sender"] = len(sender)
+                eintrag["namen"] = [n for n, _u, _g, _k in sender[:6]]
+            except (ValueError, OSError) as exc:
+                # Stick mitten im Lesen gezogen, oder unlesbar. Den Fund
+                # trotzdem melden, nur ohne Vorschau.
+                log.debug("Vorschau fuer %s nicht moeglich: %s", f.pfad, exc)
+                eintrag["sender"] = None
+                eintrag["namen"] = []
+            funde.append(eintrag)
+        return flask.jsonify(found=funde, count=len(funde))
+
+    @app.post("/api/stick/import")
+    @require_origin
+    @require_session
+    def api_stick_import():
+        """Eine Senderdatei vom Datentraeger uebernehmen.
+
+        ``replace`` entscheidet zwischen ergaenzen und ersetzen. Ersetzen
+        ist noetig, weil beim Laden die vorhandenen privaten Eintraege
+        gegen gleichnamige neue gewinnen - siehe privat_leeren().
+        """
+        daten = flask.request.get_json(silent=True) or {}
+        pfad = str(daten.get("path") or "")
+        if not pfad:
+            return flask.jsonify(ok=False, error="Kein Pfad angegeben"), 400
+
+        try:
+            text = stick_modul.lesen(Path(pfad))
+        except ValueError as exc:
+            log.info("Einlesen abgelehnt: %s (%s)", exc, pfad)
+            return flask.jsonify(ok=False, error=str(exc)), 400
+        except OSError as exc:
+            return flask.jsonify(ok=False, error="Nicht lesbar: %s" % exc), 400
+
+        entfernt = tv.store.privat_leeren() if daten.get("replace") else 0
+        ergebnis = tv.store.import_m3u(text, str(daten.get("group") or "Privat"),
+                                       privat=True)
+        ergebnis["removed"] = entfernt
+        ergebnis["ok"] = not ergebnis.get("error")
+        if ergebnis.get("added") or entfernt:
+            _liste_geaendert()
+        log.info("Vom Datentraeger uebernommen: %s neu, %s ersetzt (%s)",
+                 ergebnis.get("added"), entfernt, Path(pfad).name)
         ergebnis["channels"] = tv.as_dict(include_hidden=True)
         return flask.jsonify(ergebnis)
 

@@ -1,0 +1,24 @@
+# PluggyTV: Einhaengedienst je Datentraeger.
+#
+# Nach /etc/systemd/system/pluggytv-stick@.service kopieren, danach
+#     systemctl daemon-reload
+#
+# Gestartet wird er nicht von Hand, sondern von der udev-Regel
+# 99-pluggytv-stick.rules. "%i" ist dabei der Geraetename, also sdb1.
+#
+# BindsTo ist das Stueck, auf das es ankommt: Damit beendet systemd den
+# Dienst in dem Moment, in dem der Stick gezogen wird - und erst dadurch
+# laeuft ExecStop und haengt sauber aus. Ohne diese Zeile bliebe nach
+# jedem Abziehen ein toter Einhaengepunkt stehen, und der naechste Stick
+# mit demselben Geraetenamen koennte nicht mehr eingehaengt werden.
+
+[Unit]
+Description=PluggyTV: USB-Datentraeger %i bereitstellen
+BindsTo=dev-%i.device
+After=dev-%i.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/pluggytv-stick.sh an %i
+ExecStop=/usr/local/sbin/pluggytv-stick.sh ab %i

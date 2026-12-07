@@ -1,0 +1,166 @@
+"""Senderdateien von einem angesteckten Datentraeger finden und lesen.
+
+WARUM ES DAS GIBT
+
+Am 07.12.2026 hat der Anwender den Punkt gemacht, der dieses Modul
+begruendet: "im echten leben hat niemand eine Tastatur an der PluggyTV
+Box." Eine ganze Senderliste ueber die Bildschirmtastatur eines Handys
+einzugeben macht niemand - erst recht kein Kunde, der eine fertige Box
+bekommt. Ein Stick mit einer Textdatei dagegen ist in zwei Sekunden
+eingesteckt.
+
+WAS HIER NICHT PASSIERT
+
+Dieses Modul haengt nichts ein. Es liest nur, was schon da ist.
+Eingehaengt wird vom System, als root, nur lesend - siehe
+box/pluggytv-stick.sh. PluggyTV selbst laeuft als "pluggy" und hat mit
+Datentraegern nichts zu schaffen; es sieht in ein Verzeichnis und findet
+dort etwas oder nicht.
+
+Diese Trennung ist Absicht. Ein Dienst, der aus dem Netz erreichbar ist,
+soll keine Datentraeger einhaengen duerfen.
+
+WAS GEFUNDEN WIRD
+
+Der Anwender wollte beides, und beides gibt es:
+
+  * pluggytv.m3u  - der feste Name. Eindeutig, verwechslungsfrei, und das
+                    ist der Name, den eine Anleitung nennen kann.
+  * jede andere   - damit auch eine Datei aus fremder Quelle geht, die
+    .m3u/.m3u8      anders heisst.
+
+Die bevorzugte steht immer oben. Gelesen wird erst auf ausdrueckliche
+Anforderung, nie von selbst.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+#: Wohin der Einhaengedienst die Datentraeger legt. Je Partition ein
+#: Unterverzeichnis, benannt nach dem Geraetenamen (sdb1, sdc1, ...).
+EINHAENGEORT = Path("/media/pluggytv")
+
+#: Der Name, den eine Anleitung nennen kann.
+BEVORZUGT = "pluggytv.m3u"
+
+#: Was sonst noch als Senderdatei gilt.
+ENDUNGEN = (".m3u", ".m3u8")
+
+#: Groessere Dateien werden nicht angefasst.
+#:
+#: Eine Senderliste mit tausend Eintraegen ist rund 100 KB. Vier Megabyte
+#: sind also reichlich bemessen und verhindern trotzdem, dass jemand der
+#: Box ein Speicherabbild unterschiebt, das sie in den Arbeitsspeicher
+#: liest.
+HOECHSTGROESSE = 4 * 1024 * 1024
+
+#: Wie tief in einem Datentraeger gesucht wird.
+#:
+#: Null hiesse: nur im Wurzelverzeichnis. Eine Ebene mehr faengt den Fall
+#: ab, dass jemand einen Ordner anlegt. Tiefer zu suchen wuerde auf einem
+#: vollen Stick zur Bummelei - und niemand legt eine Senderliste fuenf
+#: Ebenen tief ab.
+SUCHTIEFE = 1
+
+
+@dataclass
+class Fund:
+    """Eine gefundene Senderdatei."""
+
+    pfad: Path
+    traeger: str          # sdb1 - welcher Datentraeger
+    bevorzugt: bool       # heisst sie pluggytv.m3u?
+    groesse: int
+
+    def as_dict(self) -> dict:
+        return {
+            "name": self.pfad.name,
+            "traeger": self.traeger,
+            "bevorzugt": self.bevorzugt,
+            "groesse": self.groesse,
+            "pfad": str(self.pfad),
+        }
+
+
+def _kandidaten(wurzel: Path) -> list[Path]:
+    """Alle Dateien mit passender Endung, bis SUCHTIEFE tief."""
+    treffer: list[Path] = []
+    muster = ["*"] + ["/".join(["*"] * (t + 1)) for t in range(1, SUCHTIEFE + 1)]
+    for m in muster:
+        try:
+            for p in wurzel.glob(m):
+                if p.suffix.lower() in ENDUNGEN and p.is_file():
+                    treffer.append(p)
+        except OSError as exc:            # Stick waehrend des Lesens gezogen
+            log.debug("Datentraeger nicht lesbar: %s", exc)
+    return treffer
+
+
+def gefunden(ort: Path | None = None) -> list[Fund]:
+    """Was liegt gerade an Senderdateien bereit?
+
+    Die bevorzugte zuerst, danach alphabetisch. Fehlt das Verzeichnis
+    oder ist es leer, kommt eine leere Liste zurueck - das ist der
+    Normalfall und kein Fehler.
+    """
+    ort = ort or EINHAENGEORT
+    if not ort.is_dir():
+        return []
+
+    funde: list[Fund] = []
+    try:
+        traeger_liste = sorted(p for p in ort.iterdir() if p.is_dir())
+    except OSError as exc:
+        log.debug("Einhaengeort nicht lesbar: %s", exc)
+        return []
+
+    for traeger in traeger_liste:
+        for pfad in _kandidaten(traeger):
+            try:
+                groesse = pfad.stat().st_size
+            except OSError:
+                continue
+            if groesse > HOECHSTGROESSE:
+                log.info("%s uebersprungen: %d Bytes sind zu viel",
+                         pfad.name, groesse)
+                continue
+            funde.append(Fund(pfad=pfad, traeger=traeger.name,
+                              bevorzugt=pfad.name.lower() == BEVORZUGT,
+                              groesse=groesse))
+
+    funde.sort(key=lambda f: (not f.bevorzugt, f.traeger, f.pfad.name.lower()))
+    return funde
+
+
+def lesen(pfad: Path, ort: Path | None = None) -> str:
+    """Eine gefundene Datei einlesen.
+
+    Der Pfad wird gegen den Einhaengeort geprueft, bevor irgendetwas
+    geoeffnet wird. Sonst koennte eine Anfrage von aussen ueber einen
+    erfundenen Pfad jede Datei des Geraetes auslesen - die Schnittstelle
+    bekommt den Pfad ja aus der Oberflaeche zurueck.
+    """
+    ort = (ort or EINHAENGEORT).resolve()
+    try:
+        echt = Path(pfad).resolve()
+    except OSError as exc:
+        raise ValueError("Pfad nicht aufloesbar: %s" % exc) from exc
+
+    if not echt.is_relative_to(ort):
+        raise ValueError("Pfad liegt nicht auf einem Datentraeger")
+    if echt.suffix.lower() not in ENDUNGEN:
+        raise ValueError("Keine Senderdatei")
+    if not echt.is_file():
+        raise ValueError("Datei gibt es nicht mehr")
+    if echt.stat().st_size > HOECHSTGROESSE:
+        raise ValueError("Datei ist zu gross")
+
+    # Fehlerhafte Zeichen ersetzen statt abbrechen: eine unter Windows
+    # geschriebene Liste kann einzelne Umlaute in einer anderen Kodierung
+    # tragen, und daran soll der Import nicht scheitern.
+    return echt.read_text(encoding="utf-8", errors="replace")

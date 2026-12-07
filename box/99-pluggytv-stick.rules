@@ -1,0 +1,26 @@
+# PluggyTV: einen eingesteckten USB-Datentraeger bereitstellen.
+#
+# Nach /etc/udev/rules.d/99-pluggytv-stick.rules kopieren, danach
+#     udevadm control --reload
+#
+# Die Regel haengt nichts selbst ein. Sie weckt nur einen Dienst, und
+# der ruft pluggytv-stick.sh auf. Das ist Absicht: Was udev mit RUN+=
+# startet, wird nach kurzer Zeit abgewuergt, und Einhaengen kann dauern -
+# ein Stick muss erst anlaufen.
+#
+# Die drei Bedingungen zusammen sind die Auswahl:
+#
+#   SUBSYSTEM=="block"            ein Datentraeger, keine Tastatur
+#   ENV{ID_BUS}=="usb"            an USB, nicht die Systemplatte an SATA
+#   ENV{ID_FS_USAGE}=="filesystem"  mit einem Dateisystem darauf
+#
+# Die letzte Bedingung erledigt nebenbei die Unterscheidung zwischen
+# Platte und Partition: Bei einem partitionierten Stick traegt nur die
+# Partition ein Dateisystem, bei einem ohne Partitionstabelle das Geraet
+# selbst. Beides wird damit richtig behandelt, ohne DEVTYPE abzufragen.
+#
+# Das Abmelden steht hier nicht: Der Dienst ist mit BindsTo an das
+# Geraet gebunden und wird vom System beendet, sobald der Stick weg ist.
+# Sein ExecStop haengt dann aus.
+
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", ENV{SYSTEMD_WANTS}+="pluggytv-stick@%k.service"

@@ -148,6 +148,214 @@
     },
   };
 
+  /* --- Menue ---------------------------------------------------------------
+   *
+   * Eine Einblendung, kein sechster Reiter: sie legt sich ueber die
+   * laufende Ansicht, statt sie zu ersetzen. Genau das war die
+   * Beschwerde - wer das Menue aufrief, musste die Hauptansicht
+   * verlassen und sich danach wieder zurueckarbeiten. Jetzt steht man
+   * nach dem Schliessen wieder da, wo man war.
+   */
+  const Menu = {
+    open() { $("#menu-sheet").classList.add("open"); },
+    close() { $("#menu-sheet").classList.remove("open"); },
+
+    /* Adresse und QR-Code fuer ein weiteres Handy.
+     *
+     * Die PIN ist nicht dabei, und das ist Absicht: /api/pairing gibt
+     * sie nur an das Geraet selbst heraus. Sie gilt, bis man sie
+     * aendert, und steckt in jeder Sitzung, die daraus entsteht - eine
+     * erbeutete Fernbedienung soll daraus keinen Dauerschluessel machen
+     * koennen. Siehe api_pairing() in server.py. Deshalb zeigt die
+     * Einblendung nur den halben Weg und sagt, wo der Rest steht.
+     */
+    async kopplung() {
+      this.close();
+      const feld = $("#pair-qr-m");
+      feld.textContent = "Wird geladen";
+      $("#pair-adr-m").textContent = "";
+      $("#pair-name-m").textContent = "";
+      $("#pair-sheet").classList.add("open");
+
+      let daten;
+      try {
+        const antwort = await fetch("/api/pairing", { credentials: "same-origin" });
+        if (!antwort.ok) throw new Error(String(antwort.status));
+        daten = await antwort.json();
+      } catch (err) {
+        feld.textContent = "Verbindungsdaten nicht abrufbar";
+        return;
+      }
+
+      // Der Server liefert den QR-Code als fertiges SVG - genauso holt
+      // ihn die Portalseite in tv.js ab.
+      if (daten.qr) feld.innerHTML = daten.qr;
+      else feld.textContent = "kein QR-Code";
+
+      $("#pair-adr-m").textContent = (daten.addresses || [])[0] || "";
+      // Der feste Name steht daneben, nicht anstelle der Adresse: er
+      // funktioniert nicht in jedem Netz.
+      $("#pair-name-m").textContent = daten.name || "";
+    },
+
+    init() {
+      $("#menu-open").addEventListener("click", () => this.open());
+      $("#menu-cancel").addEventListener("click", () => this.close());
+      $("#pair-open").addEventListener("click", () => this.kopplung());
+      $("#pair-cancel").addEventListener("click",
+        () => $("#pair-sheet").classList.remove("open"));
+
+      // Daneben tippen schliesst - dasselbe wie bei den Apps, damit es
+      // sich nicht je Einblendung anders anfuehlt.
+      ["menu-sheet", "pair-sheet"].forEach((kennung) => {
+        $("#" + kennung).addEventListener("click", (e) => {
+          if (e.target.id === kennung) e.target.classList.remove("open");
+        });
+      });
+
+      // Was im Menue einen Befehl ausloest, schliesst es auch: sonst
+      // steht man nach "PC sperren" noch vor einer Einblendung, die
+      // ihren Zweck erfuellt hat. Den Befehl selbst schickt der Versand
+      // an document; hier wird nur zugeraeumt.
+      $("#menu-sheet").addEventListener("click", (e) => {
+        if (e.target.closest("[data-hotkey]")) this.close();
+      });
+    },
+  };
+
+  /* --- Senderdatei von einem Datentraeger ----------------------------------
+   *
+   * Begruendung des Anwenders vom 07.12.2026: "im echten leben hat
+   * niemand eine Tastatur an der PluggyTV Box." Eine ganze Senderliste
+   * ueber eine Bildschirmtastatur einzugeben macht niemand - erst recht
+   * kein Kunde, der eine fertige Box bekommt. Ein Stick dagegen ist in
+   * zwei Sekunden eingesteckt.
+   *
+   * Hier wird nur gefragt und angezeigt. Eingehaengt hat das System
+   * laengst (box/pluggytv-stick.sh), und uebernommen wird erst auf
+   * Knopfdruck - mit Vorschau, was hereinkaeme.
+   */
+  const Stick = {
+    funde: [],
+    gemeldet: "",        // wofuer schon ein Hinweis kam
+    gewaehlt: null,
+
+    TAKT_MS: 8000,
+
+    async pruefen() {
+      // Im Hintergrund nicht fragen: die Fernbedienung liegt oft
+      // minutenlang in der Tasche, und jeder Takt kostet Funk.
+      if (document.hidden) return;
+      let daten;
+      try {
+        const antwort = await fetch("/api/stick", { credentials: "same-origin" });
+        if (!antwort.ok) return;
+        daten = await antwort.json();
+      } catch (err) { return; }
+
+      this.funde = daten.found || [];
+      const zeile = $("#stick-open");
+      if (!this.funde.length) {
+        zeile.style.display = "none";
+        this.gemeldet = "";
+        return;
+      }
+
+      const erster = this.funde[0];
+      zeile.style.display = "";
+      $("#stick-unterzeile").textContent = this.funde.length > 1
+        ? this.funde.length + " Dateien gefunden"
+        : erster.name + (erster.sender ? " - " + erster.sender + " Sender" : "");
+
+      // Nur einmal je Datentraeger melden, nicht alle acht Sekunden.
+      const kennung = this.funde.map((f) => f.traeger + "/" + f.name).join("|");
+      if (kennung !== this.gemeldet) {
+        this.gemeldet = kennung;
+        toast("Neue Senderdatei erkannt");
+      }
+    },
+
+    zeile(fund, gewaehlt) {
+      const knopf = document.createElement("button");
+      knopf.className = "appact" + (gewaehlt ? " back" : "");
+      const unten = (fund.sender === null ? "nicht lesbar"
+                     : fund.sender + " Sender: " + (fund.namen || []).join(", "))
+                    + " · " + fund.traeger;
+      knopf.innerHTML = '<span class="sym">' +
+        (fund.bevorzugt ? "★" : "▸") + "</span><span>" + fund.name +
+        '<span class="sub">' + unten + "</span></span>";
+      knopf.addEventListener("click", () => {
+        this.gewaehlt = fund;
+        this.zeichnen();
+      });
+      return knopf;
+    },
+
+    zeichnen() {
+      const feld = $("#stick-liste");
+      feld.innerHTML = "";
+      this.funde.forEach((f) => {
+        feld.appendChild(
+          this.zeile(f, this.gewaehlt && f.pfad === this.gewaehlt.pfad));
+      });
+    },
+
+    oeffnen() {
+      Menu.close();
+      this.gewaehlt = this.funde.length ? this.funde[0] : null;
+      this.zeichnen();
+      $("#stick-sheet").classList.add("open");
+    },
+
+    schliessen() { $("#stick-sheet").classList.remove("open"); },
+
+    async einlesen(ersetzen) {
+      if (!this.gewaehlt) { toast("Keine Datei gewaehlt"); return; }
+      const name = this.gewaehlt.name;
+      toast(ersetzen ? "Ersetze die private Liste..." : "Lese ein...");
+      let daten;
+      try {
+        const antwort = await fetch("/api/stick/import", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: this.gewaehlt.pfad,
+                                 replace: Boolean(ersetzen) }),
+        });
+        daten = await antwort.json();
+      } catch (err) {
+        toast("Einlesen fehlgeschlagen");
+        return;
+      }
+      this.schliessen();
+      if (!daten.ok) {
+        toast(daten.error || "Einlesen fehlgeschlagen");
+        return;
+      }
+      const teile = [daten.added + " neu"];
+      if (daten.removed) teile.push(daten.removed + " ersetzt");
+      if (daten.skipped) teile.push(daten.skipped + " schon vorhanden");
+      toast(name + ": " + teile.join(", "));
+    },
+
+    init() {
+      $("#stick-open").addEventListener("click", () => this.oeffnen());
+      $("#stick-cancel").addEventListener("click", () => this.schliessen());
+      $("#stick-ergaenzen").addEventListener("click", () => this.einlesen(false));
+      $("#stick-ersetzen").addEventListener("click", () => this.einlesen(true));
+      $("#stick-sheet").addEventListener("click", (e) => {
+        if (e.target.id === "stick-sheet") this.schliessen();
+      });
+      this.pruefen();
+      setInterval(() => this.pruefen(), this.TAKT_MS);
+      // Nach dem Zurueckholen sofort nachsehen, statt bis zum naechsten
+      // Takt zu warten: eingesteckt wird meistens, waehrend das Handy
+      // aus der Hand liegt.
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) this.pruefen();
+      });
+    },
+  };
+
   function toast(message) {
     const el = $("#toast");
     el.textContent = message;
@@ -1398,6 +1606,8 @@
   Touchpad.init();
   UI.init();
   Apps.init();
+  Menu.init();
+  Stick.init();
   Link.connect();
   versionsWache(() => toast("Neue Fassung – wird geladen"));
 })();
