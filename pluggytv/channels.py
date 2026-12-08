@@ -351,6 +351,133 @@ class ChannelStore:
                     return kanal
         return None
 
+    def _finde_in(self, name: str, privat: bool) -> Channel | None:
+        """Wie find(), aber nur in einer der beiden Listen.
+
+        find() sucht ueber alles. Beim Einlesen einer privaten Liste ist
+        das zu grob: am 08.12.2026 lag "Bibel TV" in der oeffentlichen
+        Liste, und der gleichnamige Eintrag der eingelegten Datei wurde
+        deshalb uebersprungen, ohne dass irgendwo stand, warum. Das soll
+        er auch weiter werden - den offiziellen Sender verdraengt keine
+        eingelegte Datei -, aber getrennt gezaehlt und gemeldet.
+        """
+        needle = (name or "").strip().lower()
+        with self._lock:
+            for kanal in self._channels:
+                if kanal.privat == privat and kanal.key == needle:
+                    return kanal
+        return None
+
+    @staticmethod
+    def _adresse_tauschen(kanal: Channel, url: str, kennung: str) -> None:
+        """Einem vorhandenen Sender die neue Adresse geben - sonst nichts.
+
+        Erhalten bleibt alles, was der Anwender eingestellt hat: Favorit,
+        Reihenfolge, Gruppe, Name, eine von Hand gesetzte EPG-Kennung und
+        ob der Sender ausgeblendet ist.
+
+        ZURUECKGENOMMEN wird das Prueflaufergebnis. Es gehoert zur alten
+        Adresse und sagt ueber die neue nichts. Ein "tot" stehen zu lassen
+        waere das Schlimmere von beidem: der Sender bliebe als defekt
+        markiert, obwohl gerade die Adresse getauscht wurde, die defekt
+        war. "unbekannt" ist keine Behauptung, sondern deren Ruecknahme -
+        derselbe Weg wie am 30.11.2026, als ein Prueflauf ueber eine
+        ueberlastete Leitung 152 Sender zu Unrecht fuer tot erklaert hatte.
+
+        Dasselbe gilt fuer resolve_first: der Merker sagt, dass DIESE
+        Adresse den zaehen Umweg braucht. Eine neue hat ihn sich nicht
+        verdient; der Abspieler setzt ihn selbst wieder, wenn es noetig
+        ist.
+        """
+        kanal.url = url.strip()
+        if kennung and not kanal.tvg_id:
+            kanal.tvg_id = kennung
+        kanal.status = STATUS_UNKNOWN
+        kanal.error = ""
+        kanal.checked = ""
+        kanal.resolution = ""
+        kanal.latency_ms = 0
+        kanal.resolve_first = False
+
+    def privat_aufraeumen(self, behalten: set[str]) -> list[str]:
+        """Private Sender entfernen, die in der neuen Liste nicht vorkommen.
+
+        Das ist "ersetzen", wie es gemeint war - im Unterschied zu
+        privat_leeren(), das erst alles wegwarf und dann neu einlas. Am
+        08.12.2026 am echten Stand der Box gemessen, was das kostete:
+
+            vorher    17 private Sender, 14 Favoriten, BILD TV dabei
+            nachher   17 private Sender,  0 Favoriten, BILD TV weg
+
+        Die Sender waren wieder da, die Arbeit daran nicht. Jetzt werden
+        die ueberlebenden Eintraege behalten und nur ihre Adresse
+        erneuert (siehe _adresse_tauschen); weg muss nur, was auf dem
+        Datentraeger ueberhaupt nicht mehr steht.
+
+        Zurueckgegeben werden die Namen, nicht die Anzahl: wer BILD TV
+        verliert, soll lesen koennen, dass es BILD TV war.
+        """
+        schluessel = {(n or "").strip().lower() for n in behalten}
+        with self._lock:
+            weg = [k.name for k in self._channels
+                   if k.privat and k.key not in schluessel]
+            if weg:
+                self._channels = [k for k in self._channels
+                                  if not k.privat or k.key in schluessel]
+        if weg:
+            self.save()
+            log.info("%d private Sender entfernt, weil nicht mehr in der "
+                     "Liste: %s", len(weg), ", ".join(weg))
+        return weg
+
+    #: Wie viele Namen eine Vorschau hoechstens aufzaehlt.
+    VERGLEICH_NAMEN = 8
+
+    def privat_vergleich(self, sender: list[tuple[str, str, str, str]]) -> dict:
+        """Was wuerde dieses Einlesen aendern? Nur nachsehen, nichts tun.
+
+        Am 08.12.2026 war das noetig geworden: die zuletzt erzeugte
+        Senderliste enthielt noch die um zehn Minuten versetzten
+        "rewind-600"-Adressen, die Box lief aber schon auf den
+        gleichnamigen "index"-Adressen am Live-Rand. Seit dem Einlesen
+        Adressen erneuert statt sie zu ueberspringen, haette dieser
+        Datentraeger 16 Sender stillschweigend um zehn Minuten
+        zurueckgesetzt - und niemand haette gesehen, warum.
+
+        Deshalb steht jetzt vor dem Knopf, was er tun wuerde. Keine
+        Netzanfrage, kein Schreiben: nur ein Vergleich der Adressen.
+        """
+        paare = [(n.strip(), u.strip()) for n, u, _g, _k in sender]
+        schluessel = {n.lower() for n, _u in paare}
+        geaendert: list[str] = []
+        frisch: list[str] = []
+        gleich = 0
+        fremd: list[str] = []
+
+        for name, url in paare:
+            eigener = self._finde_in(name, True)
+            if eigener is not None:
+                if eigener.url.strip() == url:
+                    gleich += 1
+                else:
+                    geaendert.append(eigener.name)
+            elif self.find(name) is not None:
+                fremd.append(name)
+            else:
+                frisch.append(name)
+
+        with self._lock:
+            fort = [k.name for k in self._channels
+                    if k.privat and k.key not in schluessel]
+
+        grenze = self.VERGLEICH_NAMEN
+        return {"changed": len(geaendert), "new": len(frisch),
+                "same": gleich, "foreign": len(fremd), "gone": len(fort),
+                "changed_names": geaendert[:grenze],
+                "new_names": frisch[:grenze],
+                "foreign_names": fremd[:grenze],
+                "gone_names": fort[:grenze]}
+
     def sorted_channels(self, include_hidden: bool = False) -> list[Channel]:
         """Favoriten zuerst, dann nach Gruppe und eigener Reihenfolge."""
         kanaele = [k for k in self.channels if include_hidden or not k.hidden]
@@ -707,11 +834,35 @@ class ChannelStore:
 
     def import_m3u(self, text: str, default_group: str = "Importiert",
                    source_url: str = "", single_name: str = "",
-                   privat: bool = False) -> dict:
+                   privat: bool = False, aktualisieren: bool = False) -> dict:
         """M3U-Playlist einlesen und mit der eigenen Liste zusammenfuehren.
 
         Sender, die es dem Namen nach schon gibt, werden uebersprungen - die
         eigene Einstellung soll nicht ueberschrieben werden.
+
+        MIT ``aktualisieren`` wird aus dem Ueberspringen ein Erneuern: steht
+        der Name schon in DERSELBEN Liste, bekommt der vorhandene Eintrag
+        die neue Adresse, und alles andere an ihm bleibt stehen. Genau das
+        fehlte bis zum 08.12.2026. Am echten Stand der Box gemessen, mit
+        einer frisch erzeugten Liste derselben 18 Sender:
+
+            "Ergaenzen"   17 uebersprungen, 1 neu  - keine Adresse erneuert
+            "Ersetzen"    17 weg, 17 neu           - 14 Favoriten verloren
+
+        Der eine Weg tat nichts, der andere zu viel. Wer eine erneuerte
+        Liste einlegt, will keines von beidem.
+
+        Steht der Name nur in der ANDEREN Liste, bleibt es beim
+        Ueberspringen - eine eingelegte Datei soll den offiziellen
+        Eintrag nicht verdraengen -, aber es wird als ``foreign``
+        getrennt gezaehlt, damit die Oberflaeche den Grund nennen kann.
+
+        Geraten wird nichts: verglichen wird der Name, nicht die
+        Aehnlichkeit. "Welt der Wunder" und "Welt der Wunder TV" sind
+        zwei Eintraege und werden zu zweien. Eine Aehnlichkeitssuche hat
+        hier schon einmal "MDR Sachsen" einem Teleshopping-Sender
+        zugeordnet (siehe Channel.tvg_id); dagegen ist eine Zeile zuviel
+        in der Liste das kleinere Uebel, und ``added_names`` nennt sie.
 
         Ist der Inhalt gar keine Senderliste, sondern die Adresse eines
         einzelnen Streams, wird er als einzelner Sender aufgenommen.
@@ -729,12 +880,28 @@ class ChannelStore:
                     "name": name,
                     "message": f"{name} als einzelner Sender aufgenommen"}
 
-        hinzu, uebersprungen = 0, 0
+        hinzu, uebersprungen, erneuert, gleich, fremd = 0, 0, 0, 0, 0
+        neue_namen: list[str] = []
+        erneuerte: list[str] = []
 
         gesperrt = 0
         for name, url, gruppe, kennung in neu:
+            eigener = self._finde_in(name, privat) if aktualisieren else None
+            if eigener is not None:
+                if eigener.url.strip() == url.strip():
+                    gleich += 1
+                else:
+                    with self._lock:
+                        self._adresse_tauschen(eigener, url, kennung)
+                    erneuert += 1
+                    erneuerte.append(eigener.name)
+                continue
             if self.find(name) is not None:
                 uebersprungen += 1
+                if aktualisieren:
+                    # Nicht in der eigenen Liste, aber es gibt ihn: der
+                    # Name steht in der anderen. Nicht anfassen.
+                    fremd += 1
                 continue
             grund = host_fragwuerdig(url)
             if grund:
@@ -748,13 +915,19 @@ class ChannelStore:
                                               tvg_id=kennung, order=order,
                                               privat=privat))
             hinzu += 1
+            neue_namen.append(name)
 
-        if hinzu:
+        if hinzu or erneuert:
             self.save()
-        log.info("M3U-Import: %d neu, %d bereits vorhanden, davon %d aus "
-                 "fragwuerdiger Quelle", hinzu, uebersprungen, gesperrt)
-        return {"added": hinzu, "skipped": uebersprungen, "found": len(neu),
-                "questionable": gesperrt}
+        log.info("M3U-Import: %d neu, %d Adressen erneuert, %d unveraendert, "
+                 "%d bereits vorhanden (davon %d in der anderen Liste), "
+                 "%d aus fragwuerdiger Quelle",
+                 hinzu, erneuert, gleich, uebersprungen, fremd, gesperrt)
+        return {"added": hinzu, "skipped": uebersprungen + gleich,
+                "found": len(neu), "questionable": gesperrt,
+                "updated": erneuert, "unchanged": gleich, "foreign": fremd,
+                "added_names": neue_namen, "updated_names": erneuerte,
+                "names": [n for n, _u, _g, _k in neu]}
 
     #: Der Vermerk, mit dem ein ohne Tuner ausgeblendeter Sender
     #: gekennzeichnet wird. Nur was ihn traegt, wird spaeter wieder

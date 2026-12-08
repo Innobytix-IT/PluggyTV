@@ -997,12 +997,16 @@ def create_app(config: Config,
                 sender = channels.parse_m3u(roh, "Privat")
                 eintrag["sender"] = len(sender)
                 eintrag["namen"] = [n for n, _u, _g, _k in sender[:6]]
+                # Was wuerde das Einlesen aendern? Vor dem Knopf, nicht
+                # danach - siehe ChannelStore.privat_vergleich.
+                eintrag["vergleich"] = tv.store.privat_vergleich(sender)
             except (ValueError, OSError) as exc:
                 # Stick mitten im Lesen gezogen, oder unlesbar. Den Fund
                 # trotzdem melden, nur ohne Vorschau.
                 log.debug("Vorschau fuer %s nicht moeglich: %s", f.pfad, exc)
                 eintrag["sender"] = None
                 eintrag["namen"] = []
+                eintrag["vergleich"] = None
             funde.append(eintrag)
         return flask.jsonify(found=funde, count=len(funde))
 
@@ -1012,9 +1016,20 @@ def create_app(config: Config,
     def api_stick_import():
         """Eine Senderdatei vom Datentraeger uebernehmen.
 
-        ``replace`` entscheidet zwischen ergaenzen und ersetzen. Ersetzen
-        ist noetig, weil beim Laden die vorhandenen privaten Eintraege
-        gegen gleichnamige neue gewinnen - siehe privat_leeren().
+        Eingelesen wird immer mit ``aktualisieren``: ein Sender, den es dem
+        Namen nach schon gibt, bekommt die neue Adresse, und alles andere
+        an ihm bleibt stehen. Bis zum 08.12.2026 wurde er stattdessen
+        uebersprungen, und eine erneuerte Liste aenderte deshalb nichts.
+
+        ``replace`` entscheidet danach nur noch, was mit den privaten
+        Sendern passiert, die auf dem Datentraeger NICHT stehen: ergaenzen
+        laesst sie, ersetzen entfernt sie. Vorher warf ersetzen erst die
+        ganze private Liste weg - das kostete an der Box 14 Favoriten und
+        BILD TV, nur um dieselben 17 Sender wieder einzulesen.
+
+        Geraeumt wird erst nach dem Einlesen und nur, wenn die Datei
+        wirklich Sender enthielt. Sonst leerte eine unbrauchbare Datei
+        die Liste.
         """
         daten = flask.request.get_json(silent=True) or {}
         pfad = str(daten.get("path") or "")
@@ -1029,15 +1044,20 @@ def create_app(config: Config,
         except OSError as exc:
             return flask.jsonify(ok=False, error="Nicht lesbar: %s" % exc), 400
 
-        entfernt = tv.store.privat_leeren() if daten.get("replace") else 0
         ergebnis = tv.store.import_m3u(text, str(daten.get("group") or "Privat"),
-                                       privat=True)
-        ergebnis["removed"] = entfernt
+                                       privat=True, aktualisieren=True)
+
+        entfernt: list[str] = []
+        if daten.get("replace") and ergebnis.get("names"):
+            entfernt = tv.store.privat_aufraeumen(set(ergebnis["names"]))
+        ergebnis["removed"] = len(entfernt)
+        ergebnis["removed_names"] = entfernt
         ergebnis["ok"] = not ergebnis.get("error")
-        if ergebnis.get("added") or entfernt:
+        if ergebnis.get("added") or ergebnis.get("updated") or entfernt:
             _liste_geaendert()
-        log.info("Vom Datentraeger uebernommen: %s neu, %s ersetzt (%s)",
-                 ergebnis.get("added"), entfernt, Path(pfad).name)
+        log.info("Vom Datentraeger uebernommen: %s neu, %s erneuert, "
+                 "%s entfernt (%s)", ergebnis.get("added"),
+                 ergebnis.get("updated"), len(entfernt), Path(pfad).name)
         ergebnis["channels"] = tv.as_dict(include_hidden=True)
         return flask.jsonify(ergebnis)
 

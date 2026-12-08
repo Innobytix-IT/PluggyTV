@@ -278,9 +278,26 @@
     zeile(fund, gewaehlt) {
       const knopf = document.createElement("button");
       knopf.className = "appact" + (gewaehlt ? " back" : "");
-      const unten = (fund.sender === null ? "nicht lesbar"
-                     : fund.sender + " Sender: " + (fund.namen || []).join(", "))
-                    + " · " + fund.traeger;
+      /* Nicht die ersten sechs Namen - die sagen nichts darueber, was
+         passieren wuerde. Am 08.12.2026 enthielt die zuletzt erzeugte
+         Liste dieselben 16 Sender mit zehn Minuten Versatz; die Namen
+         sahen richtig aus, die Adressen waren die schlechteren. */
+      const v = fund.vergleich;
+      let unten;
+      if (fund.sender === null) {
+        unten = "nicht lesbar";
+      } else if (v) {
+        const t = [];
+        if (v.changed) t.push(v.changed + " Adressen aendern sich");
+        if (v.new) t.push(v.new + " neu");
+        if (v.same) t.push(v.same + " unveraendert");
+        if (v.foreign) t.push(v.foreign + " schon in der Senderliste");
+        if (v.gone) t.push("bei Ersetzen weg: " + v.gone_names.join(", "));
+        unten = t.length ? t.join(" · ") : "nichts zu aendern";
+      } else {
+        unten = fund.sender + " Sender: " + (fund.namen || []).join(", ");
+      }
+      unten += " · " + fund.traeger;
       knopf.innerHTML = '<span class="sym">' +
         (fund.bevorzugt ? "★" : "▸") + "</span><span>" + fund.name +
         '<span class="sub">' + unten + "</span></span>";
@@ -331,9 +348,21 @@
         toast(daten.error || "Einlesen fehlgeschlagen");
         return;
       }
-      const teile = [daten.added + " neu"];
-      if (daten.removed) teile.push(daten.removed + " ersetzt");
-      if (daten.skipped) teile.push(daten.skipped + " schon vorhanden");
+      /* Zahlen fuer das, was sich geaendert hat - Namen fuer das, was
+         verschwunden ist. Wer BILD TV verliert, soll lesen koennen, dass
+         es BILD TV war, und nicht "1 entfernt". */
+      const teile = [];
+      if (daten.updated) teile.push(daten.updated + " erneuert");
+      if (daten.added) teile.push(daten.added + " neu");
+      if (daten.unchanged) teile.push(daten.unchanged + " unveraendert");
+      if (daten.foreign) teile.push(daten.foreign + " schon in der Senderliste");
+      if (daten.removed) {
+        const fort = daten.removed_names || [];
+        teile.push(fort.length && fort.length <= 3
+          ? "entfernt: " + fort.join(", ")
+          : daten.removed + " entfernt");
+      }
+      if (!teile.length) teile.push("alles schon so");
       toast(name + ": " + teile.join(", "));
     },
 
