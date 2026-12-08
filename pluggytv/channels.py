@@ -807,6 +807,52 @@ class ChannelStore:
                      "befragt antwortet keiner - das Urteil wird "
                      "geschrieben", len(gescheitert))
 
+        # --- Jeden einzelnen Transportfehler nachfragen -------------------
+        #
+        # Die Schwelle oben fragt, ob der GANZE Lauf zu gebrauchen ist.
+        # Sie faengt nicht, was am 08.12.2026 an der Box gemessen wurde:
+        # dieselben 144 Adressen, vier mal, nur die Breite geaendert.
+        #
+        #      1 gleichzeitig   129 erreichbar,  7 stumm   67 s
+        #      4 gleichzeitig   128 erreichbar,  8 stumm   51 s
+        #      8 gleichzeitig   128 erreichbar,  9 stumm   39 s
+        #     12 gleichzeitig   126 erreichbar, 10 stumm   38 s
+        #
+        # Die Leitung war die ganze Zeit gut (0,4 s zu ard.de, vor und
+        # nach jedem Lauf). Welche Sender ausfielen, wechselte von Lauf
+        # zu Lauf - einmal kleine Regionalsender, einmal NDR und RBB.
+        # Die Namen vorher einzeln aufzuloesen aenderte nichts, es ist
+        # also nicht die Namensaufloesung, sondern die Parallelitaet
+        # selbst. Bei JEDER Breite stumm blieben nur sieben, sechs davon
+        # auf einem einzigen Host.
+        #
+        # Zehn von 144 sind sieben Prozent - die Schwelle greift erst bei
+        # fuenfzig. Drei falsche Todesurteile pro Lauf wurden also
+        # geschrieben, und zwar jedes Mal an anderen Sendern.
+        #
+        # Weniger Parallelitaet ist nicht die Antwort: serienweise kostet
+        # 29 s mehr und bringt nur drei Sender. Nachfragen kostet fast
+        # nichts, denn gefragt wird nur, wer gescheitert ist.
+        nachzufragen = [i for i, (_k, st, _r, _l, f, _d) in enumerate(ergebnisse)
+                        if st != STATUS_OK
+                        and any(x in (f or "") for x in TRANSPORTFEHLER)]
+        gerettet: list[str] = []
+        for i in nachzufragen[:NACHFRAGE_HOECHSTENS]:
+            kanal = ergebnisse[i][0]
+            try:
+                status, aufl, latenz, fehler, direkt = _probe(kanal.url,
+                                                              kanal.resolve_first)
+            except Exception:                      # pragma: no cover
+                continue
+            if status == STATUS_OK:
+                ergebnisse[i] = (kanal, status, aufl, int(latenz), fehler,
+                                 direkt)
+                gerettet.append(kanal.name)
+        if nachzufragen:
+            log.info("%d Sender scheiterten am Transport, einzeln befragt "
+                     "antworten %d: %s", len(nachzufragen), len(gerettet),
+                     ", ".join(gerettet) or "keiner")
+
         for kanal, status, resolution, latenz, fehler, direkt in ergebnisse:
             if direkt and kanal.resolve_first:
                 kanal.resolve_first = False
@@ -1341,6 +1387,14 @@ TRANSPORT_SCHWELLE = 0.5
 #: fragt. Eine ueberlastete Leitung traegt, sobald die Parallellast weg
 #: ist.
 NACHPROBE_ANZAHL = 5
+
+#: Wie viele am Transport gescheiterte Sender hoechstens einzeln
+#: nachgefragt werden, bevor ein Urteil geschrieben wird.
+#:
+#: Gedeckelt, damit der Ausfall eines Anbieters mit hundert Sendern den
+#: Lauf nicht anhaelt - bei so vielen greift ohnehin die Schwelle
+#: darueber. Gemessen kostet eine Nachfrage unter einer halben Sekunde.
+NACHFRAGE_HOECHSTENS = 25
 
 #: Einmal aufgeloeste Adressen: Master-Adresse -> (Spurliste, Zeitpunkt).
 _aufgeloest: dict[str, tuple[str, float]] = {}
