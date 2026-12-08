@@ -212,6 +212,40 @@ class StreamCrawlerGUI:
         clean_urls = [m.replace(r"\/", "/") for m in matches]
         return clean_urls[0]
 
+    def _live_rand(self, url):
+        """Gibt es neben der gefundenen Adresse einen Live-Rand?
+
+        Am 08.12.2026 lieferten alle Seiten von 2ix2 nur noch
+        ".../rewind-600.m3u8" - den laufenden Strom, aber um 600 Sekunden
+        zurueckversetzt. Gemessen: das neueste Segment war 605 s alt.
+
+        Auf demselben Pfad lag aber ein "index.m3u8" mit 28 s Rueckstand,
+        also dem normalen HLS-Puffer. Die Seite verlinkt es nicht; im
+        Quelltext steht genau eine Adresse, und das ist die
+        zurueckversetzte. Auswaehlen laesst sich da nichts - man muss
+        danebengreifen.
+
+        Deshalb diese Regel: Endet die gefundene Adresse nicht auf
+        index.m3u8, wird index.m3u8 im selben Pfad einmal angefragt. Nur
+        wenn das mit einer gueltigen Playlist antwortet, wird getauscht.
+        Sonst bleibt alles, wie es war - geraten wird nichts.
+        """
+        if url.rsplit("?", 1)[0].endswith("/index.m3u8"):
+            return url
+
+        kandidat = url.rsplit("/", 1)[0] + "/index.m3u8"
+        try:
+            antwort = requests.get(kandidat, headers=HEADERS, timeout=10)
+        except requests.RequestException:
+            return url
+        if antwort.status_code != 200:
+            return url
+        if not antwort.text.lstrip().startswith("#EXTM3U"):
+            return url
+
+        self._log(f"  -> Live-Rand daneben gefunden: {kandidat}")
+        return kandidat
+
     def _start_crawling_thread(self):
         if self.is_running:
             return
@@ -279,6 +313,9 @@ class StreamCrawlerGUI:
 
                 if m3u8_link:
                     self._log(f"  -> Gefunden ({channel_name}): {m3u8_link}")
+                    # Die Seite verlinkt nicht immer den Live-Rand - siehe
+                    # _live_rand(). Daneben nachsehen kostet eine Anfrage.
+                    m3u8_link = self._live_rand(m3u8_link)
                     entry = f'#EXTINF:-1 group-title="{group_title}",{channel_name}\n{m3u8_link}\n'
                     entries.append(entry)
                 else:
