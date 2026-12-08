@@ -621,6 +621,43 @@
       overlay(current || "TV", video.muted ? "Ton aus" : "Ton an");
       lautstaerkeZeigen(Math.round(video.volume * 100), video.muted);
     },
+    /* Den Ton neu aufsetzen, ohne den Sender zu verlassen.
+     *
+     * Der Anwender am 08.12.2026: "der ton klingt gerade wieder wie Orks
+     * aus Herr der Ringe" - und kurz darauf: "ich kenne das schon. wuerde
+     * ich den sender neu laden, waere alles wieder normal."
+     *
+     * An der LAUFENDEN Seite gemessen, waehrend es so klang:
+     *
+     *     playbackRate         1           kein Aufholen
+     *     Medienuhr/Wanduhr    1,0000      ueber 51 s
+     *     Tonbitrate           16426 B/s   konstant
+     *     verworfene Bilder    3 von 19398
+     *     Tonpuffer            52-84 ms, kein Unterlauf in 50 Messungen
+     *     gemeldeter Codec     AAC-LC 48 kHz Stereo = was im Strom steht
+     *
+     * Drei Verdachtsmomente sind daran gescheitert: ein Formatwechsel an
+     * der Werbegrenze (der Codec stimmt), das Aufholen zur Live-Kante
+     * (maxLiveSyncPlaybackRate 1,05 - playbackRate stand aber auf 1), und
+     * eine falsche Abtastrate im Tonweg (dann muesste der Puffer stetig
+     * leerlaufen oder anwachsen; er bleibt flach).
+     *
+     * Alles Messbare ist also in Ordnung, und es klingt trotzdem falsch,
+     * bis man neu laedt. Der Fehler sitzt damit in einem Zustand, den
+     * keine dieser Zahlen zeigt - im Tonwerk des Browsers. Dort hilft nur
+     * der vollstaendige Neuaufbau des Abspielers, und genau das tut ein
+     * Senderwechsel.
+     *
+     * Dieser Knopf behebt die Ursache nicht. Er macht aus dem Handgriff
+     * "weg vom Sender und wieder hin" einen einzigen Druck - und er haelt
+     * den Sender, statt durch die Liste zu wandern.
+     */
+    tonneu() {
+      const eintrag = channels.find((c) => c.name === current);
+      if (!eintrag) { overlay(current || "TV", "Kein Sender"); return; }
+      play(eintrag.name, eintrag.url);
+      overlay(eintrag.name, "Ton neu aufgesetzt");
+    },
     // Vollbild heisst hier auch: Senderliste weg.
     //
     // Im alten Portal rief die Taste video.requestFullscreen() auf - das
@@ -3018,6 +3055,7 @@
       case " ":         e.preventDefault(); actions.playpause(); break;
       case "f": case "F": actions.fullscreen(); break;
       case "m": case "M": actions.mute(); break;
+      case "t": case "T": actions.tonneu(); break;      // Ton neu aufsetzen
       case "s": case "S": Subtitles.toggle(); break;     // der CC-Knopf
       case "g": case "G": actions.guide(); break;       // Programmuebersicht
       case "i": case "I": actions.info(); break;        // Was laeuft gerade?

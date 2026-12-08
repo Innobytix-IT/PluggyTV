@@ -263,6 +263,14 @@
         <span class="sym">&#128190;</span>
         <span>Sender einlesen<span class="sub" id="stick-unterzeile">Datentr&auml;ger erkannt</span></span>
       </button>
+      <!-- Behebt den Fehler nicht, sondern macht den Handgriff dagegen zu
+           einem Druck: der Abspieler wird neu aufgebaut, der Sender bleibt.
+           Siehe actions.tonneu in tv.js - dort steht, was gemessen wurde. -->
+      <button class="appact" data-tv="tonneu">
+        <span class="sym">&#128266;</span>
+        <span>Ton neu aufsetzen<span class="sub">wenn der Ton verzerrt &ndash;
+          Sender bleibt, nur der Abspieler startet neu</span></span>
+      </button>
       <button class="appact" id="pair-open">
         <span class="sym">&#128241;</span>
         <span>Handy verbinden<span class="sub">Adresse und QR-Code f&uuml;r ein weiteres Ger&auml;t</span></span>
