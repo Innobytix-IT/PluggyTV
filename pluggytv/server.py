@@ -1063,6 +1063,38 @@ def create_app(config: Config,
         soll = (not ruhe_modul.gilt()) if soll is None else bool(soll)
 
         gelungen, meldung = ruhe_modul.setzen(soll)
+
+        # Die Umwandlung SOFORT beenden, nicht erst in 45 Sekunden.
+        #
+        # Am 09.12.2026 beim Messen des Stromverbrauchs aufgefallen: zwoelf
+        # Sekunden nach dem Abschalten liefen die ffmpeg-Prozesse noch.
+        # Die Portalseite laesst die Wiedergabe zwar los, aber der
+        # Entflechter merkt das nur daran, dass niemand mehr die Playlist
+        # abholt - und darauf wartet die Leerlaufwache LEERLAUF_SEKUNDEN.
+        #
+        # Ausgerechnet der teuerste Posten lief also weiter, waehrend der
+        # Fernseher dunkel war: gemessen 60 % eines Kerns, Spitze 81 %.
+        # Die Leerlaufwache bleibt als Netz fuer den Fall, dass die Seite
+        # abstuerzt - sie darf nur nicht der einzige Weg sein.
+        if gelungen and soll:
+            entflechter_modul.DER.stoppen("Ruhe eingeschaltet")
+
+        # Den Portalseiten sagen, was gilt.
+        #
+        # Ohne das kann der Zustand auseinanderlaufen, und am 09.12.2026
+        # ist genau das passiert: eine Messung rief /api/ruhe direkt auf,
+        # die Seite erfuhr nichts und spielte weiter aus dem Ordner der
+        # Umwandlung - den dieselbe Anfrage gerade geleert hatte. hls.js
+        # lief in lauter 404 und gab auf, auf dem Fernseher stand
+        # "Sender liefert kein Bild".
+        #
+        # Ueber den Knopf faellt das nicht auf, weil die Seite dort
+        # selbst drueckt. Aber der Zustand liegt in einer Datei auf dem
+        # Server, nicht in der Seite - also muss er auch von dort kommen.
+        # Jeder andere Weg, der ihn aendert, ist damit gleich richtig
+        # bedient.
+        if gelungen:
+            tv.broadcast({"t": "ruhe", "on": soll})
         if not gelungen:
             return flask.jsonify(ok=False, error=meldung,
                                  **ruhe_modul.zustand())

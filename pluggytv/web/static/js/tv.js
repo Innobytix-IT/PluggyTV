@@ -364,7 +364,15 @@
    * Videoelement haelt Puffer und Verbindung, und genau die soll der
    * ausgeschaltete Fernseher nicht mehr kosten.
    */
+  let schlaeft = false;
+
   function ruheAnwenden(an) {
+    an = Boolean(an);
+    // Doppelt gerufen wird hier regelmaessig: wer den Knopf drueckt,
+    // bekommt die Verkuendigung des Servers gleich hinterher. Ohne
+    // diese Sperre wuerde der Sender zweimal gestartet.
+    if (an === schlaeft) return;
+    schlaeft = an;
     document.body.classList.toggle("ruhe", an);
     if (an) {
       generation += 1;            // spaete Antworten laufen ins Leere
@@ -2727,6 +2735,7 @@
         else if (msg.t === "abgemeldet") Kopplung.nachAbmelden();
         else if (msg.t === "volume") lautstaerkeZeigen(msg.level, msg.muted);
         else if (msg.t === "tote") { toteZeigen = Boolean(msg.on); renderChannels(); }
+        else if (msg.t === "ruhe") ruheAnwenden(msg.on);
         else if (actions[msg.t]) actions[msg.t]();
       };
 
@@ -3226,10 +3235,12 @@
        neu gestartet hat -, soll sie nicht ins Dunkle hineinspielen.
        Der Zustand liegt beim Server, nicht in der Seite: eine
        Markierungsdatei ueberlebt den Neustart, eine Variable nicht. */
-    let schlaeft = false;
     try {
       const antwort = await fetch("/api/ruhe", { credentials: "same-origin" });
       const stand = await antwort.json();
+      // Kein "let": das ist die Variable von oben, die ruheAnwenden
+      // liest. Eine eigene hier wuerde sie verdecken, und der
+      // Startzustand kaeme nie dort an.
       schlaeft = Boolean(stand && stand.on);
     } catch (err) { /* keine Auskunft - dann eben fernsehen */ }
 
