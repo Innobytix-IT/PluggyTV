@@ -1619,6 +1619,34 @@ def create_app(config: Config,
             return flask.redirect("/")
         return flask.jsonify(error="nicht gefunden"), getattr(fehler, "code", 404)
 
+    def _entflechter_gestorben(name: str) -> None:
+        """Die Umwandlung ist mitten im Betrieb gestorben.
+
+        Dann steht die Portalseite auf einer toten Playlist: sie holt
+        /entflochten/index.m3u8, bekommt 404, und hls.js versucht es
+        nicht noch einmal. Am 09.12.2026 stand deshalb "Sender liefert
+        kein Bild" auf dem Fernseher, 40 Sekunden nach dem Einschalten -
+        waehrend die Quelle einwandfrei antwortete.
+
+        Angestossen wird ueber den vorhandenen Weg: ein "play" an die
+        Portalseite laeuft durch dieselbe Strecke wie ein Senderwechsel.
+        Sie fordert dabei eine neue Umwandlung an; gelingt die nicht,
+        nimmt sie das Original. Lieber Kaemme als kein Bild.
+
+        Die zwei Sekunden Pause sind kein Schmuck: stirbt ffmpeg, weil
+        die Quelle gerade eine Verbindung abgewiesen hat, waere ein
+        sofortiger zweiter Versuch derselbe Fehlschlag.
+        """
+        kanal = tv.store.find(name)
+        if kanal is None:
+            return
+        time.sleep(2.0)
+        log.info("Entflechter fuer %s gestorben - Portalseite neu angestossen",
+                 name)
+        tv.broadcast({"t": "play", "name": kanal.name, "url": kanal.url})
+
+    entflechter_modul.DER.melder = _entflechter_gestorben
+
     # Erst hier starten: die Wache greift auf _liste_geaendert zu, und
     # das ist weiter unten definiert. Die erste Pruefung kaeme zwar erst
     # nach fuenf Minuten, aber auf diese Reihenfolge will ich mich nicht

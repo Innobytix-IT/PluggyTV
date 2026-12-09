@@ -272,11 +272,38 @@ print()
 print("--- ffmpeg stirbt von selbst ---")
 entflechter.subprocess.Popen = baue(stirbt_nach=2.0)
 e5 = entflechter.Entflechter(ordner / "lauf5")
+gemeldet: list[str] = []
+e5.melder = gemeldet.append
 e5.starten("TLC", "https://beispiel.invalid/tlcX/index.m3u8")
 ende = time.time() + 12
 while e5.laeuft() and time.time() < ende:
     time.sleep(0.5)
 pruefe("die Wache merkt es und raeumt auf", e5.laeuft() is False)
+
+# Am 09.12.2026 starb der Entflechter fuer Kabel Eins nach 40 Sekunden
+# an einer abgewiesenen Verbindung. Ohne Meldung blieb die Portalseite
+# auf einer toten Playlist sitzen und zeigte "Sender liefert kein Bild".
+ende = time.time() + 6
+while not gemeldet and time.time() < ende:
+    time.sleep(0.3)
+pruefe("UND SIE MELDET ES", gemeldet == ["TLC"], repr(gemeldet))
+
+print()
+print("--- Aber nicht endlos ---")
+e6 = entflechter.Entflechter(ordner / "lauf6")
+rufe: list[str] = []
+e6.melder = rufe.append
+for versuch in range(entflechter.NEUSTARTE_HOECHSTENS + 2):
+    e6.starten("DMAX", "https://beispiel.invalid/dmaxX/index.m3u8")
+    ende = time.time() + 10
+    while e6.laeuft() and time.time() < ende:
+        time.sleep(0.3)
+    time.sleep(0.6)
+pruefe("hoechstens %d Meldungen" % entflechter.NEUSTARTE_HOECHSTENS,
+       len(rufe) == entflechter.NEUSTARTE_HOECHSTENS,
+       "%d Meldungen" % len(rufe))
+pruefe("eine abgeschaltete Quelle laesst die Seite also in Ruhe",
+       len(rufe) < entflechter.NEUSTARTE_HOECHSTENS + 2)
 
 entflechter.subprocess.Popen = echt_popen
 entflechter.ffmpeg_pfad = echt_pfad

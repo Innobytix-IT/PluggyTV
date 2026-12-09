@@ -99,11 +99,31 @@ KAMM_ANTEIL = 0.5
 #: Wie viele Bilder die Messung ansieht. 150 sind sechs Sekunden.
 KAMM_BILDER = 150
 
+#: "-reconnect_on_network_error" ist der Grund, warum diese Liste nicht
+#: mit der im Rekorder identisch geblieben ist - sie hat dort dieselbe
+#: Luecke und bekommt dieselbe Zeile.
+#:
+#: Am 09.12.2026 starb der Entflechter fuer Kabel Eins nach 40 Sekunden
+#: mitten im Betrieb:
+#:
+#:     Connection to tcp://wer.hopslan.com:443 failed: Connection refused
+#:
+#: Ein einziger abgewiesener Verbindungsversuch. Die Quelle antwortete
+#: unmittelbar danach dreimal mit HTTP 200. "-reconnect" allein deckt
+#: diesen Fall nicht ab: es greift beim Abbruch eines laufenden
+#: Transfers, nicht bei einem Verbindungsaufbau, der abgewiesen wird.
 _NETZ = ["-user_agent",
          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PluggyTV/10",
          "-rw_timeout", "60000000",
          "-reconnect", "1", "-reconnect_streamed", "1",
+         "-reconnect_on_network_error", "1",
          "-reconnect_delay_max", "30"]
+
+#: Wie oft nach einem unerwarteten Tod neu angestossen wird, und in
+#: welchem Zeitfenster. Ohne Deckel wuerde eine abgeschaltete Quelle
+#: die Portalseite endlos neu starten lassen.
+NEUSTARTE_HOECHSTENS = 3
+NEUSTART_FENSTER_SEKUNDEN = 600
 
 #: Nur diese Dateinamen werden ausgeliefert.
 #:
@@ -199,6 +219,17 @@ class Entflechter:
         self._beruehrt = 0.0
         self._wache: threading.Thread | None = None
         self._fehler = ""
+        self._neustarte: list[float] = []
+
+        #: Wird gerufen, wenn die Umwandlung unerwartet stirbt.
+        #:
+        #: Setzt der Server (siehe create_app). Ohne das bleibt die
+        #: Portalseite auf einer toten Playlist sitzen: sie holt
+        #: /entflochten/index.m3u8, bekommt 404, und hls.js versucht es
+        #: nicht noch einmal. Am 09.12.2026 stand deshalb 40 Sekunden
+        #: nach dem Einschalten "Sender liefert kein Bild" auf dem
+        #: Fernseher, obwohl die Quelle einwandfrei antwortete.
+        self.melder = None
 
     # --- Auskunft -----------------------------------------------------------
 
@@ -459,20 +490,51 @@ class Entflechter:
         """Abschalten, sobald niemand mehr zusieht oder ffmpeg stirbt."""
         while True:
             time.sleep(2.0)
+            name = ""
+            melder = None
+            darf = False
+
             with self._lock:
                 prozess = self._prozess
                 if prozess is None:
                     return
-                if prozess.poll() is not None:
-                    self._fehler = self._ausgabe_lesen(prozess)
-                    log.warning("Entflechter fuer %s ist gestorben: %s",
-                                self._name, self._fehler)
-                    self._stoppen_intern("ffmpeg beendet")
-                    return
-                still = time.time() - self._beruehrt
-                if still >= LEERLAUF_SEKUNDEN:
+
+                if prozess.poll() is None:
+                    # Lebt noch - sieht ihm noch jemand zu?
+                    still = time.time() - self._beruehrt
+                    if still < LEERLAUF_SEKUNDEN:
+                        continue
                     self._stoppen_intern("%.0f s niemand mehr dran" % still)
                     return
+
+                # Unerwartet gestorben.
+                name = self._name
+                self._fehler = self._ausgabe_lesen(prozess)
+                log.warning("Entflechter fuer %s ist gestorben: %s",
+                            name, self._fehler)
+                self._stoppen_intern("ffmpeg beendet")
+                jetzt = time.time()
+                self._neustarte = [z for z in self._neustarte
+                                   if jetzt - z < NEUSTART_FENSTER_SEKUNDEN]
+                darf = len(self._neustarte) < NEUSTARTE_HOECHSTENS
+                if darf:
+                    self._neustarte.append(jetzt)
+                melder = self.melder
+
+            # AUSSERHALB des Schlosses melden, und in einem eigenen Faden.
+            #
+            # Der Melder stoesst die Portalseite an, die daraufhin eine
+            # neue Umwandlung anfordert - und die braucht dasselbe
+            # Schloss. Von hier aus gerufen waere das ein Stillstand.
+            if melder is not None and darf:
+                threading.Thread(target=melder, args=(name,),
+                                 name="entflechter-melder",
+                                 daemon=True).start()
+            elif not darf:
+                log.warning("Entflechter fuer %s schon %d mal gestorben - "
+                            "es wird nicht wieder angestossen",
+                            name, NEUSTARTE_HOECHSTENS)
+            return
 
 
 #: Die eine Umwandlung des Programms.

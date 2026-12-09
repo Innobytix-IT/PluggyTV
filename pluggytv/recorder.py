@@ -742,10 +742,26 @@ class Recorder:
         # damit ab: "Option user_agent not found." Aufgefallen am
         # 24.10.2026, als Antennensender erstmals aufnehmbar wurden -
         # deren Quelle ist eine Datei im Arbeitsordner, keine Adresse.
+        # "-reconnect_on_network_error" kam am 09.12.2026 dazu, und der
+        # Anlass war der Entflechter: der starb nach 40 Sekunden an
+        #
+        #     Connection to tcp://wer.hopslan.com:443 failed:
+        #     Connection refused
+        #
+        # Ein einziger abgewiesener Verbindungsversuch; die Quelle
+        # antwortete unmittelbar danach dreimal mit HTTP 200.
+        # "-reconnect" allein deckt das nicht ab - es greift beim
+        # Abbruch eines laufenden Transfers, nicht bei einem
+        # Verbindungsaufbau, der abgewiesen wird.
+        #
+        # Hier wiegt es schwerer als dort: eine abgebrochene Umwandlung
+        # kostet Sekunden, eine abgebrochene Aufnahme den Rest der
+        # Sendung.
         netz = (["-user_agent",
                  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PluggyTV/10",
                  "-rw_timeout", "60000000",
                  "-reconnect", "1", "-reconnect_streamed", "1",
+                 "-reconnect_on_network_error", "1",
                  "-reconnect_delay_max", "30"]
                 if quelle.lower().startswith(("http://", "https://"))
                 else [])
