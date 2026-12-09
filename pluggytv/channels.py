@@ -1650,10 +1650,38 @@ def _best_variant(playlist: str, basis: str) -> str:
     Preis dafuer ist die feste Qualitaetsstufe: hls.js kann dann nicht mehr
     zwischen Aufloesungen wechseln. Bei labor14 kostet das nichts, dort gibt
     es ohnehin nur eine Stufe.
+
+    AUSSER DER TON LIEGT IN EIGENEN SPUREN. Dann gibt es keinen Ersatz
+    fuer den Master, und es wird "" gemeldet.
+
+    Der Anwender am 09.12.2026: "warum hat 3 sat keinen Ton?" Gemessen
+    an einem Segment der Variante, die hier ausgewaehlt wurde:
+
+        index=0   codec_name=h264   codec_type=video     und sonst nichts
+
+    3Sat legt den Ton in eigene Spuren - "TV Ton", "Klare Sprache /
+    Originalton", "Audio-Deskription" - und die Bildvarianten verweisen
+    nur per AUDIO="..." darauf. Wer eine Variante allein abspielt,
+    bekommt Bild ohne Ton. Die Zuordnung steht einzig im Master.
+
+    ARD und ZDF bauen ihre Playlists alle so; es trifft also nicht nur
+    3Sat. Der Umweg lohnt sich dort ohnehin nicht - 3Sat trug den
+    Vermerk nur, weil am 07.12.2026 ein neun Sekunden langer
+    DNS-Aussetzer ihn gesetzt hatte.
+
+    Bleibt die Abwaegung fuer einen Anbieter, der BEIDES tut: den Master
+    meist abweisen und den Ton trennen. Dann steht unzuverlaessig mit Ton
+    gegen zuverlaessig ohne. Fernsehen ohne Ton ist kein Fernsehen, also
+    gewinnt der Master.
     """
     from urllib.parse import urljoin
 
     zeilen = playlist.splitlines()
+
+    for zeile in zeilen:
+        if zeile.startswith("#EXT-X-MEDIA:") and "TYPE=AUDIO" in zeile:
+            return ""
+
     kandidaten: list[tuple[int, str]] = []
     for i, zeile in enumerate(zeilen):
         if not zeile.startswith("#EXT-X-STREAM-INF") or i + 1 >= len(zeilen):
