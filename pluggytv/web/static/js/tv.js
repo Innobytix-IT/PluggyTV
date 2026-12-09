@@ -357,6 +357,27 @@
     }).catch(() => { gemessen.delete(name); });
   }
 
+  /** Die Wiedergabe an den Ruhezustand anpassen.
+   *
+   * Beim Einschalten der Ruhe wird die Quelle wirklich losgelassen
+   * (removeAttribute + load) und nicht nur pausiert: ein pausiertes
+   * Videoelement haelt Puffer und Verbindung, und genau die soll der
+   * ausgeschaltete Fernseher nicht mehr kosten.
+   */
+  function ruheAnwenden(an) {
+    document.body.classList.toggle("ruhe", an);
+    if (an) {
+      generation += 1;            // spaete Antworten laufen ins Leere
+      if (hls) { hls.destroy(); hls = null; }
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      return;
+    }
+    const eintrag = channels.find((c) => c.name === current);
+    if (eintrag) play(eintrag.name, eintrag.url);
+  }
+
   function play(name, url) {
     $("#idle").style.display = "none";
     generation += 1;
@@ -737,6 +758,46 @@
       if (!eintrag) { overlay(current || "TV", "Kein Sender"); return; }
       play(eintrag.name, eintrag.url);
       overlay(eintrag.name, "Ton neu aufgesetzt");
+    },
+    /* Den Fernseher abschalten - aber nicht die Box.
+     *
+     * Der Anwender am 09.12.2026: "besteht die moeglichkeit pluggyTV
+     * ueber die fernbedienung abzuschalten so das die Smartphone
+     * Fernbedienung allerdings trotzdem weiterhin funktioniert um
+     * pluggyTV wieder einzuschalten?"
+     *
+     * Das geht, weil die Fernbedienung nicht am Bild haengt: das Telefon
+     * spricht mit dem Server, und der laeuft weiter. Abgeschaltet wird
+     * nur das Bildsignal - und die Wiedergabe, denn ein Strom, den
+     * niemand sieht, kostet trotzdem Rechenzeit, Datenvolumen und beim
+     * Anbieter einen Sitzungsplatz.
+     *
+     * Ausprobiert am 09.12.2026, 53 Sekunden ohne Signal: der Fernseher
+     * zeigt "Kein Signal", zaehlt herunter und schaltet dann ganz ab.
+     * Solange der Countdown laeuft, holt dieser Knopf das Bild sofort
+     * zurueck. Danach nicht mehr - ein Geraet in Bereitschaft wacht
+     * nicht auf, weil wieder ein Signal anliegt, und CEC hat diese Box
+     * nicht. Dann braucht es einmal die Fernbedienung des Fernsehers.
+     */
+    async ruhe() {
+      let daten;
+      try {
+        const antwort = await fetch("/api/ruhe", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        });
+        daten = await antwort.json();
+      } catch (err) {
+        toast("Umschalten ging nicht");
+        return;
+      }
+      if (!daten.ok) {
+        toast(daten.error || "Umschalten ging nicht");
+        return;
+      }
+      ruheAnwenden(Boolean(daten.on));
+      overlay(current || "TV", daten.on ? "Aus" : "An");
     },
     // Vollbild heisst hier auch: Senderliste weg.
     //
@@ -3161,9 +3222,26 @@
       // Tote Sender ueberspringen - sonst startet das Portal ins Schwarze.
       start = channels.find((c) => c.status !== "dead") || channels[0];
     }
+    /* Kommt die Seite waehrend der Ruhe hoch - etwa weil der Server
+       neu gestartet hat -, soll sie nicht ins Dunkle hineinspielen.
+       Der Zustand liegt beim Server, nicht in der Seite: eine
+       Markierungsdatei ueberlebt den Neustart, eine Variable nicht. */
+    let schlaeft = false;
+    try {
+      const antwort = await fetch("/api/ruhe", { credentials: "same-origin" });
+      const stand = await antwort.json();
+      schlaeft = Boolean(stand && stand.on);
+    } catch (err) { /* keine Auskunft - dann eben fernsehen */ }
+
     if (start) {
       cursor = sichtbare.findIndex((c) => c.name === start.name);
-      play(start.name, start.url);
+      if (schlaeft) {
+        current = start.name;
+        markPlaying(start.name);
+        document.body.classList.add("ruhe");
+      } else {
+        play(start.name, start.url);
+      }
     }
     Link.connect();
   })();

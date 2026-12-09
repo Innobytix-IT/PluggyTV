@@ -62,6 +62,22 @@
       </div>
       <div class="row">
         <button class="btn" data-key="volumemute" style="flex:.45">&#128263;</button>
+        <!-- Nur das Symbol, kein Wort - so hat der Anwender es gewollt.
+             Eingebettet als SVG und nicht als Zeichen U+23FB: dessen
+             Darstellung haengt von der Schrift des Telefons ab, und fehlt
+             sie, steht dort ein leeres Rechteck. "currentColor" nimmt die
+             Farbe des Knopfes mit, auch im gedrueckten Zustand.
+             Was der Knopf tut, steht in actions.ruhe (tv.js) und in
+             pluggytv/ruhe.py: Bildsignal aus, Wiedergabe aus, Box an. -->
+        <button class="btn" data-tv="ruhe" style="flex:.45"
+                title="Fernseher aus" aria-label="Fernseher aus">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"
+               fill="none" stroke="currentColor" stroke-width="2.2"
+               stroke-linecap="round">
+            <path d="M12 3.2v8.4"/>
+            <path d="M6.6 6.9a7.6 7.6 0 1 0 10.8 0"/>
+          </svg>
+        </button>
         <button class="btn" data-tv="playpause" data-fallback-key="space">Play / Pause</button>
       </div>
       <div class="row">

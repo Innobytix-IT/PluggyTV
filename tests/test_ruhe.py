@@ -1,0 +1,226 @@
+"""Den Fernseher abschalten, ohne die Box abzuschalten.
+
+    python tests/test_ruhe.py
+
+Der Anwender am 09.12.2026: "besteht die moeglichkeit pluggyTV ueber die
+fernbedienung abzuschalten so das die Smartphone Fernbedienung
+allerdings trotzdem weiterhin funktioniert um pluggyTV wieder
+einzuschalten?"
+
+Das geht, weil die Fernbedienung nicht am Bild haengt. Abgeschaltet wird
+das Bildsignal; der Server laeuft weiter. Ausprobiert, 53 Sekunden ohne
+Signal, der Anwender sass davor:
+
+    "Der Fernseher sagt 'Kein Signal' und dann faengt mein Fernseher
+    bekanntlich nach einiger zeit an einen Countdown runter zu zaehlen
+    und schaltet dann bei null ganz ab"
+
+Zwei Dinge werden hier geprueft, und beide koennen den Anwender im
+Dunkeln sitzen lassen, wenn sie falsch sind:
+
+  * DIE RICHTUNG DES SCHEITERNS. Geht etwas schief, muss es immer zu
+    einem Bild fuehren, nie zu keinem.
+
+  * DASS BEIDE HAELFTEN ZUSAMMENPASSEN. Die Markierung schreibt Python,
+    gelesen wird sie von einem Shell-Skript. Driften Pfad oder Verfall
+    auseinander, ist der Ausschaltknopf entweder wirkungslos - die Wache
+    schaltet nach zehn Sekunden wieder ein - oder er schaltet fuer immer
+    ab.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+WURZEL = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(WURZEL))
+
+from pluggytv import ruhe                                       # noqa: E402
+
+fehler: list[str] = []
+
+
+def pruefe(name: str, bedingung: bool, gefunden: str = "") -> None:
+    if bedingung:
+        print("  [ok]  " + name)
+    else:
+        fehler.append(name + (": " + gefunden if gefunden else ""))
+
+
+ordner = Path(tempfile.mkdtemp(prefix="ruhe-"))
+ruhe.MARKE = ordner / ".pluggytv-ruhe"
+
+echt_run = ruhe.subprocess.run
+echt_which = ruhe.shutil.which
+ruhe.shutil.which = lambda name: "/erfunden/" + name
+os.environ["DISPLAY"] = ":0"
+
+XRANDR_QUERY = """Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384
+DisplayPort-0 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 575mm x 323mm
+   1920x1080     60.00*+  50.00
+HDMI-A-0 disconnected (normal left inverted right x axis y axis)
+"""
+
+
+class Lauf:
+    def __init__(self, code=0, out="", err=""):
+        self.returncode, self.stdout, self.stderr = code, out, err
+
+
+befehle: list[list[str]] = []
+
+
+def stub(code=0, err=""):
+    def laeuft(befehl, **_k):
+        befehle.append(list(befehl))
+        if befehl[:2] == ["xrandr", "--query"]:
+            return Lauf(0, XRANDR_QUERY)
+        return Lauf(code, "", err)
+    return laeuft
+
+
+# --- 1. Was die Markierung bedeutet ------------------------------------
+print("--- Die Markierung ---")
+ruhe.subprocess.run = stub()
+pruefe("ohne Datei keine Ruhe", ruhe.gilt() is False)
+
+ruhe.MARKE.write_text("x", encoding="utf-8")
+pruefe("frisch geschrieben gilt sie", ruhe.gilt() is True)
+
+alt = time.time() - ruhe.HOECHSTENS_SEKUNDEN - 60
+os.utime(ruhe.MARKE, (alt, alt))
+pruefe("verfallen gilt sie nicht mehr", ruhe.gilt() is False)
+pruefe("UND SIE WIRD WEGGERAEUMT", not ruhe.MARKE.exists(),
+       "sie liegt noch da")
+
+knapp = time.time() - ruhe.HOECHSTENS_SEKUNDEN + 120
+ruhe.MARKE.write_text("x", encoding="utf-8")
+os.utime(ruhe.MARKE, (knapp, knapp))
+pruefe("zwei Minuten davor gilt sie noch", ruhe.gilt() is True)
+ruhe.MARKE.unlink()
+
+
+# --- 2. Einschalten der Ruhe -------------------------------------------
+print()
+print("--- Ruhe einschalten ---")
+befehle.clear()
+ruhe.subprocess.run = stub()
+gelungen, meldung = ruhe.setzen(True)
+pruefe("es gelingt", gelungen is True, meldung)
+pruefe("die Markierung liegt", ruhe.MARKE.exists())
+geschaltet = [b for b in befehle if "--off" in b]
+pruefe("der angeschlossene Ausgang wird abgeschaltet",
+       len(geschaltet) == 1 and "DisplayPort-0" in geschaltet[0],
+       repr(geschaltet))
+pruefe("der nicht angeschlossene wird nicht angefasst",
+       all("HDMI-A-0" not in b for b in befehle), repr(befehle))
+pruefe("der Zustand meldet es", ruhe.zustand()["on"] is True)
+pruefe("mit Restzeit", 0 < ruhe.zustand()["expires_in"] <= ruhe.HOECHSTENS_SEKUNDEN)
+
+
+# --- 3. Ausschalten der Ruhe -------------------------------------------
+print()
+print("--- Ruhe beenden ---")
+befehle.clear()
+gelungen, meldung = ruhe.setzen(False)
+pruefe("es gelingt", gelungen is True, meldung)
+pruefe("die Markierung ist weg", not ruhe.MARKE.exists())
+pruefe("und der Ausgang wird eingeschaltet",
+       any("--auto" in b for b in befehle), repr(befehle))
+
+
+# --- 4. Scheitern muss zum Bild fuehren, nie ins Dunkle ----------------
+print()
+print("--- Wenn xrandr nicht kann ---")
+befehle.clear()
+ruhe.subprocess.run = stub(code=1, err="cannot find output")
+gelungen, meldung = ruhe.setzen(True)
+pruefe("Ruhe wird NICHT eingeschaltet", gelungen is False, meldung)
+pruefe("und keine Markierung bleibt liegen", not ruhe.MARKE.exists())
+pruefe("der Grund wird genannt", "cannot find output" in meldung, meldung)
+
+# Beim Beenden ist es umgekehrt: die Markierung muss weg, auch wenn
+# xrandr scheitert - dann holt die Wache das Bild binnen zehn Sekunden.
+ruhe.MARKE.write_text("x", encoding="utf-8")
+befehle.clear()
+gelungen, meldung = ruhe.setzen(False)
+pruefe("Beenden gilt trotzdem als gelungen", gelungen is True, meldung)
+pruefe("DIE MARKIERUNG IST WEG - die Wache darf wieder",
+       not ruhe.MARKE.exists())
+
+print()
+print("--- Wenn die Markierung nicht schreibbar ist ---")
+befehle.clear()
+ruhe.subprocess.run = stub()
+echte_marke = ruhe.MARKE
+ruhe.MARKE = ordner / "gibtesnicht" / "tiefer" / ".pluggytv-ruhe"
+gelungen, meldung = ruhe.setzen(True)
+pruefe("es scheitert ehrlich", gelungen is False, meldung)
+pruefe("und der Schirm wird wieder eingeschaltet",
+       any("--auto" in b for b in befehle), repr(befehle))
+ruhe.MARKE = echte_marke
+
+print()
+print("--- Ohne xrandr oder ohne Bildschirm ---")
+ruhe.shutil.which = lambda name: None
+gelungen, meldung = ruhe.setzen(True)
+pruefe("wird gar nicht erst geschaltet", gelungen is False)
+pruefe("und es steht da, warum", "xrandr" in meldung, meldung)
+ruhe.shutil.which = lambda name: "/erfunden/" + name
+
+weg = os.environ.pop("DISPLAY")
+pruefe("ohne DISPLAY ebenso", ruhe.setzen(True)[0] is False)
+pruefe("verfuegbar() sagt es auch", ruhe.verfuegbar() is False)
+os.environ["DISPLAY"] = weg
+
+
+# --- 5. Beide Haelften muessen zusammenpassen --------------------------
+print()
+print("--- Python schreibt, die Shell liest ---")
+skript = (WURZEL / "box" / "pluggytv-bildwache.sh").read_text(encoding="utf-8")
+start = (WURZEL / "box" / "pluggytv-start.sh").read_text(encoding="utf-8")
+
+pruefe("die Wache kennt die Markierung ueberhaupt", "RUHEMARKE=" in skript)
+pruefe("und das Startskript ruft die Wache auf",
+       "pluggytv-bildwache.sh" in start)
+pruefe("einmal sofort und dann als Wache",
+       "--einmal" in start and start.count("pluggytv-bildwache.sh") >= 2)
+pruefe("die Wache selbst kennt --einmal", "--einmal" in skript)
+
+treffer = re.search(r'RUHEMARKE="([^"]+)"', skript)
+pruefe("und zwar an derselben Stelle",
+       bool(treffer) and treffer.group(1) == "$HOME/.pluggytv-ruhe",
+       treffer.group(1) if treffer else "nicht gefunden")
+pruefe("so wie ruhe.py sie ablegt",
+       ruhe.MARKE.name == ".pluggytv-ruhe"
+       and echte_marke.name == ".pluggytv-ruhe",
+       str(echte_marke))
+
+treffer = re.search(r"RUHE_HOECHSTENS=(\d+)", skript)
+pruefe("der Verfall steht auch dort",
+       bool(treffer) and int(treffer.group(1)) == ruhe.HOECHSTENS_SEKUNDEN,
+       "%s gegen %s" % (treffer.group(1) if treffer else "-",
+                        ruhe.HOECHSTENS_SEKUNDEN))
+
+pruefe("die Wache fragt die Markierung, bevor sie einschaltet",
+       re.search(r"ruhe_gilt \|\|\s*\{\s*bildschirm_einschalten", skript)
+       is not None)
+pruefe("und sie raeumt eine verfallene Markierung weg",
+       "rm -f \"$RUHEMARKE\"" in skript)
+
+ruhe.subprocess.run = echt_run
+ruhe.shutil.which = echt_which
+
+if fehler:
+    print()
+    for zeile in fehler:
+        print("  [!!]  " + zeile)
+    print("%s%d Fehler." % (chr(10), len(fehler)))
+    sys.exit(1)
+print("%sDer Fernseher geht aus, die Box bleibt an - und jeder Fehlschlag "
+      "endet bei einem Bild." % chr(10))

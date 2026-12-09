@@ -1050,3 +1050,13 @@ body.nohandle #recdot { display: none; }
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+/* --- Ruhe ------------------------------------------------------------
+ *
+ * Das Bildsignal ist abgeschaltet, man sieht diese Seite also gar nicht.
+ * Ausser xrandr konnte nicht schalten - dann steht hier sonst das
+ * eingefrorene letzte Bild, und das sieht nach Absturz aus statt nach
+ * "aus". Siehe pluggytv/ruhe.py.
+ */
+body.ruhe #player { visibility: hidden; }
+body.ruhe #stage  { background: #000; }

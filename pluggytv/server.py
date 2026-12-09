@@ -39,6 +39,7 @@ from . import epg as epg_modul
 from . import recorder as recorder_modul
 from . import stick as stick_modul
 from . import entflechter as entflechter_modul
+from . import ruhe as ruhe_modul
 from .capture import ScreenCapture
 from .config import (Config, app_dir, tuner_gesehen_lesen,
                      tuner_gesehen_schreiben)
@@ -1030,6 +1031,43 @@ def create_app(config: Config,
             _liste_geaendert()
         return flask.jsonify(ok=True, name=kanal.name,
                              interlaced=verwoben, finding=befund)
+
+    @app.get("/api/ruhe")
+    @require_session
+    def api_ruhe_lesen():
+        """Ist der Fernseher gerade abgeschaltet?
+
+        Die Portalseite fragt das beim Laden: kommt sie nach einem
+        Neustart waehrend der Ruhe hoch, soll sie nicht ins Dunkle
+        hineinspielen.
+        """
+        return flask.jsonify(ok=True, **ruhe_modul.zustand())
+
+    @app.post("/api/ruhe")
+    @require_origin
+    @require_session
+    def api_ruhe_schalten():
+        """Den Fernseher abschalten oder wieder einschalten.
+
+        Ohne Angabe wird umgeschaltet - der Knopf auf der Fernbedienung
+        traegt nur ein Symbol und kennt den Zustand nicht. Wer ihn
+        kennt, kann ``on`` mitgeben.
+
+        Abgeschaltet wird das BILDSIGNAL, nicht die Box: der Server
+        laeuft weiter, und genau deshalb kann das Telefon wieder
+        einschalten. Was der Fernseher daraus macht - "Kein Signal",
+        Countdown, irgendwann ganz aus -, entscheidet er selbst.
+        """
+        daten = flask.request.get_json(silent=True) or {}
+        soll = daten.get("on")
+        soll = (not ruhe_modul.gilt()) if soll is None else bool(soll)
+
+        gelungen, meldung = ruhe_modul.setzen(soll)
+        if not gelungen:
+            return flask.jsonify(ok=False, error=meldung,
+                                 **ruhe_modul.zustand())
+        log.info("Ruhe %s: %s", "ein" if soll else "aus", meldung)
+        return flask.jsonify(ok=True, message=meldung, **ruhe_modul.zustand())
 
     @app.post("/api/channels/order")
     @require_origin
