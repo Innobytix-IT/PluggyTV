@@ -314,6 +314,49 @@
     } catch (err) { return ""; }
   }
 
+  /* --- Verwobene Halbbilder ------------------------------------------
+   *
+   * Fuenf der sechzehn privaten Sender liefern zwei ineinander verwobene
+   * Halbbilder als ein Vollbild und beschriften es trotzdem als
+   * "progressive" - am 08.12.2026 mit ffmpeg idet nachgemessen:
+   *
+   *     RTL ZWEI 150/150 · VOX 150/150 · ntv 150/150 ·
+   *     DMAX 150/150 · TLC 100/150        die anderen elf: sauber
+   *
+   * Der Browser glaubt die Beschriftung, und es gibt keinen Weg, ihn
+   * zum Entflechten zu bewegen. Also tut es der Server vorher, oertlich.
+   * Sichtbar wird es als Kamm an jeder bewegten Kante - der Anwender
+   * bemerkte es an einem Brillenrand.
+   */
+  async function entflechtenAufServer(name) {
+    try {
+      const antwort = await fetch("/api/channels/entflechten", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const daten = await antwort.json();
+      return daten.ok ? daten.url : "";
+    } catch (err) { return ""; }
+  }
+
+  /* Welche Sender verwoben sind, wird gemessen - nicht geraten und nicht
+   * von Hand gepflegt. Gemessen wird einmal je Sender, im Hintergrund,
+   * und erst nachdem das Bild laeuft: die Messung oeffnet eine zweite
+   * Verbindung zum Anbieter, und die soll nicht mit dem Einschalten
+   * konkurrieren. Das Ergebnis merkt sich der Server am Sender. */
+  const gemessen = new Set();
+
+  function kammMessen(name) {
+    if (gemessen.has(name)) return;
+    gemessen.add(name);
+    fetch("/api/channels/kamm", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }).catch(() => { gemessen.delete(name); });
+  }
+
   function play(name, url) {
     $("#idle").style.display = "none";
     generation += 1;
@@ -329,6 +372,43 @@
     // Sekunden, die hls.js bis zum Aufgeben braucht, und endet ohnehin beim
     // Server. Die Flagge setzt der Server selbst, sobald der Umweg einmal
     // noetig war.
+    // Nachmessen, solange noch nie Verwobenes gesehen wurde - nicht
+    // nur beim allerersten Mal.
+    //
+    // Ein sauberes Ergebnis beweist naemlich nichts: gemessen werden
+    // sechs Sekunden, und ein Sender zeigt abwechselnd Film
+    // (progressiv) und Studio oder Werbung (verwoben). Am 09.12.2026
+    // fielen zwei Messungen derselben drei Sender im Abstand von zwei
+    // Stunden gegenteilig aus. Also wird je Sitzung einmal nachgesehen,
+    // bis es einmal zugetroffen hat; danach haftet das Kennzeichen.
+    if (eintrag && !eintrag.entflechten) {
+      const messmarke = generation;
+      setTimeout(() => {
+        if (messmarke !== generation) return;     // schon weitergeschaltet
+        if (video.readyState < 3) return;         // laeuft gar nicht
+        kammMessen(name);
+      }, 20000);
+    }
+
+    // Verwoben? Dann gar nicht erst das Original nehmen - der Server
+    // schiebt eine oertliche Umwandlung dazwischen. Geht die nicht an,
+    // wird das Original gespielt: lieber Kaemme als kein Bild.
+    if (eintrag && eintrag.entflechten) {
+      if (hls) { hls.destroy(); hls = null; }
+      const meins = generation;
+      overlay(name, "wird entflochten…");
+      entflechtenAufServer(name).then((ziel) => {
+        if (meins !== generation) return;
+        if (!ziel) {
+          toast("Entflechten ging nicht – Original");
+          starte(name, url, false);
+          return;
+        }
+        starte(name, ziel, true);
+      });
+      return;
+    }
+
     if (eintrag && eintrag.resolve_first) {
       if (hls) { hls.destroy(); hls = null; }
       warteAufPlatz(name);

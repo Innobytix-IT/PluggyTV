@@ -38,6 +38,7 @@ from . import channels
 from . import epg as epg_modul
 from . import recorder as recorder_modul
 from . import stick as stick_modul
+from . import entflechter as entflechter_modul
 from .capture import ScreenCapture
 from .config import (Config, app_dir, tuner_gesehen_lesen,
                      tuner_gesehen_schreiben)
@@ -941,6 +942,95 @@ def create_app(config: Config,
             tv.store.mark_resolve_first(kanal.name)
         return flask.jsonify(ok=True, url=ziel, attempts=versuche)
 
+    @app.get("/" + entflechter_modul.ORDNER + "/<datei>")
+    def api_entflochten(datei: str):
+        """Die oertlich entflochtenen Segmente ausliefern.
+
+        KEIN eigener Sitzungsdekorator, mit Absicht und mit Grund: hls.js
+        holt Playlist und Segmente laufend nach, und eine abgelaufene
+        Sitzung mitten im Film waere ein schwarzes Bild statt einer
+        Fehlermeldung. Die mitgelieferten Dateien unter /static liegen
+        aus demselben Grund offen. Geschuetzt wird stattdessen der PFAD:
+        nur
+        "index.m3u8" und "seg-NNNNN.ts" kommen durch (ERLAUBT), sonst
+        waere diese Route ein Leseloch in das Datenverzeichnis, in dem
+        auch geraete.json liegt.
+
+        Jeder Abruf setzt die Leerlaufuhr zurueck. Das ist die einzige
+        Abschaltung, die ohne Mitarbeit der Oberflaeche funktioniert:
+        wer den Fernseher ausschaltet, meldet sich nicht ab.
+        """
+        if not entflechter_modul.ERLAUBT.match(datei):
+            flask.abort(404)
+        entflechter_modul.DER.beruehrt()
+        typ = ("application/vnd.apple.mpegurl" if datei.endswith(".m3u8")
+               else "video/mp2t")
+        try:
+            antwort = flask.send_from_directory(
+                str(entflechter_modul.DER.ordner), datei,
+                mimetype=typ, max_age=0)
+        except Exception:
+            flask.abort(404)
+        antwort.headers["Cache-Control"] = "no-store"
+        return antwort
+
+    @app.post("/api/channels/entflechten")
+    @require_origin
+    @require_session
+    def api_channel_entflechten():
+        """Die oertliche Umwandlung fuer einen Sender anwerfen.
+
+        Zurueck kommt die Adresse, die der Abspieler statt des Originals
+        nehmen soll. Geht es nicht, kommt ``ok: false`` samt Grund - der
+        Abspieler nimmt dann das Original. Lieber Kaemme als kein Bild.
+        """
+        daten = flask.request.get_json(silent=True) or {}
+        kanal = tv.store.find(str(daten.get("name", "")))
+        if kanal is None:
+            return flask.jsonify(ok=False, error="Unbekannter Sender"), 404
+        if not entflechter_modul.verfuegbar():
+            return flask.jsonify(ok=False, error="ffmpeg fehlt")
+
+        ziel = entflechter_modul.DER.starten(kanal.name, kanal.url)
+        if not ziel:
+            stand = entflechter_modul.DER.status()
+            return flask.jsonify(ok=False,
+                                 error=stand.get("error") or "nicht gestartet")
+        return flask.jsonify(ok=True, url=ziel,
+                             state=entflechter_modul.DER.status())
+
+    @app.post("/api/channels/kamm")
+    @require_origin
+    @require_session
+    def api_channel_kamm():
+        """Nachmessen, ob ein Sender verwobene Halbbilder traegt.
+
+        Gemessen wird mit ffmpeg idet, nicht an der Beschriftung des
+        Stroms: die stand am 08.12.2026 bei allen sechzehn privaten
+        Sendern auf "progressive" und war bei fuenf davon falsch.
+
+        Das Ergebnis wird am Sender vermerkt, auch ein negatives - "
+        gemessen und sauber" ist etwas anderes als "nie gemessen".
+        """
+        daten = flask.request.get_json(silent=True) or {}
+        kanal = tv.store.find(str(daten.get("name", "")))
+        if kanal is None:
+            return flask.jsonify(ok=False, error="Unbekannter Sender"), 404
+        if not entflechter_modul.verfuegbar():
+            return flask.jsonify(ok=False, error="ffmpeg fehlt")
+        if entflechter_modul.DER.laeuft():
+            # Eine Messung neben einer laufenden Umwandlung waere eine
+            # zweite Verbindung zum selben Anbieter und zusaetzliche Last
+            # auf zwei Kernen. Beides unnoetig: gemessen wird einmal.
+            return flask.jsonify(ok=False, error="Umwandlung laeuft gerade")
+
+        verwoben, befund = entflechter_modul.kamm_messen(kanal.url)
+        tv.store.mark_entflechten(kanal.name, verwoben, befund)
+        if verwoben:
+            _liste_geaendert()
+        return flask.jsonify(ok=True, name=kanal.name,
+                             interlaced=verwoben, finding=befund)
+
     @app.post("/api/channels/order")
     @require_origin
     @require_session
@@ -1073,6 +1163,22 @@ def create_app(config: Config,
         """
         if tv.store.scan_status()["running"]:
             return flask.jsonify(ok=False, error="Laeuft bereits"), 409
+
+        # Nicht neben einer laufenden Umwandlung.
+        #
+        # Am 08.12.2026 gemessen: der Entflechter nimmt 60 % eines Kerns,
+        # die Box hat zwei, und Chrome will auch einen. Der Prueflauf
+        # fragt zwoelf Sender gleichzeitig - das waere der dritte schwere
+        # Auftrag, und dafuer ist kein Platz. Schlimmer noch: unter
+        # Ueberlast scheitern Sender am Transport, und genau daraus
+        # entstehen die falschen Todesurteile, gegen die die
+        # Einzelnachfrage gebaut wurde.
+        if entflechter_modul.DER.laeuft():
+            return flask.jsonify(
+                ok=False,
+                error="Es wird gerade entflochten (%s) - ein Prueflauf "
+                      "daneben wuerde Sender zu Unrecht fuer tot erklaeren."
+                      % (entflechter_modul.DER.sender() or "laufend")), 409
 
         nur_unbekannte = (flask.request.get_json(silent=True) or {}).get("only_unknown", False)
 
@@ -1403,7 +1509,14 @@ def create_app(config: Config,
             tv.detach_display(display)
 
     #: Wege, an denen kein Mensch steht. Dort bleibt ein Fehler ein Fehler.
-    MASCHINENWEGE = ("/api/", "/static/", "/stream", "/dvb/", "/recordings/")
+    #:
+    #: "/entflochten/" gehoert dazu, seit die oertliche Umwandlung
+    #: existiert, und der Grund steht schon im Text unten: hls.js holt
+    #: dort Playlist und Segmente. Bekaeme es statt eines 404 die
+    #: Umleitung auf "/", wuerde es eine HTML-Seite als Playlist zu lesen
+    #: versuchen und etwas Wirres melden statt "nicht da".
+    MASCHINENWEGE = ("/api/", "/static/", "/stream", "/dvb/", "/recordings/",
+                     "/" + entflechter_modul.ORDNER + "/")
 
     @app.errorhandler(404)
     @app.errorhandler(405)

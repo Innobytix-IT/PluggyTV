@@ -1,0 +1,496 @@
+"""Verwobene Halbbilder geradeziehen, bevor der Browser sie bekommt.
+
+Am 08.12.2026 fielen dem Anwender „ganz viele Striche" an einem
+Brillenrand auf. Mit ``ffmpeg -vf idet`` nachgemessen, ein Segment je
+Sender, 150 Bilder:
+
+    verwoben:  RTL ZWEI 150/150 · VOX 150/150 · ntv 150/150 ·
+               DMAX 150/150 · TLC 100/150
+    sauber:    RTL, RTL NITRO, SUPER RTL, ProSieben, ProSieben MAXX,
+               Kabel Eins, Kabel Eins Doku, SAT.1, Disney Channel,
+               Tele 5, Comedy Central
+
+ALLE SECHZEHN tragen ``field_order=progressive``. Bei fuenf ist das
+falsch: der Umsetzer des Anbieters hat zwei Halbbilder ineinander
+verwoben und das Ergebnis als Vollbild beschriftet. Der Browser glaubt
+die Beschriftung - und es gibt in Chrome keinen Weg, ihn zum
+Entflechten zu bewegen. Also muss es vorher geschehen.
+
+WAS ES KOSTET, an der Box gemessen und nicht geschaetzt. Zuerst an
+einer Datei, einfaedig:
+
+    nur entflechten             4,62x Echtzeit
+    yadif 25p + x264 veryfast   0,87x   zu langsam
+    yadif 50p + x264 veryfast   0,56x   deutlich zu langsam
+    yadif 25p + x264 ultrafast  2,18x   machbar
+
+Dann unter echten Bedingungen, waehrend ferngesehen wurde:
+
+    Entflechter                 60 % eines Kerns (Spitze 81 %)
+    Aufnahme daneben             5-9 % - sie kopiert das Bild
+    Last am Gipfel               2,23 von 2 Kernen
+
+    verworfene Bilder in der laufenden Seite
+        Ruhe                    0,24 je Minute
+        Entflechter             0,90 je Minute
+        Entflechter + Aufnahme  1,82 je Minute   = 0,12 %
+
+Das Siebenfache, und trotzdem unsichtbar - 2 Bilder von 1650. Zum
+Vergleich kostete die Bildschirmaufnahme einmal 17 %. Aufnehmen und
+Entflechten zugleich geht also; fuer einen DRITTEN schweren Auftrag ist
+kein Platz, siehe die Sperre im Prueflauf.
+"""
+
+from __future__ import annotations
+
+import atexit
+import logging
+import re
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from .config import app_dir
+from .recorder import ffmpeg_pfad
+
+log = logging.getLogger(__name__)
+
+#: Unterordner neben channels.json, in den die Segmente geschrieben werden.
+#:
+#: Bewusst nicht in den mitgelieferten static-Ordner: der gehoert zum
+#: Programm, nicht zu den Daten, und laufende Umwandlungen haetten dort
+#: nichts verloren - erst recht nicht im Repository.
+ORDNER = "entflochten"
+
+#: Wie lange auf die erste brauchbare Playlist gewartet wird.
+#:
+#: ffmpeg muss die Quelle oeffnen, ein paar Sekunden Material holen und
+#: das erste Segment schreiben. Gemessen dauerte das 4 bis 7 Sekunden.
+#: Laenger als VORLAUF zu warten hiesse, den Anwender vor einem
+#: schwarzen Bild sitzen zu lassen - dann lieber zurueck zum Original
+#: mit Kaemmen als gar kein Fernsehen.
+VORLAUF_SEKUNDEN = 20.0
+
+#: Wird die Playlist so lange nicht abgerufen, ist niemand mehr dran.
+#:
+#: Das ist die wichtigste der drei Abschaltungen, weil sie als einzige
+#: ohne Mitarbeit funktioniert: Sie greift auch, wenn die Portalseite
+#: abstuerzt, der Browser neu startet oder jemand den Fernseher
+#: ausschaltet. hls.js holt die Playlist bei zwei Sekunden langen
+#: Segmenten etwa jede Sekunde; 45 Sekunden Stille sind also eindeutig.
+LEERLAUF_SEKUNDEN = 45.0
+
+#: Harte Obergrenze, falls alles andere versagt.
+HOECHSTDAUER_SEKUNDEN = 6 * 3600
+
+#: Segmentlaenge und Fenster.
+#:
+#: Zwei Sekunden statt vier, weil der Abspieler drei Segmente hinter der
+#: Kante einsteigt: das kostet sechs statt zwoelf Sekunden zusaetzlichen
+#: Verzug. Die Quelle liegt ohnehin schon rund 28 s zurueck.
+SEGMENT_SEKUNDEN = 2
+FENSTER_SEGMENTE = 8
+
+#: Ab welchem Anteil verwobener Bilder ein Sender als verwoben gilt.
+KAMM_ANTEIL = 0.5
+
+#: Wie viele Bilder die Messung ansieht. 150 sind sechs Sekunden.
+KAMM_BILDER = 150
+
+_NETZ = ["-user_agent",
+         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PluggyTV/10",
+         "-rw_timeout", "60000000",
+         "-reconnect", "1", "-reconnect_streamed", "1",
+         "-reconnect_delay_max", "30"]
+
+#: Nur diese Dateinamen werden ausgeliefert.
+#:
+#: Der Ordner liegt neben channels.json, geraete.json und dem Protokoll.
+#: Ohne diese Fessel waere die Ausliefer-Route ein Leseloch in das
+#: Datenverzeichnis - ein ".." im Pfad genuegte.
+#:
+#: ``\Z`` und nicht ``$``: In Python passt ``$`` AUCH vor einem
+#: abschliessenden Zeilenumbruch. Ein Name, der auf einen Zeilenumbruch
+#: endet, kam damit durch - gefunden hat das die Pruefung in
+#: tests/test_entflechter.py. Mit ``\Z`` endet hier der Name, oder er
+#: ist keiner.
+ERLAUBT = re.compile(r"^(index\.m3u8|seg-[0-9]{1,6}\.ts)\Z")
+
+_MULTI = re.compile(
+    r"Multi frame detection:\s*TFF:\s*(\d+)\s*BFF:\s*(\d+)\s*"
+    r"Progressive:\s*(\d+)\s*Undetermined:\s*(\d+)")
+
+
+def verfuegbar() -> bool:
+    """Laesst sich ueberhaupt umwandeln?"""
+    return bool(ffmpeg_pfad())
+
+
+def kamm_messen(quelle: str, bilder: int = KAMM_BILDER,
+                zeit: float = 90.0) -> tuple[bool, str]:
+    """Traegt dieser Strom verwobene Halbbilder? Gemessen, nicht geraten.
+
+    ``ffmpeg -vf idet`` vergleicht die beiden Halbbilder eines Vollbilds.
+    Die Beschriftung des Stroms wird dabei NICHT gelesen - gerade sie ist
+    bei allen sechzehn Sendern "progressive", und bei fuenf davon falsch.
+
+    Zurueck kommt das Urteil und ein Satz, der die Zahlen nennt. Wer
+    einen Sender als verwoben markiert, soll nachlesen koennen, warum.
+
+    EIN NEGATIVES ERGEBNIS BEWEIST NICHTS. Gemessen werden sechs
+    Sekunden; laeuft darin gerade ein Film, ist das Bild progressiv,
+    und zehn Minuten spaeter im Studio ist es verwoben. Deshalb ist das
+    Kennzeichen am Sender haftend - siehe mark_entflechten -, und
+    deshalb schadet eine Umwandlung auf sauberem Material nichts: der
+    Filter laesst progressive Bilder unangetastet durch.
+    """
+    pfad = ffmpeg_pfad()
+    if not pfad:
+        return False, "ffmpeg fehlt"
+    # Netzoptionen nur fuer das Netz.
+    #
+    # Zuerst standen sie hier unbedingt - und damit scheiterte jede
+    # Messung an einer oertlichen Datei: ffmpeg kennt "-user_agent" und
+    # "-reconnect" nur fuer HTTP und bricht sonst ab. Sichtbar wurde das
+    # als "idet lieferte kein Ergebnis", also als scheinbar sauberes
+    # Bild - der gefaehrlichste Fehlertext von allen, weil er wie ein
+    # Messergebnis aussieht.
+    netz = _NETZ if quelle.lower().startswith(("http://", "https://")) else []
+    befehl = [pfad, "-nostdin", "-hide_banner", "-loglevel", "info",
+              *netz, "-i", quelle, "-vf", "idet",
+              "-frames:v", str(bilder), "-an", "-f", "null", "-"]
+    try:
+        aus = subprocess.run(befehl, capture_output=True, text=True,
+                             timeout=zeit, errors="replace")
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        return False, "nicht messbar: %s" % type(exc).__name__
+
+    treffer = _MULTI.search(aus.stderr or "")
+    if not treffer:
+        return False, "idet lieferte kein Ergebnis"
+    tff, bff, pro, unklar = (int(x) for x in treffer.groups())
+    gesamt = tff + bff + pro + unklar
+    if gesamt == 0:
+        return False, "idet sah kein Bild"
+    verwoben = tff + bff
+    anteil = verwoben / gesamt
+    satz = ("%d von %d Bildern verwoben (TFF %d, BFF %d, progressiv %d)"
+            % (verwoben, gesamt, tff, bff, pro))
+    return anteil > KAMM_ANTEIL, satz
+
+
+class Entflechter:
+    """Haelt hoechstens EINE laufende Umwandlung.
+
+    Mehr braucht es nicht: man sieht einen Sender zur Zeit. Und mehr
+    vertruege die Box auch nicht - zwei Umwandlungen waeren 120 % eines
+    Kerns von zweien, neben Chrome.
+    """
+
+    def __init__(self, ordner: Path | None = None) -> None:
+        self._ordner = Path(ordner) if ordner else (app_dir() / ORDNER)
+        self._lock = threading.RLock()
+        self._prozess: subprocess.Popen | None = None
+        self._name = ""
+        self._quelle = ""
+        self._begonnen = 0.0
+        self._beruehrt = 0.0
+        self._wache: threading.Thread | None = None
+        self._fehler = ""
+
+    # --- Auskunft -----------------------------------------------------------
+
+    @property
+    def ordner(self) -> Path:
+        return self._ordner
+
+    def laeuft(self) -> bool:
+        with self._lock:
+            return self._prozess is not None and self._prozess.poll() is None
+
+    def sender(self) -> str:
+        with self._lock:
+            return self._name if self.laeuft() else ""
+
+    def status(self) -> dict:
+        with self._lock:
+            an = self.laeuft()
+            return {
+                "running": an,
+                "channel": self._name if an else "",
+                "source": self._quelle if an else "",
+                "seconds": round(time.time() - self._begonnen, 1) if an else 0.0,
+                "idle": round(time.time() - self._beruehrt, 1) if an else 0.0,
+                "error": self._fehler,
+                "available": verfuegbar(),
+            }
+
+    def beruehrt(self) -> None:
+        """Jemand hat die Playlist geholt - die Leerlaufuhr zuruecksetzen."""
+        with self._lock:
+            self._beruehrt = time.time()
+
+    # --- Starten und Beenden ------------------------------------------------
+
+    def starten(self, name: str, quelle: str) -> str | None:
+        """Umwandlung beginnen und den Pfad der Playlist zurueckgeben.
+
+        Laeuft schon dieselbe Umwandlung, wird sie weiterbenutzt statt neu
+        gestartet - beim Zurueckschalten auf denselben Sender ist das der
+        Unterschied zwischen sofort und sieben Sekunden schwarz.
+
+        Kommt in VORLAUF_SEKUNDEN keine brauchbare Playlist zustande,
+        wird aufgegeben und ``None`` gemeldet. Der Abspieler nimmt dann
+        das Original: lieber Kaemme als kein Bild.
+        """
+        if not verfuegbar():
+            self._fehler = "ffmpeg fehlt"
+            return None
+
+        with self._lock:
+            if self.laeuft() and self._name == name and self._quelle == quelle:
+                self.beruehrt()
+                log.info("Entflechter laeuft schon fuer %s", name)
+                return self._playlist_pfad()
+            self._stoppen_intern("Wechsel auf %s" % name)
+            self._fehler = ""
+            self._leeren()
+            self._name, self._quelle = name, quelle
+            self._begonnen = self._beruehrt = time.time()
+            try:
+                self._prozess = subprocess.Popen(
+                    self._befehl(quelle),
+                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                    stdin=subprocess.DEVNULL)
+            except OSError as exc:
+                self._fehler = "Start fehlgeschlagen: %s" % exc
+                log.error("Entflechter fuer %s: %s", name, self._fehler)
+                self._prozess = None
+                return None
+            log.info("Entflechter fuer %s gestartet (PID %s)",
+                     name, self._prozess.pid)
+
+        if not self._warten():
+            grund = self._fehler or "keine Playlist in %.0f s" % VORLAUF_SEKUNDEN
+            log.warning("Entflechter fuer %s gibt auf: %s", name, grund)
+            self.stoppen(grund)
+            return None
+
+        self._wache_starten()
+        return self._playlist_pfad()
+
+    def stoppen(self, grund: str = "") -> bool:
+        with self._lock:
+            return self._stoppen_intern(grund)
+
+    # --- Innenleben ---------------------------------------------------------
+
+    def _playlist_pfad(self) -> str:
+        return "/%s/index.m3u8" % ORDNER
+
+    def _befehl(self, quelle: str) -> list[str]:
+        """Der ffmpeg-Aufruf, Stueck fuer Stueck begruendet."""
+        netz = _NETZ if quelle.lower().startswith(("http://", "https://")) else []
+        return [
+            ffmpeg_pfad(), "-nostdin", "-hide_banner", "-loglevel", "error",
+            *netz,
+            "-i", quelle,
+            # Harte Obergrenze. Die beiden anderen Abschaltungen sind
+            # besser, aber diese haelt auch, wenn beide versagen.
+            "-t", str(HOECHSTDAUER_SEKUNDEN),
+
+            # Ein Faden, nicht zwei.
+            #
+            # Die Box hat zwei Kerne, und einer davon gehoert Chrome.
+            # Mit "-threads 1" gemessen: 60 % eines Kerns, und das Bild
+            # blieb fluessig. Ohne Fessel nimmt x264 sich beide und die
+            # Wiedergabe konkurriert mit der Umwandlung um denselben Kern.
+            "-threads", "1",
+
+            # "idet,yadif=deint=interlaced" - und nicht einfach "yadif".
+            #
+            # Am 09.12.2026 an der Box gemessen, dieselben drei Sender im
+            # Abstand von zwei Stunden:
+            #
+            #     abends      RTL ZWEI verwoben   VOX verwoben   SAT.1 sauber
+            #     danach      RTL ZWEI verwoben   VOX sauber     SAT.1 verwoben
+            #
+            # Verwoben ist nicht der SENDER, sondern das MATERIAL: Film
+            # laeuft progressiv, Studio und Werbung laufen als Halbbilder,
+            # und beides wechselt sich im Programm ab. TLC zeigte das
+            # schon in einem einzigen Segment - 100 von 150.
+            #
+            # Blind alles zu entflechten waere deshalb falsch: auf
+            # progressivem Material weicht yadif das Bild auf, ohne dass
+            # es etwas zu reparieren gaebe.
+            #
+            # Die Loesung steht im Filter selbst. "idet" misst jedes Bild
+            # einzeln und setzt die Kennzeichnung, die der Anbieter falsch
+            # gesetzt hat; "deint=interlaced" laesst yadif nur die so
+            # gekennzeichneten anfassen. Progressive Stellen gehen
+            # unveraendert durch - ohne Verlust an Schaerfe und ohne die
+            # halbe zeitliche Aufloesung zu kosten.
+            #
+            # yadif=1 gaebe 50 Bilder je Sekunde und damit weichere
+            # Bewegung, kostet aber 0,56x Echtzeit und ist damit
+            # unmoeglich.
+            "-vf", "idet,yadif=deint=interlaced",
+
+            "-c:v", "libx264", "-preset", "ultrafast",
+            # Datenrate gedeckelt.
+            #
+            # Beim ersten Versuch stand nur "-b:v 2000k" da, und heraus
+            # kamen 5,3 Mbit/s: ultrafast haelt sich ohne maxrate und
+            # bufsize nicht an die Vorgabe. Teuer ist das nicht - der Weg
+            # ist ja localhost -, aber Chrome dekodiert dann unnoetig viel.
+            "-b:v", "1800k", "-maxrate", "2200k", "-bufsize", "4400k",
+            # Feste Bildgruppen, damit die Segmente sauber schneiden.
+            "-g", str(SEGMENT_SEKUNDEN * 25), "-keyint_min",
+            str(SEGMENT_SEKUNDEN * 25), "-sc_threshold", "0",
+
+            # Ton neu kodieren, nicht kopieren.
+            #
+            # Die Lehre stammt aus recorder.py und hat dort eine ganze
+            # 37-Minuten-Aufnahme gekostet: Welt wechselte mitten im
+            # Programm die Tonkonfiguration, und Chrome brach ab mit
+            # "Unsupported midstream configuration change". Bei "-c copy"
+            # wandert so ein Bruch unveraendert weiter. Neu kodiert liegt
+            # eine feste Konfiguration vor. Gemessen kostet das 5-9 %
+            # eines Kerns.
+            "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
+
+            "-f", "hls",
+            "-hls_time", str(SEGMENT_SEKUNDEN),
+            "-hls_list_size", str(FENSTER_SEGMENTE),
+            "-hls_flags", "delete_segments+independent_segments",
+            "-hls_segment_type", "mpegts",
+            "-hls_segment_filename", str(self._ordner / "seg-%05d.ts"),
+            str(self._ordner / "index.m3u8"),
+        ]
+
+    def _leeren(self) -> None:
+        """Alte Segmente wegraeumen und den Ordner anlegen."""
+        try:
+            if self._ordner.exists():
+                for datei in self._ordner.iterdir():
+                    if ERLAUBT.match(datei.name):
+                        datei.unlink(missing_ok=True)
+            else:
+                self._ordner.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            log.warning("Ordner %s nicht aufraeumbar: %s", self._ordner, exc)
+
+    def _warten(self) -> bool:
+        """Auf die erste Playlist mit mindestens zwei Segmenten warten.
+
+        Eine Playlist mit einem einzigen Segment reicht nicht: hls.js
+        steigt drei Segmente hinter der Kante ein und saehe sonst eine
+        Liste, die unter ihm noch waechst.
+        """
+        datei = self._ordner / "index.m3u8"
+        ende = time.time() + VORLAUF_SEKUNDEN
+        while time.time() < ende:
+            with self._lock:
+                prozess = self._prozess
+            if prozess is None:
+                return False
+            if prozess.poll() is not None:
+                self._fehler = self._ausgabe_lesen(prozess)
+                return False
+            try:
+                if datei.exists() and datei.read_text(
+                        encoding="utf-8", errors="replace").count("#EXTINF") >= 2:
+                    return True
+            except OSError:
+                pass
+            time.sleep(0.4)
+        return False
+
+    @staticmethod
+    def _ausgabe_lesen(prozess: subprocess.Popen) -> str:
+        try:
+            roh = prozess.stderr.read() if prozess.stderr else b""
+        except (OSError, ValueError):
+            return "ffmpeg beendet"
+        text = (roh or b"").decode("utf-8", "replace").strip()
+        letzte = [z for z in text.splitlines() if z.strip()]
+        return letzte[-1][:200] if letzte else "ffmpeg beendet"
+
+    def _stoppen_intern(self, grund: str) -> bool:
+        prozess, name = self._prozess, self._name
+        if prozess is None:
+            return False
+        self._prozess = None
+        self._name = self._quelle = ""
+        if prozess.poll() is None:
+            try:
+                prozess.terminate()
+                prozess.wait(timeout=5)
+            except subprocess.TimeoutExpired:          # pragma: no cover
+                prozess.kill()
+                try:
+                    prozess.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+            except OSError:                            # pragma: no cover
+                pass
+        try:
+            if prozess.stderr:
+                prozess.stderr.close()
+        except (OSError, ValueError):                  # pragma: no cover
+            pass
+        log.info("Entflechter fuer %s beendet%s", name or "?",
+                 " (%s)" % grund if grund else "")
+        self._leeren()
+        return True
+
+    def _wache_starten(self) -> None:
+        with self._lock:
+            if self._wache is not None and self._wache.is_alive():
+                return
+            self._wache = threading.Thread(target=self._wachen,
+                                           name="entflechter-wache",
+                                           daemon=True)
+            self._wache.start()
+
+    def _wachen(self) -> None:
+        """Abschalten, sobald niemand mehr zusieht oder ffmpeg stirbt."""
+        while True:
+            time.sleep(2.0)
+            with self._lock:
+                prozess = self._prozess
+                if prozess is None:
+                    return
+                if prozess.poll() is not None:
+                    self._fehler = self._ausgabe_lesen(prozess)
+                    log.warning("Entflechter fuer %s ist gestorben: %s",
+                                self._name, self._fehler)
+                    self._stoppen_intern("ffmpeg beendet")
+                    return
+                still = time.time() - self._beruehrt
+                if still >= LEERLAUF_SEKUNDEN:
+                    self._stoppen_intern("%.0f s niemand mehr dran" % still)
+                    return
+
+
+#: Die eine Umwandlung des Programms.
+DER = Entflechter()
+
+
+@atexit.register
+def _aufraeumen() -> None:
+    """Beim Beenden nichts zurueckbleiben lassen.
+
+    Die drei Abschaltungen decken verschiedene Faelle ab: der Wechsel
+    beendet den Vorgaenger, die Leerlaufwache faengt den abgestuerzten
+    Browser, die Hoechstdauer faengt alles uebrige - und das hier faengt
+    den Fall, dass der Server selbst geht. Ohne diesen Haken liefe
+    ffmpeg weiter und schriebe sechs Stunden lang Segmente in einen
+    Ordner, den niemand mehr liest.
+    """
+    try:
+        DER.stoppen("Server wird beendet")
+    except Exception:                                  # pragma: no cover
+        pass

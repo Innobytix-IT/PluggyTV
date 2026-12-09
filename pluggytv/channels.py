@@ -126,6 +126,28 @@ class Channel:
     #: Leere zu laufen. Siehe resolve_stream.
     resolve_first: bool = False
 
+    #: Traegt dieser Sender verwobene Halbbilder, die entflochten werden
+    #: muessen?
+    #:
+    #: Gesetzt wird das durch MESSUNG (entflechter.kamm_messen), nicht von
+    #: Hand und nicht geraten. Am 08.12.2026 trugen alle sechzehn privaten
+    #: Sender die Beschriftung "progressive"; bei fuenf war sie falsch:
+    #:
+    #:     verwoben  RTL ZWEI, VOX, ntv, DMAX (je 150/150), TLC (100/150)
+    #:     sauber    die anderen elf
+    #:
+    #: Der Browser glaubt die Beschriftung und entflechtet deshalb nicht.
+    #: Steht hier True, schiebt der Server eine oertliche Umwandlung
+    #: dazwischen - siehe entflechter.py.
+    entflechten: bool = False
+
+    #: Woran die Messung das erkannt hat, im Klartext.
+    #:
+    #: "104 von 104 Bildern verwoben (TFF 104, BFF 0, progressiv 0)".
+    #: Wer einen Sender umwandeln laesst, soll nachlesen koennen, warum -
+    #: und wer das Urteil fuer falsch haelt, soll es pruefen koennen.
+    kamm_befund: str = ""
+
     #: Gehoert dieser Sender zur privaten Liste?
     #:
     #: Private Eintraege stehen in einer eigenen Datei und gehen weder in den
@@ -585,6 +607,42 @@ class ChannelStore:
                 return False
             kanal.resolve_first = True
         log.info("%s braucht kuenftig den Umweg ueber die Spurliste", name)
+        return self.save()
+
+    def mark_entflechten(self, name: str, verwoben: bool,
+                         befund: str = "") -> bool:
+        """Das Messergebnis am Sender vermerken.
+
+        Auch ein negatives Ergebnis wird geschrieben: "gemessen und
+        sauber" ist etwas anderes als "nie gemessen", und nur so laesst
+        sich spaeter unterscheiden, ob eine Messung noch aussteht.
+
+        DAS KENNZEICHEN IST HAFTEND. Einmal verwoben gemessen, bleibt es
+        gesetzt, auch wenn die naechste Messung sauber ausfaellt. Der
+        Grund steht in entflechter.kamm_messen: gemessen werden sechs
+        Sekunden, und ein Sender zeigt abwechselnd Film (progressiv) und
+        Studio oder Werbung (verwoben). Am 09.12.2026 fielen zwei
+        Messungen derselben drei Sender im Abstand von zwei Stunden
+        gegenteilig aus. Ein sauberes Ergebnis beweist also nichts -
+        es heisst nur "gerade nicht".
+
+        Dass das Kennzeichen haftet, kostet nichts: der Filter
+        entflechtet nur die Bilder, die er selbst als verwoben misst,
+        und laesst progressive unangetastet.
+        """
+        with self._lock:
+            kanal = next((k for k in self._channels
+                          if k.key == name.strip().lower()), None)
+            if kanal is None:
+                return False
+            neu_wert = kanal.entflechten or verwoben
+            if kanal.entflechten == neu_wert and kanal.kamm_befund == befund:
+                return False
+            kanal.entflechten = neu_wert
+            kanal.kamm_befund = befund
+        log.info("%s: %s - %s", name,
+                 "verwoben, wird entflochten" if neu_wert else "sauber",
+                 befund or "ohne Befund")
         return self.save()
 
     def reorder(self, namen: list[str]) -> bool:
