@@ -1093,8 +1093,20 @@ def create_app(config: Config,
         # Server, nicht in der Seite - also muss er auch von dort kommen.
         # Jeder andere Weg, der ihn aendert, ist damit gleich richtig
         # bedient.
+        # "ruhe-stand" und NICHT "ruhe".
+        #
+        # Der Knopf auf der Fernbedienung schickt {t:"tv", action:"ruhe"},
+        # und der Server reicht das als {t:"ruhe"} an die Portalseite
+        # weiter - dort landet es ueber actions[msg.t] bei actions.ruhe.
+        # Hiesse die Zustandsmeldung genauso, verschluckt sie den Befehl:
+        # die Seite behandelt {t:"ruhe"} ohne "on" als "Zustand bleibt
+        # false" und kehrt wortlos zurueck.
+        #
+        # Genau das ist am 09.12.2026 passiert. Der Knopf war damit tot,
+        # und zwar lautlos: remote.js schickt bei einer Absage die
+        # Ersatztaste, und dieser Knopf hat keine.
         if gelungen:
-            tv.broadcast({"t": "ruhe", "on": soll})
+            tv.broadcast({"t": "ruhe-stand", "on": soll})
         if not gelungen:
             return flask.jsonify(ok=False, error=meldung,
                                  **ruhe_modul.zustand())

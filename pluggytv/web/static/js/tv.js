@@ -2735,7 +2735,11 @@
         else if (msg.t === "abgemeldet") Kopplung.nachAbmelden();
         else if (msg.t === "volume") lautstaerkeZeigen(msg.level, msg.muted);
         else if (msg.t === "tote") { toteZeigen = Boolean(msg.on); renderChannels(); }
-        else if (msg.t === "ruhe") ruheAnwenden(msg.on);
+        /* "ruhe-stand" ist die Meldung des Servers ueber den Zustand.
+           Der BEFEHL heisst "ruhe" und muss weiter unten bei
+           actions[msg.t] ankommen - haetten beide denselben Namen,
+           faengt diese Zeile den Befehl ab und der Knopf ist tot. */
+        else if (msg.t === "ruhe-stand") ruheAnwenden(msg.on);
         else if (actions[msg.t]) actions[msg.t]();
       };
 
