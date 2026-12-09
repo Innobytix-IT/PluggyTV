@@ -48,6 +48,12 @@ privat.m3u
 # Senderliste.
 channels.json
 channels.backup-*.json
+
+# Die Sicherungen, die seit dem 09.12.2026 vor jedem Prueflauf,
+# jedem Einlesen und jedem Raeumen angelegt werden. Die der
+# privaten Liste gehoeren genauso wenig hierher wie privat.json
+# selbst - sie enthalten denselben Inhalt.
+privat.backup-*.json
 # Die Ausbeute des Listengenerators - nicht das Werkzeug selbst.
 #
 # werkzeuge/m3u8-listen-generator.py gehoert ins Repository: er beschreibt

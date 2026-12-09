@@ -443,6 +443,9 @@ class ChannelStore:
         with self._lock:
             weg = [k.name for k in self._channels
                    if k.privat and k.key not in schluessel]
+        if weg:
+            self.sichern("raeumen")
+        with self._lock:
             if weg:
                 self._channels = [k for k in self._channels
                                   if not k.privat or k.key in schluessel]
@@ -676,6 +679,71 @@ class ChannelStore:
         self.save()
         return True
 
+    #: Wie viele Sicherungen je Liste aufbewahrt werden.
+    SICHERUNGEN = 10
+
+    def sichern(self, anlass: str) -> list[Path]:
+        """Beide Listen kopieren, BEVOR etwas Grosses mit ihnen passiert.
+
+        Am 30.11.2026 hat ein Prueflauf ueber eine ueberlastete Leitung
+        die Senderliste zerlegt: 172 statt 11 Sender galten danach als
+        tot, die Anzeige fiel von 157 auf 26 Zeilen. Zum Zurueckholen
+        gab es nichts - die neueste Sicherung stammte vom 24.10.2026.
+        Gerettet wurde die Liste von Hand, Urteil fuer Urteil.
+
+        Eine Kopie vorher kostet wenige Millisekunden und haette diesen
+        Abend erspart. Gesichert wird deshalb vor jedem Prueflauf, vor
+        jedem Einlesen und vor jedem Raeumen.
+
+        MITGESICHERT WIRD DIE PRIVATE LISTE, und die ist der wichtigere
+        Teil: channels.json laesst sich aus der mitgelieferten Fassung
+        neu erzeugen, privat.json nicht - dort stecken die Favoriten und
+        die Arbeit mehrerer Abende.
+
+        Zurueckgeholt wird von Hand: Server anhalten, die gewuenschte
+        Sicherung ueber channels.json beziehungsweise privat.json
+        kopieren, Server starten. Einen Knopf dafuer gibt es noch nicht.
+
+        Gibt die angelegten Dateien zurueck.
+        """
+        stempel = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        marke = "".join(z if z.isalnum() else "-" for z in anlass).strip("-")
+        gemacht: list[Path] = []
+        for quelle in (self._path, self._privat_zustand):
+            if not quelle.exists():
+                continue
+            ziel = quelle.with_name("%s.backup-%s-%s.json"
+                                    % (quelle.stem, marke or "ohne", stempel))
+            try:
+                ziel.write_bytes(quelle.read_bytes())
+                gemacht.append(ziel)
+            except OSError as exc:
+                # Kein Abbruch: eine misslungene Sicherung darf den
+                # eigentlichen Vorgang nicht verhindern. Gemeldet wird sie,
+                # damit niemand sich in falscher Sicherheit wiegt.
+                log.warning("Sicherung von %s misslang: %s", quelle.name, exc)
+                continue
+            self._sicherungen_stutzen(quelle)
+        if gemacht:
+            log.info("Gesichert vor %s: %s", anlass,
+                     ", ".join(z.name for z in gemacht))
+        return gemacht
+
+    def _sicherungen_stutzen(self, quelle: Path) -> None:
+        """Nur die juengsten SICHERUNGEN aufbewahren.
+
+        Ohne das waechst der Ordner mit jedem Prueflauf, und auf einer
+        Box mit kleiner Platte faellt das irgendwann auf - aber erst,
+        wenn nichts mehr geht.
+        """
+        alle = sorted(quelle.parent.glob("%s.backup-*.json" % quelle.stem),
+                      key=lambda z: z.name)
+        for zuviel in alle[:-self.SICHERUNGEN]:
+            try:
+                zuviel.unlink()
+            except OSError:                            # pragma: no cover
+                pass
+
     def privat_leeren(self) -> int:
         """Alle privaten Sender entfernen. Gibt die Anzahl zurueck.
 
@@ -694,6 +762,7 @@ class ChannelStore:
         und wird von PluggyTV grundsaetzlich nicht geschrieben - wer sie
         liegen laesst, bekommt ihren Inhalt beim naechsten Start wieder.
         """
+        self.sichern("privatliste-leeren")
         with self._lock:
             vorher = len(self._channels)
             self._channels = [k for k in self._channels if not k.privat]
@@ -911,6 +980,14 @@ class ChannelStore:
                      "antworten %d: %s", len(nachzufragen), len(gerettet),
                      ", ".join(gerettet) or "keiner")
 
+        # Jetzt steht fest, dass geschrieben wird - also vorher sichern.
+        #
+        # Nicht am Anfang des Laufs: ein verworfener Lauf aendert nichts
+        # und braucht keine Kopie. Hier dagegen aendert sich gleich jedes
+        # Urteil, und genau an dieser Stelle ging am 30.11.2026 die
+        # Senderliste verloren.
+        self.sichern("prueflauf")
+
         for kanal, status, resolution, latenz, fehler, direkt in ergebnisse:
             if direkt and kanal.resolve_first:
                 kanal.resolve_first = False
@@ -983,6 +1060,9 @@ class ChannelStore:
             return {"added": 1, "skipped": 0, "found": 1, "single": True,
                     "name": name,
                     "message": f"{name} als einzelner Sender aufgenommen"}
+
+        if neu:
+            self.sichern("einlesen")
 
         hinzu, uebersprungen, erneuert, gleich, fremd = 0, 0, 0, 0, 0
         neue_namen: list[str] = []

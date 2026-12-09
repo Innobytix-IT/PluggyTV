@@ -72,11 +72,53 @@ def port_is_free(host: str, port: int) -> tuple[bool, str]:
     Genau so standen mehrfach zwei Fassungen gleichzeitig im Betrieb, und die
     Aenderungen der einen waren nicht zu sehen.
 
-    Hier wird schlicht vorher versucht, den Port zu belegen.
+    Hier wird schlicht vorher versucht, den Port zu belegen - und zwar
+    GENAU SO, wie der Server es gleich tun wird.
+
+    MIT SO_REUSEADDR, und das ist der ganze Punkt. Hier stand bis zum
+    09.12.2026 das Gegenteil, mit der Begruendung "es soll genau dann
+    klappen, wenn wirklich frei ist". Das klingt strenger, beantwortet
+    aber die falsche Frage. Gefragt ist nicht "liegt hier noch
+    irgendetwas herum", sondern "kann der Server gleich binden" - und
+    der bindet ueber Werkzeug mit SO_REUSEADDR.
+
+    Was der Unterschied kostet, wurde an der Box gemessen. Ein
+    beendeter Server hinterlaesst die Verbindungen, die Portalseite und
+    Fernbedienung offen hatten; die gehen in den Zustand TIME-WAIT und
+    bleiben dort 60 Sekunden. Im Protokoll gezaehlt:
+
+        442 von 538 Serverstarts scheiterten an "Port 5000 ist belegt"
+        das sind 82 Prozent
+
+    Je Neustart waren es sieben vergebliche Anlaeufe im Abstand von acht
+    Sekunden, bis der achte durchkam - rund 65 Sekunden schwarzer
+    Bildschirm, bei jedem Neustart und bei jedem Kaltstart der Box.
+
+    Die Falle beim Suchen: TIME-WAIT-Sockets stehen NICHT in "ss -lnt",
+    denn das zeigt nur Lauscher. Der Port sah die ganze Zeit frei aus.
+    Nachgestellt auf einem leeren Port, mit genau einem TIME-WAIT-Rest
+    und ohne jeden Lauscher:
+
+        ohne SO_REUSEADDR  ->  [Errno 98] Address already in use
+        mit  SO_REUSEADDR  ->  frei
+
+    Der Schutz, um den es urspruenglich ging, bleibt dabei erhalten: ein
+    echter Lauscher laesst unter Linux auch mit SO_REUSEADDR kein
+    zweites Binden zu. Abgewiesen wird jetzt die laufende zweite
+    Instanz - und nicht mehr der Nachhall der eigenen ersten.
+
+    NUR UNTER UNIX. Windows legt dieselbe Option voellig anders aus:
+    dort erlaubt SO_REUSEADDR das Binden auch ueber einen AKTIVEN
+    Lauscher hinweg, und genau damit waere der Schutz weg, um den es
+    hier geht. Beim Bauen am 09.12.2026 ist die Pruefung sofort
+    darueber gestolpert - sie meldete "frei", waehrend auf demselben
+    Port gelauscht wurde. Windows braucht die Option auch gar nicht:
+    die Box, auf der die 60 Sekunden anfielen, laeuft unter Linux.
     """
     pruefer = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        # Ohne SO_REUSEADDR: es soll genau dann klappen, wenn wirklich frei ist.
+        if sys.platform != "win32":
+            pruefer.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         pruefer.bind(("" if host == "0.0.0.0" else host, port))
         return True, ""
     except OSError as exc:
