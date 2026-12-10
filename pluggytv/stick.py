@@ -35,6 +35,7 @@ Anforderung, nie von selbst.
 
 from __future__ import annotations
 
+import codecs
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,8 +49,27 @@ EINHAENGEORT = Path("/media/pluggytv")
 #: Der Name, den eine Anleitung nennen kann.
 BEVORZUGT = "pluggytv.m3u"
 
-#: Was sonst noch als Senderdatei gilt.
+#: Was sonst noch als Senderdatei gilt - allein an der Endung erkannt.
+#:
+#: Wer eine Datei ".m3u" nennt, sagt damit, dass es eine Wiedergabeliste
+#: ist. Das wird geglaubt, auch wenn nichts Brauchbares darin steht:
+#: dann meldet das Einlesen eben null Sender, und das ist eine ehrliche
+#: Antwort auf eine falsche Datei.
 ENDUNGEN = (".m3u", ".m3u8")
+
+#: Endungen, bei denen erst der INHALT entscheidet.
+#:
+#: Der Listengenerator in werkzeuge/ schreibt "Senderliste.txt", die Box
+#: suchte nur nach ".m3u" - ein Bruch mitten im eigenen Arbeitsablauf.
+#: Am 10.12.2026 stand der Anwender mit einem vorbereiteten Stick da,
+#: auf dem die Box nichts fand, und die Datei musste erst umbenannt
+#: werden.
+#:
+#: Die Endung mitzuzaehlen genuegt aber nicht: auf einem Stick liegen
+#: Notizen, Anleitungen, Lieferscheine. Angeboten wird eine ".txt"
+#: deshalb nur, wenn sie mit "#EXTM3U" anfaengt - dann IST sie eine
+#: Wiedergabeliste, wie sie auch heisst.
+PRUEFENDUNGEN = (".txt",)
 
 #: Groessere Dateien werden nicht angefasst.
 #:
@@ -88,17 +108,41 @@ class Fund:
 
 
 def _kandidaten(wurzel: Path) -> list[Path]:
-    """Alle Dateien mit passender Endung, bis SUCHTIEFE tief."""
+    """Alle Dateien mit passender Endung, bis SUCHTIEFE tief.
+
+    Ob eine davon wirklich in Frage kommt, entscheidet gefunden() -
+    hier wird nur eingesammelt.
+    """
     treffer: list[Path] = []
     muster = ["*"] + ["/".join(["*"] * (t + 1)) for t in range(1, SUCHTIEFE + 1)]
     for m in muster:
         try:
             for p in wurzel.glob(m):
-                if p.suffix.lower() in ENDUNGEN and p.is_file():
+                if (p.suffix.lower() in ENDUNGEN + PRUEFENDUNGEN
+                        and p.is_file()):
                     treffer.append(p)
         except OSError as exc:            # Stick waehrend des Lesens gezogen
             log.debug("Datentraeger nicht lesbar: %s", exc)
     return treffer
+
+
+def _ist_playlist(pfad: Path) -> bool:
+    """Faengt die Datei mit "#EXTM3U" an?
+
+    Gelesen werden nur die ersten Bytes. Eine Byte-Reihenfolge-Marke am
+    Anfang wird uebersprungen: Windows-Editoren setzen sie gern, und sie
+    waere sonst der Grund, warum eine voellig richtige Datei abgelehnt
+    wird. Genau diese Marke hat in diesem Projekt schon einmal Skripte
+    verdorben, die ueber eine PowerShell-Pipe gingen.
+    """
+    try:
+        with pfad.open("rb") as datei:
+            kopf = datei.read(64)
+    except OSError:
+        return False
+    if kopf.startswith(codecs.BOM_UTF8):
+        kopf = kopf[len(codecs.BOM_UTF8):]
+    return kopf.lstrip().upper().startswith(b"#EXTM3U")
 
 
 def gefunden(ort: Path | None = None) -> list[Fund]:
@@ -129,6 +173,11 @@ def gefunden(ort: Path | None = None) -> list[Fund]:
                 log.info("%s uebersprungen: %d Bytes sind zu viel",
                          pfad.name, groesse)
                 continue
+            # Erst die Groesse, dann der Inhalt: so wird nie in eine
+            # Datei hineingelesen, die ohnehin zu gross ist.
+            if (pfad.suffix.lower() in PRUEFENDUNGEN
+                    and not _ist_playlist(pfad)):
+                continue
             funde.append(Fund(pfad=pfad, traeger=traeger.name,
                               bevorzugt=pfad.name.lower() == BEVORZUGT,
                               groesse=groesse))
@@ -153,12 +202,19 @@ def lesen(pfad: Path, ort: Path | None = None) -> str:
 
     if not echt.is_relative_to(ort):
         raise ValueError("Pfad liegt nicht auf einem Datentraeger")
-    if echt.suffix.lower() not in ENDUNGEN:
+    if echt.suffix.lower() not in ENDUNGEN + PRUEFENDUNGEN:
         raise ValueError("Keine Senderdatei")
     if not echt.is_file():
         raise ValueError("Datei gibt es nicht mehr")
     if echt.stat().st_size > HOECHSTGROESSE:
         raise ValueError("Datei ist zu gross")
+    # Bei den Endungen, bei denen der Inhalt entscheidet, hier dieselbe
+    # Frage wie bei der Suche. Ohne das waere ueber diese Schnittstelle
+    # jede beliebige .txt auf dem Datentraeger lesbar - und die
+    # Oberflaeche reicht den Pfad ja von aussen herein. Gefunden und
+    # lesbar muessen dasselbe heissen.
+    if echt.suffix.lower() in PRUEFENDUNGEN and not _ist_playlist(echt):
+        raise ValueError("Keine Senderdatei")
 
     # Fehlerhafte Zeichen ersetzen statt abbrechen: eine unter Windows
     # geschriebene Liste kann einzelne Umlaute in einer anderen Kodierung

@@ -98,16 +98,23 @@ schreibe(sdb1 / "andere.m3u")
 schreibe(sdb1 / "noch-eine.m3u8")
 (sdb1 / "urlaubsfoto.jpg").write_text("kein Sender", encoding="utf-8")
 schreibe(sdb1 / "liste.txt")
+(sdb1 / "notizen.txt").write_text("Einkaufszettel", encoding="utf-8")
 
 funde = stick.gefunden(ORT)
 namen = [f.pfad.name for f in funde]
-pruefe("drei Senderdateien gefunden", len(funde) == 3, repr(namen))
+pruefe("vier Senderdateien gefunden", len(funde) == 4, repr(namen))
 pruefe("die bevorzugte steht oben", namen and namen[0] == "pluggytv.m3u",
        repr(namen))
-pruefe("danach alphabetisch", namen[1:] == ["andere.m3u", "noch-eine.m3u8"],
-       repr(namen))
+pruefe("danach alphabetisch",
+       namen[1:] == ["andere.m3u", "liste.txt", "noch-eine.m3u8"], repr(namen))
 pruefe("das Foto bleibt unbeachtet", "urlaubsfoto.jpg" not in namen)
-pruefe("eine .txt ebenfalls", "liste.txt" not in namen)
+# Bis zum 10.12.2026 wurde jede .txt abgelehnt. Das stand dem eigenen
+# Arbeitsablauf im Weg: der Listengenerator schreibt "Senderliste.txt".
+# Jetzt entscheidet der Inhalt - "liste.txt" faengt mit #EXTM3U an,
+# "notizen.txt" nicht.
+pruefe("eine .txt MIT #EXTM3U zaehlt mit", "liste.txt" in namen, repr(namen))
+pruefe("eine gewoehnliche .txt nicht", "notizen.txt" not in namen,
+       repr(namen))
 
 
 # --- Unterverzeichnis ----------------------------------------------------
@@ -189,6 +196,63 @@ except (OSError, NotImplementedError):
     print("  [--]  Verweise auf diesem System nicht pruefbar")
 else:
     wird_abgelehnt(verweis, "ein Verweis nach draussen wird abgelehnt")
+
+
+# --- Eine .txt, wenn sie wirklich eine Senderliste ist ------------------
+print()
+print("--- Der Listengenerator schreibt .txt ---")
+# Am 10.12.2026 stand der Anwender mit einem vorbereiteten Stick da, auf
+# dem die Box nichts fand: sein Werkzeug schreibt "Senderliste.txt", die
+# Box suchte nur nach ".m3u". Ein Bruch mitten im eigenen Arbeitsablauf.
+txt = stick_anlegen("sdf1")
+schreibe(txt / "Senderliste.txt")
+funde = stick.gefunden(ORT)
+namen = [f.pfad.name for f in funde if f.traeger == "sdf1"]
+pruefe("eine .txt mit #EXTM3U wird gefunden", namen == ["Senderliste.txt"],
+       repr(namen))
+pruefe("und sie laesst sich lesen",
+       stick.lesen(txt / "Senderliste.txt", ORT).startswith("#EXTM3U"))
+
+# Aber eben NUR dann. Auf einem Stick liegen Notizen, Anleitungen,
+# Lieferscheine - die sollen nicht als Senderliste angeboten werden.
+schreibe(txt / "notizen.txt", "Einkaufszettel\nMilch\nBrot\n")
+schreibe(txt / "liesmich.txt", "Diese CD enthaelt...\n")
+funde = stick.gefunden(ORT)
+namen = sorted(f.pfad.name for f in funde if f.traeger == "sdf1")
+pruefe("eine gewoehnliche .txt wird NICHT angeboten",
+       namen == ["Senderliste.txt"], repr(namen))
+
+# Eine Byte-Reihenfolge-Marke davor darf nicht stoeren: Windows-Editoren
+# setzen sie gern, und in diesem Projekt hat sie schon einmal Skripte
+# verdorben, die ueber eine PowerShell-Pipe gingen.
+mitmarke = txt / "mitmarke.txt"
+mitmarke.write_bytes(b"\xef\xbb\xbf" + LISTE.encode("utf-8"))
+funde = stick.gefunden(ORT)
+namen = sorted(f.pfad.name for f in funde if f.traeger == "sdf1")
+pruefe("eine .txt mit Byte-Reihenfolge-Marke auch",
+       "mitmarke.txt" in namen, repr(namen))
+
+# Eine .m3u wird weiterhin an der Endung geglaubt, auch wenn Unsinn
+# darin steht - wer sie so nennt, sagt damit, was sie ist.
+leer = stick_anlegen("sdg1")
+schreibe(leer / "kaputt.m3u", "das ist keine Playlist\n")
+funde = stick.gefunden(ORT)
+namen = [f.pfad.name for f in funde if f.traeger == "sdg1"]
+pruefe("eine .m3u wird an der Endung geglaubt", namen == ["kaputt.m3u"],
+       repr(namen))
+
+# Die Groesse wird VOR dem Inhalt geprueft - in eine zu grosse Datei
+# wird gar nicht erst hineingelesen.
+gross = stick_anlegen("sdh1")
+(gross / "riesig.txt").write_bytes(b"#EXTM3U" + b"x" * (stick.HOECHSTGROESSE + 10))
+funde = stick.gefunden(ORT)
+pruefe("eine zu grosse .txt bleibt draussen",
+       not [f for f in funde if f.traeger == "sdh1"],
+       repr([f.pfad.name for f in funde if f.traeger == "sdh1"]))
+
+pruefe("die bevorzugte Datei steht weiterhin vorn",
+       stick.gefunden(ORT)[0].bevorzugt is True,
+       stick.gefunden(ORT)[0].pfad.name)
 
 
 shutil.rmtree(ordner, ignore_errors=True)
