@@ -834,8 +834,34 @@ class ChannelStore:
         if self._scan_running:
             return {"error": "Prueflauf laeuft bereits"}
 
+        # Nur Sender mit einer Netzadresse.
+        #
+        # Antennen- und Kabelsender tragen "/dvb/..." - darauf laesst
+        # sich keine Anfrage stellen, _probe scheitert mit ValueError,
+        # und das steht in TRANSPORTFEHLER. Am 10.12.2026 kostete das
+        # doppelt:
+        #
+        #   69 Sender scheiterten am Transport, davon 49 Antennensender
+        #   die Nachfrage ist auf 25 gedeckelt - fuer die anderen 44
+        #   blieb nichts uebrig
+        #
+        # Acht private Sender standen danach zu Unrecht auf "tot", obwohl
+        # sie gemessen mit HTTP 200 antworteten. Und schlimmer: die 49
+        # verloren ihren Vermerk OHNE_TUNER, an dem dvb_einblenden() sie
+        # wiedererkennt. Ein spaeter angesteckter Tuner haette sie nicht
+        # zurueckgebracht.
+        #
+        # Ein Urteil, das ohne Messung feststeht, ist keines. Also wird
+        # gar nicht erst gefragt.
+        ohne_netz = [k for k in self.channels
+                     if not k.url.lower().startswith(("http://", "https://"))]
+        if ohne_netz:
+            log.info("%d Sender ohne Netzadresse werden uebersprungen "
+                     "(Antenne/Kabel)", len(ohne_netz))
+
         kanaele = [k for k in self.channels
-                   if not only_unknown or k.status == STATUS_UNKNOWN]
+                   if k.url.lower().startswith(("http://", "https://"))
+                   and (not only_unknown or k.status == STATUS_UNKNOWN)]
         if not kanaele:
             return {"ok": 0, "dead": 0, "duration": 0.0}
 
@@ -888,8 +914,20 @@ class ChannelStore:
                             on_progress(kanal, self._scan_done, self._scan_total)
                         except Exception:
                             pass
-        finally:
+        except BaseException:
+            # Nur bei einem Abbruch hier zuruecksetzen. Im Normalfall
+            # bleibt der Merker stehen, bis wirklich geschrieben ist -
+            # siehe unten.
             self._scan_running = False
+            raise
+
+        # ACHTUNG, DER MERKER STEHT NOCH AUF "LAEUFT".
+        #
+        # Er wurde frueher gleich hier zurueckgesetzt, und die Oberflaeche
+        # meldete "fertig", waehrend noch achtzig Sekunden Arbeit kamen:
+        # die Einzelnachfrage, die Sicherung und das Schreiben. Am
+        # 10.12.2026 habe ich deshalb das Ergebnis eines Laufs gesucht,
+        # den ich fuer beendet hielt - es gab ihn noch gar nicht.
 
         # --- Taugt das Ergebnis? -----------------------------------------
         #
@@ -927,6 +965,7 @@ class ChannelStore:
                            % (len(gescheitert), len(ergebnisse), lebt,
                               len(proben)))
                 log.warning("%s", meldung)
+                self._scan_running = False
                 return {"error": meldung, "leitung": True,
                         "duration": round(time.perf_counter() - begonnen, 1)}
 
@@ -998,6 +1037,9 @@ class ChannelStore:
             kanal.error = fehler
             kanal.checked = datetime.now().isoformat(timespec="seconds")
         self.save()
+        # Erst jetzt ist der Lauf wirklich vorbei: gemessen, nachgefragt,
+        # gesichert und geschrieben.
+        self._scan_running = False
 
         dauer = time.perf_counter() - begonnen
         lebendig = sum(1 for k in kanaele if k.status == STATUS_OK)
