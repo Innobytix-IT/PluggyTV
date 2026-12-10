@@ -137,26 +137,23 @@ aufloesung_richten() {
 # 09.12.2026 hat sie beim Versuch genau das getan und das Signal nach 53
 # Sekunden von selbst zurueckgeholt.
 #
-# DER VERFALL IST KEIN SCHMUCK. Ohne ihn waere eine vergessene
-# Markierung der Zustand, in dem die Box nie wieder von selbst ein Bild
-# zeigt - genau die Falle, in die der 640x480-Fehler vom 24.10.2026
-# schon einmal gelaufen ist. Nach zwoelf Stunden gilt sie nicht mehr und
-# wird weggeraeumt.
+# SIE VERFAELLT NICHT. Bis zum 10.12.2026 standen hier zwoelf Stunden,
+# als Vorsichtsmassnahme gegen eine vergessene Markierung. Die Massnahme
+# war schlechter als das, wogegen sie schuetzen sollte: der Anwender
+# schaltete um 22:50 aus, ging zur Arbeit, und um 10:50 lief die Frist
+# ab. Der Fernseher bekam wieder ein Signal, ohne dass jemand darum
+# gebeten hatte.
+#
+# Ueberfluessig ist sie ohnehin: die Ruhe endet, sobald jemand den Knopf
+# drueckt, und dafuer muss nur der Server laufen - nicht der Bildschirm.
+# Laeuft der Server nicht, hilft auch kein Verfall, denn dann nimmt
+# niemand den Knopf entgegen.
 #
 # Geschrieben wird sie von pluggytv/ruhe.py, gelesen nur hier.
 RUHEMARKE="$HOME/.pluggytv-ruhe"
-RUHE_HOECHSTENS=43200
 
 ruhe_gilt() {
-  [ -e "$RUHEMARKE" ] || return 1
-  gesetzt=$(stat -c %Y "$RUHEMARKE" 2>/dev/null || echo 0)
-  alter=$(( $(date +%s) - gesetzt ))
-  if [ "$alter" -lt "$RUHE_HOECHSTENS" ]; then
-    return 0
-  fi
-  echo "$(date '+%F %H:%M:%S') Ruhemarkierung nach ${alter}s verfallen"     >> "$HOME/bildschirm.log"
-  rm -f "$RUHEMARKE"
-  return 1
+  [ -e "$RUHEMARKE" ]
 }
 
 

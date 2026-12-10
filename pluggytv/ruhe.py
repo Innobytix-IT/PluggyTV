@@ -40,10 +40,32 @@ Ausgang wieder ein - dafuer ist sie gebaut, siehe den 640x480-Fehler vom
 zurueckgeholt und damit bewiesen, dass sie es ernst meint.
 
 Deshalb die Markierungsdatei: die Wache laesst den Bildschirm in Ruhe,
-solange sie liegt. Sie VERFAELLT nach HOECHSTENS_SEKUNDEN, und das ist
-kein Schmuck - ohne Verfall waere eine vergessene Markierung der
-Zustand, in dem die Box nie wieder von selbst ein Bild zeigt. Genau in
-diese Art Falle ist der 640x480-Fehler schon einmal gelaufen.
+solange sie liegt.
+
+SIE VERFAELLT NICHT, und das war sie bis zum 10.12.2026. Zwoelf Stunden
+standen darin, als Vorsichtsmassnahme gegen eine vergessene
+Markierung - gegen den Zustand, in dem die Box nie wieder von selbst
+ein Bild zeigt. In diese Art Falle war der 640x480-Fehler vom
+24.10.2026 schon einmal gelaufen.
+
+Die Massnahme hat sich als die schlechtere Haelfte herausgestellt. Der
+Anwender schaltete abends um 22:50 aus, ging zur Arbeit, und um 10:50
+lief die Frist ab:
+
+    10.12. 10:50:32  Ruhemarkierung nach 43203s verfallen
+    10.12. 10:50:32  DisplayPort-0 haengt dran, ist aber aus
+
+Der Fernseher bekam wieder ein Signal, ohne dass jemand darum gebeten
+hatte. Sein Urteil: "Der Verfall war nur eine Vorsichtsmassnahme gegen
+eine vergessene Markierung. Dann ist die Box morgens um zehn eben noch
+aus, und das ist ja auch richtig."
+
+Er hat recht, und die Vorsichtsmassnahme ist inzwischen ueberfluessig:
+die Ruhe endet, sobald jemand den Knopf drueckt, und dafuer muss nur
+der Server laufen - nicht der Bildschirm. Laeuft der Server nicht,
+hilft auch kein Verfall, denn dann nimmt niemand den Knopf entgegen.
+Selbst ein Neustart der Box aendert daran nichts: die Fernbedienung
+ist danach wieder da, und ein Druck genuegt.
 """
 
 from __future__ import annotations
@@ -64,9 +86,6 @@ log = logging.getLogger(__name__)
 #: Shell-Skript ist und dort "$HOME" kennt - nicht das Datenverzeichnis
 #: des Programms.
 MARKE = Path.home() / ".pluggytv-ruhe"
-
-#: Nach dieser Zeit gilt die Markierung nicht mehr.
-HOECHSTENS_SEKUNDEN = 12 * 3600
 
 _VERBUNDEN = re.compile(r"^(\S+) connected", re.MULTILINE)
 
@@ -92,22 +111,10 @@ def ausgaenge() -> list[str]:
 def gilt() -> bool:
     """Ist die Ruhe gerade in Kraft?
 
-    Eine verfallene Markierung wird dabei gleich weggeraeumt - sonst
-    bliebe sie liegen und niemand wuesste, ob sie noch etwas bedeutet.
+    Liegt die Markierung, gilt sie - ohne Ablaufdatum. Wie alt sie ist,
+    spielt keine Rolle: wer ausgeschaltet hat, hat ausgeschaltet.
     """
-    try:
-        alter = time.time() - MARKE.stat().st_mtime
-    except OSError:
-        return False
-    if alter < HOECHSTENS_SEKUNDEN:
-        return True
-    try:
-        MARKE.unlink()
-        log.info("Ruhemarkierung war %.1f Stunden alt und ist verfallen",
-                 alter / 3600)
-    except OSError:                                    # pragma: no cover
-        pass
-    return False
+    return MARKE.exists()
 
 
 def zustand() -> dict:
@@ -120,8 +127,7 @@ def zustand() -> dict:
         except OSError:                                # pragma: no cover
             pass
     return {"on": an, "seconds": seit, "available": verfuegbar(),
-            "outputs": ausgaenge(), "expires_in":
-                round(max(0.0, HOECHSTENS_SEKUNDEN - seit), 1) if an else 0.0}
+            "outputs": ausgaenge()}
 
 
 def _schalten(an_lassen: bool) -> tuple[int, str]:

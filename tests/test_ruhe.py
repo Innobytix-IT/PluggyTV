@@ -92,16 +92,17 @@ pruefe("ohne Datei keine Ruhe", ruhe.gilt() is False)
 ruhe.MARKE.write_text("x", encoding="utf-8")
 pruefe("frisch geschrieben gilt sie", ruhe.gilt() is True)
 
-alt = time.time() - ruhe.HOECHSTENS_SEKUNDEN - 60
-os.utime(ruhe.MARKE, (alt, alt))
-pruefe("verfallen gilt sie nicht mehr", ruhe.gilt() is False)
-pruefe("UND SIE WIRD WEGGERAEUMT", not ruhe.MARKE.exists(),
-       "sie liegt noch da")
-
-knapp = time.time() - ruhe.HOECHSTENS_SEKUNDEN + 120
-ruhe.MARKE.write_text("x", encoding="utf-8")
-os.utime(ruhe.MARKE, (knapp, knapp))
-pruefe("zwei Minuten davor gilt sie noch", ruhe.gilt() is True)
+# Bis zum 10.12.2026 verfiel sie nach zwoelf Stunden. Der Anwender
+# schaltete um 22:50 aus, ging zur Arbeit, und um 10:50 lief die Frist
+# ab - der Fernseher bekam wieder ein Signal, ohne dass jemand darum
+# gebeten hatte. Sein Urteil: "Dann ist die Box morgens um zehn eben
+# noch aus, und das ist ja auch richtig."
+for stunden in (13, 48, 24 * 14):
+    alt = time.time() - stunden * 3600
+    os.utime(ruhe.MARKE, (alt, alt))
+    pruefe("nach %d Stunden gilt sie immer noch" % stunden,
+           ruhe.gilt() is True)
+pruefe("und sie liegt auch noch da", ruhe.MARKE.exists())
 ruhe.MARKE.unlink()
 
 
@@ -120,7 +121,8 @@ pruefe("der angeschlossene Ausgang wird abgeschaltet",
 pruefe("der nicht angeschlossene wird nicht angefasst",
        all("HDMI-A-0" not in b for b in befehle), repr(befehle))
 pruefe("der Zustand meldet es", ruhe.zustand()["on"] is True)
-pruefe("mit Restzeit", 0 < ruhe.zustand()["expires_in"] <= ruhe.HOECHSTENS_SEKUNDEN)
+pruefe("und nennt keine Restzeit mehr",
+       "expires_in" not in ruhe.zustand(), str(ruhe.zustand()))
 
 
 # --- 3. Ausschalten der Ruhe -------------------------------------------
@@ -202,11 +204,20 @@ pruefe("so wie ruhe.py sie ablegt",
        and echte_marke.name == ".pluggytv-ruhe",
        str(echte_marke))
 
-treffer = re.search(r"RUHE_HOECHSTENS=(\d+)", skript)
-pruefe("der Verfall steht auch dort",
-       bool(treffer) and int(treffer.group(1)) == ruhe.HOECHSTENS_SEKUNDEN,
-       "%s gegen %s" % (treffer.group(1) if treffer else "-",
-                        ruhe.HOECHSTENS_SEKUNDEN))
+# Der Verfall ist auf BEIDEN Seiten verschwunden. Bliebe er in einer
+# haengen, waere das genau die Art Unterschied, die man erst ein
+# halbes Jahr spaeter bemerkt - an einem Fernseher, der morgens von
+# selbst angeht.
+pruefe("die Shell kennt keinen Verfall mehr",
+       "RUHE_HOECHSTENS" not in skript, "RUHE_HOECHSTENS steht noch drin")
+pruefe("und ruhe.py auch nicht",
+       not hasattr(ruhe, "HOECHSTENS_SEKUNDEN"))
+rumpf = skript[skript.index("ruhe_gilt() {"):]
+rumpf = rumpf[:rumpf.index("}") + 1]
+pruefe("die Shell fragt nur noch, ob die Datei da ist",
+       '[ -e "$RUHEMARKE" ]' in rumpf and "stat" not in rumpf
+       and "date" not in rumpf,
+       "ruhe_gilt lautet: " + " ".join(rumpf.split()))
 
 print()
 print("--- Wer die Markierung aendert, muss es nicht selbst melden ---")
@@ -226,8 +237,9 @@ print("--- Und die Shell-Wache ---")
 pruefe("die Wache fragt die Markierung, bevor sie einschaltet",
        re.search(r"ruhe_gilt \|\|\s*\{\s*bildschirm_einschalten", skript)
        is not None)
-pruefe("und sie raeumt eine verfallene Markierung weg",
-       "rm -f \"$RUHEMARKE\"" in skript)
+pruefe("und sonst nichts - sie raeumt sie nicht mehr weg",
+       'rm -f "$RUHEMARKE"' not in skript,
+       "die Shell loescht die Markierung noch")
 
 ruhe.subprocess.run = echt_run
 ruhe.shutil.which = echt_which
