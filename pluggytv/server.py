@@ -1659,6 +1659,54 @@ def create_app(config: Config,
 
     entflechter_modul.DER.melder = _entflechter_gestorben
 
+    def ruhewache() -> None:
+        """Aenderungen am Ruhezustand verkuenden, woher sie auch kommen.
+
+        Der Anwender am 10.12.2026: "mir ist heute nach der Arbeit
+        aufgefallen, dass die box wohl bereits eingeschaltet war auch
+        wenn sie nur ein schwarzes Bild zeigte."
+
+        Im Protokoll der Bildschirmwache stand der Grund:
+
+            10.12. 10:50:32  Ruhemarkierung nach 43203s verfallen
+            10.12. 10:50:32  DisplayPort-0 haengt dran, ist aber aus
+
+        Zwoelf Stunden nach dem Ausschalten lief die Verfallsfrist ab.
+        Die Wache raeumte die Markierung weg und schaltete das
+        Bildsignal wieder ein - aber die Portalseite erfuhr nichts und
+        blieb auf Ruhe stehen: Videobild ausgeblendet, Hintergrund
+        schwarz. Signal da, Box an, Bild schwarz. Das ist die Haelfte
+        eines Zustands, und die sieht aus wie ein Defekt.
+
+        Die Markierung ist gemeinsamer Besitz: der Server schreibt sie,
+        das Shell-Skript liest und raeumt sie, und von Hand loeschen
+        kann sie auch jemand. Wer sie aendert, kann also nicht jedes
+        Mal daran denken, es der Seite zu sagen. Deshalb sieht hier
+        jemand nach und sagt es - egal wer es war.
+
+        Faellt der Zustand auf "aus", wird ausserdem der Bildausgang
+        sicherheitshalber eingeschaltet. Die Bildschirmwache tut das
+        zwar binnen zehn Sekunden selbst, aber sie laeuft nur auf der
+        Box; beim Entwickeln auf dem Laptop gaebe es sie nicht.
+        """
+        zuletzt = ruhe_modul.gilt()
+        while True:
+            time.sleep(5.0)
+            try:
+                jetzt = ruhe_modul.gilt()
+            except Exception:                          # pragma: no cover
+                continue
+            if jetzt == zuletzt:
+                continue
+            zuletzt = jetzt
+            log.info("Ruhezustand von aussen geaendert: %s",
+                     "ein" if jetzt else "aus")
+            if not jetzt:
+                ruhe_modul.setzen(False)
+            tv.broadcast({"t": "ruhe-stand", "on": jetzt})
+
+    threading.Thread(target=ruhewache, name="ruhewache", daemon=True).start()
+
     # Erst hier starten: die Wache greift auf _liste_geaendert zu, und
     # das ist weiter unten definiert. Die erste Pruefung kaeme zwar erst
     # nach fuenf Minuten, aber auf diese Reihenfolge will ich mich nicht

@@ -184,6 +184,7 @@ print()
 print("--- Python schreibt, die Shell liest ---")
 skript = (WURZEL / "box" / "pluggytv-bildwache.sh").read_text(encoding="utf-8")
 start = (WURZEL / "box" / "pluggytv-start.sh").read_text(encoding="utf-8")
+start_py = (WURZEL / "pluggytv" / "server.py").read_text(encoding="utf-8")
 
 pruefe("die Wache kennt die Markierung ueberhaupt", "RUHEMARKE=" in skript)
 pruefe("und das Startskript ruft die Wache auf",
@@ -207,6 +208,21 @@ pruefe("der Verfall steht auch dort",
        "%s gegen %s" % (treffer.group(1) if treffer else "-",
                         ruhe.HOECHSTENS_SEKUNDEN))
 
+print()
+print("--- Wer die Markierung aendert, muss es nicht selbst melden ---")
+# Am 10.12.2026 lief die Verfallsfrist ab, die Bildschirmwache raeumte
+# die Markierung weg und schaltete ein - und die Portalseite blieb auf
+# Ruhe stehen. Signal da, Box an, Bild schwarz.
+pruefe("der Server sieht nach, ob sich der Zustand geaendert hat",
+       "def ruhewache" in start_py, "keine Ruhewache im Server")
+pruefe("und verkuendet die Aenderung",
+       'broadcast({"t": "ruhe-stand"' in start_py
+       or '"t": "ruhe-stand", "on": jetzt' in start_py)
+pruefe("die Wache laeuft als eigener Faden",
+       'name="ruhewache"' in start_py)
+
+print()
+print("--- Und die Shell-Wache ---")
 pruefe("die Wache fragt die Markierung, bevor sie einschaltet",
        re.search(r"ruhe_gilt \|\|\s*\{\s*bildschirm_einschalten", skript)
        is not None)
