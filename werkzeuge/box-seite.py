@@ -22,6 +22,20 @@ sich die Seite direkt befragen. Ein Websocket-Modul gibt es auf der Box
 nicht, deshalb steht der Klient hier zu Fuss: Handschlag, Rahmen, fertig.
 Das sind siebzig Zeilen und spart jedes Mal eine Fehlersuche.
 
+EINE FALLE BEIM UMSCHALTEN DER SEITE
+
+Ein Sprung, der sofort losgeht, kommt nicht an:
+
+    location.replace("/tv")                      wirkt NICHT
+    setTimeout(function(){ location.href = "/tv"; }, 200)    wirkt
+
+Der Grund: dieses Werkzeug schliesst den Draht, sobald der Ausdruck
+beantwortet ist, und Chrome bricht die gerade begonnene Navigation
+dann ab. Mit der kleinen Verzoegerung ist der Draht schon zu, wenn der
+Sprung beginnt. Gekostet hat mich das am 11.12.2026 drei Versuche, bei
+denen die Seite jedes Mal stehenblieb und nichts auf einen Fehler
+hindeutete.
+
 LAEUFT AUF DER BOX, nicht auf dem Arbeitsrechner:
 
     werkzeuge/box-ssh.sh 'python3 /tmp/box-seite.py zustand'
@@ -38,12 +52,26 @@ PORT = 9222
 
 
 def ziel_suchen() -> str:
-    """Die Adresse des Fensters finden, in dem das Portal laeuft."""
+    """Die Adresse des Fensters finden, in dem das Portal laeuft.
+
+    Steht etwas anderes auf dem Schirm - das Startbild, eine
+    Fehlerseite, ein leerer Reiter -, wird dieses Fenster genommen.
+    Vorher gab es dann gar keinen Zugang mehr zur Seite, und
+    ausgerechnet dann braucht man ihn: um nachzusehen, was da steht,
+    und um zurueck zum Portal zu schalten.
+    """
     with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json", timeout=5) as a:
-        for eintrag in json.load(a):
-            if eintrag.get("type") == "page" and "/tv" in eintrag.get("url", ""):
-                return eintrag["webSocketDebuggerUrl"]
-    raise SystemExit("Kein Portalfenster gefunden - laeuft der Kioskbrowser?")
+        eintraege = [e for e in json.load(a) if e.get("type") == "page"]
+    for eintrag in eintraege:
+        if "/tv" in eintrag.get("url", ""):
+            return eintrag["webSocketDebuggerUrl"]
+    for eintrag in eintraege:
+        # devtools:// ist das Entwicklerfenster, nicht die Seite.
+        if not eintrag.get("url", "").startswith("devtools://"):
+            print("Kein Portalfenster - nehme %s" % eintrag.get("url", "?")[:60],
+                  file=sys.stderr)
+            return eintrag["webSocketDebuggerUrl"]
+    raise SystemExit("Kein Fenster gefunden - laeuft der Kioskbrowser?")
 
 
 class Draht:

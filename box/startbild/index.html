@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>PluggyTV startet</title>
+<!--
+  Das Startbild der Box.
+
+  Nach ~/pluggytv-start/ auf die Box kopieren, samt pluggytv-logo.png.
+  Geoeffnet wird es von pluggytv-start.sh als erste Seite im Browser.
+
+  WARUM EINE EIGENE SEITE UND KEIN BILDBETRACHTER
+
+  Auf der Box ist keiner installiert - weder feh noch fbi noch
+  ImageMagick; nur xsetroot, und das kann keine Farbbilder. Einen dafuer
+  nachzuinstallieren hiesse, dem Produkt eine fuenfte Abhaengigkeit
+  aufzuladen, nur um vierzig Sekunden zu ueberbruecken.
+
+  Chrome ist ohnehin da. Bisher wartete das Startskript erst auf den
+  Server und startete den Browser danach - genau deshalb sah der
+  Zuschauer bis dahin einen leeren Schirm. Jetzt kommt Chrome sofort mit
+  dieser Seite hoch, und sie schaltet selbst weiter.
+
+  WARUM EIN BILD UND KEIN fetch()
+
+  Diese Seite liegt unter file://. Ein fetch() auf http://127.0.0.1:5000
+  waere eine Anfrage ueber Herkunftsgrenzen hinweg und wird vom Browser
+  abgewiesen, bevor sie den Server erreicht. Ein <img> darf das - laden
+  ist erlaubt, nur das Auslesen waere es nicht. Laedt das Sinnbild des
+  Servers, steht der Server.
+-->
+<style>
+  :root { color-scheme: dark; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #000;
+    /* Dieselbe Schrift wie im Portal, damit der Uebergang nicht
+       auffaellt. */
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4vh;
+    /* Der Fernseher schneidet am Rand gern etwas ab. Alles Wichtige
+       bleibt deshalb weit innen. */
+    padding: 6vh 6vw;
+    box-sizing: border-box;
+  }
+
+  img {
+    /* An der kleineren Kante ausgerichtet: so passt es auf einen
+       16:9-Fernseher ebenso wie auf einen hochkant gedrehten Schirm. */
+    width: min(46vh, 46vw);
+    height: auto;
+    /* Kein Nachschaerfen beim Hochskalieren - das Logo ist eine
+       Zeichnung, keine Fotografie. */
+    image-rendering: auto;
+  }
+
+  p {
+    margin: 0;
+    color: #8a8a8a;
+    font-size: min(3.2vh, 3.2vw);
+    letter-spacing: 0.04em;
+  }
+
+  /* Drei Punkte, die kommen und gehen. Kein Fortschrittsbalken: der
+     wuerde einen Fortschritt behaupten, den niemand kennt. */
+  .punkte::after {
+    content: "";
+    animation: punkte 1.8s steps(4, end) infinite;
+  }
+  @keyframes punkte {
+    0%   { content: ""; }
+    25%  { content: "."; }
+    50%  { content: ".."; }
+    75%  { content: "..."; }
+  }
+
+  #lange {
+    display: none;
+    color: #6a6a6a;
+    font-size: min(2.4vh, 2.4vw);
+    max-width: 60ch;
+    text-align: center;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+  <img src="pluggytv-logo.png" alt="PluggyTV">
+  <p><span class="punkte">startet</span></p>
+  <p id="lange"></p>
+
+<script>
+  "use strict";
+
+  var PORTAL  = "http://127.0.0.1:5000/tv";
+  // Eine kleine, feste Datei, die der Server ausliefert. Laedt sie,
+  // steht er. Das Portal selbst zu nehmen waere schwerer: eine Seite
+  // laesst sich nicht als Bild laden.
+  var SINNBILD = "http://127.0.0.1:5000/static/icons/favicon.png";
+
+  var ABSTAND  = 1000;     // zwischen zwei Versuchen
+  var GEDULDIG = 90;       // ab hier einen Hinweis zeigen, in Sekunden
+  var begonnen = Date.now();
+
+  // "?bleib" haelt die Seite stehen, statt weiterzuschalten.
+  //
+  // Sonst laesst sich das Startbild gar nicht ansehen: steht der Server
+  // schon, ist es nach einem Sekundenbruchteil wieder fort. Zum Pruefen
+  // nach einer Aenderung - und ohne die Box dafuer neu starten zu
+  // muessen - braucht es diesen Schalter.
+  var BLEIBEN = location.search.indexOf("bleib") >= 0;
+
+  function sekunden() {
+    return Math.round((Date.now() - begonnen) / 1000);
+  }
+
+  function nachsehen() {
+    var bild = new Image();
+    bild.onload = function () { location.replace(PORTAL); };
+    bild.onerror = function () {
+      if (sekunden() >= GEDULDIG) {
+        var hinweis = document.getElementById("lange");
+        hinweis.style.display = "block";
+        hinweis.textContent =
+          "Der Server braucht ungewoehnlich lange (" + sekunden() + " s). "
+          + "Das Einlesen der Programmdaten dauert auf dieser Box rund "
+          + "vierzig Sekunden; laenger als zwei Minuten sollte es nicht "
+          + "sein.";
+      }
+      setTimeout(nachsehen, ABSTAND);
+    };
+    // Der Zeitstempel verhindert, dass ein Fehlschlag aus dem
+    // Zwischenspeicher beantwortet wird.
+    bild.src = SINNBILD + "?t=" + Date.now();
+  }
+
+  if (!BLEIBEN) {
+    nachsehen();
+  }
+</script>
+</body>
+</html>

@@ -27,6 +27,12 @@
 # steht dahinter, der es wegklicken koennte.
 export LC_ALL=C
 PORTAL=http://127.0.0.1:5000/tv
+
+# Die erste Seite, die der Browser zeigt. Sie liegt oertlich, braucht
+# also keinen Server, und schaltet selbst zum Portal weiter, sobald der
+# antwortet. Fehlt sie, wird gleich das Portal genommen - dann ist der
+# Schirm beim Hochfahren eben wieder leer, aber nichts ist kaputt.
+STARTBILD="$HOME/pluggytv-start/index.html"
 PROFIL="$HOME/.pluggytv-chrome"
 
 # --- Bildschirm, dauerhaft --------------------------------------------------
@@ -103,14 +109,31 @@ ton_einrichten
   done
 ) &
 
-# --- Auf das Portal warten ------------------------------------------------
-for i in $(seq 1 180); do
-  [ "$(curl -s -o /dev/null -w %{http_code} --max-time 3 "$PORTAL")" = "200" ] && break
-  sleep 1
-done
-echo "Portal nach ${i} s erreichbar" >> "$HOME/pluggytv.log"
+# --- Auf das Portal warten --------------------------------------------
+#
+# Nur noch fuers Protokoll, und im Hintergrund. Frueher stand diese
+# Schleife VOR dem Browser, und genau deshalb sah der Zuschauer beim
+# Hochfahren einen leeren Schirm: das Einlesen der Programmdaten kostet
+# auf dieser Box rund vierzig Sekunden, und solange wurde gewartet.
+#
+# Gewartet wird jetzt im Startbild - siehe unten.
+(
+  for i in $(seq 1 180); do
+    [ "$(curl -s -o /dev/null -w %{http_code} --max-time 3 "$PORTAL")" = "200" ] && break
+    sleep 1
+  done
+  echo "Portal nach ${i} s erreichbar" >> "$HOME/pluggytv.log"
+) &
 
 # --- Browser, mit Wiederanlauf --------------------------------------------
+if [ -r "$STARTBILD" ]; then
+  ERSTE_SEITE="file://$STARTBILD"
+else
+  echo "Startbild fehlt ($STARTBILD) - starte gleich mit dem Portal" \
+    >> "$HOME/chrome.log"
+  ERSTE_SEITE="$PORTAL"
+fi
+
 while true; do
   # Absturzmarken aus dem letzten Lauf entfernen, sonst kommt die Frage
   # nach dem Wiederherstellen.
@@ -118,7 +141,7 @@ while true; do
     sed -i 's/"exit_type":"Crashed"/"exit_type":"Normal"/; s/"exited_cleanly":false/"exited_cleanly":true/' "$PROFIL/Default/Preferences"
   fi
 
-  google-chrome --kiosk --disable-lcd-text --force-device-scale-factor=1.5 --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required --remote-debugging-port=9222 --remote-allow-origins=* --enable-features=VaapiVideoDecodeLinuxGL,VaapiIgnoreDriverChecks --disable-features=Translate --disable-session-crashed-bubble --disable-infobars --ignore-gpu-blocklist --enable-zero-copy --user-data-dir="$PROFIL" "$PORTAL" >> "$HOME/chrome.log" 2>&1
+  google-chrome --kiosk --disable-lcd-text --force-device-scale-factor=1.5 --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required --remote-debugging-port=9222 --remote-allow-origins=* --enable-features=VaapiVideoDecodeLinuxGL,VaapiIgnoreDriverChecks --disable-features=Translate --disable-session-crashed-bubble --disable-infobars --ignore-gpu-blocklist --enable-zero-copy --user-data-dir="$PROFIL" "$ERSTE_SEITE" >> "$HOME/chrome.log" 2>&1
 
   echo "=== Browser beendet, Wiederanlauf in 3 s ===" >> "$HOME/chrome.log"
   sleep 3
