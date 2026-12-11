@@ -408,12 +408,33 @@
     if (weckLauf !== null) { clearTimeout(weckLauf); weckLauf = null; }
   }
 
+  // Wann ist der Schirm leer, und das Logo soll her?
+  //
+  // Gefragt wird nicht "spielt etwas?", sondern "ist ueberhaupt ein
+  // Bild da?". Wer von Hand anhaelt, sieht ein stehendes Bild - da
+  // waere ein Logo davor nur im Weg. Erst wenn gar kein Bild
+  // existiert, ist Platz dafuer.
+  function bildzustandPruefen() {
+    const q = video.getVideoPlaybackQuality
+      ? video.getVideoPlaybackQuality().totalVideoFrames : 0;
+    const hatStrom = Boolean(hls) || Boolean(video.getAttribute("src"));
+    const leer = !hatStrom || q === 0;
+    document.body.classList.toggle("kein-bild", leer && !schlaeft);
+  }
+
+  // Viermal in der Sekunde reicht: Es geht um Sekunden, nicht um
+  // Bildgenauigkeit, und ein Ereignis gibt es dafuer nicht - "das
+  // Videoelement hat sein erstes Bild" meldet der Browser nicht
+  // zuverlaessig, wenn die Dekodierung in der Grafikkarte sitzt.
+  setInterval(bildzustandPruefen, 250);
+
   function bildAnhalten() {
     generation += 1;            // spaete Antworten laufen ins Leere
     if (hls) { hls.destroy(); hls = null; }
     video.pause();
     video.removeAttribute("src");
     video.load();
+    bildzustandPruefen();   // sofort, nicht erst beim naechsten Takt
   }
 
   function ruheAnwenden(an) {

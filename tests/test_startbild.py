@@ -103,25 +103,56 @@ print()
 print("Das Logo im Portal")
 css = WEB / "static" / "css" / "tv.css"
 inhalt = css.read_text(encoding="utf-8") if css.is_file() else ""
-treffer = re.search(r'#stage\s*\{[^}]*url\("([^"]+)"\)', inhalt, re.S)
-pruefe("die Buehne zeigt ein Logo", treffer is not None)
-if treffer:
-    quelle = treffer.group(1)
-    # ../icons/logo-512.png, gerechnet ab static/css/
-    pruefe("  und die Datei gibt es",
-           (css.parent / quelle).resolve().is_file(),
-           str((css.parent / quelle)))
+vorlage = (WEB / "templates" / "tv.html").read_text(encoding="utf-8")
 
-pruefe("das Videoelement ist durchsichtig",
-       re.search(r'#player\s*\{[^}]*background:\s*transparent', inhalt, re.S)
-       is not None,
-       "sonst liegt ein schwarzes Rechteck ueber dem Logo")
+# Der erste Versuch legte das Logo als Hintergrundbild unter die
+# Buehne. Das konnte nicht funktionieren: Chrome legt das Videobild
+# mit Hardware-Dekodierung auf eine eigene Ebene der Grafikkarte und
+# stanzt dafuer ein Loch in die Seite. Was dahinter liegt, sieht
+# niemand - der Zuschauer sah grau. Nachgewiesen am 11.12.2026 mit
+# einem roten Rechteck UEBER dem Video: sofort sichtbar, waehrend das
+# Logo dahinter nie erschien.
+pruefe("das Logo haengt VOR dem Video, nicht dahinter",
+       'id="weckbild"' in vorlage, "in tv.html fehlt das Schild")
+pruefe("  das Videoelement steht davor in der Vorlage",
+       vorlage.find('id="player"') < vorlage.find('id="weckbild"'),
+       "sonst liegt das Schild im Stapel darunter")
+pruefe("  die Buehne traegt KEIN Logo mehr im Hintergrund",
+       re.search(r'#stage\s*\{[^}]*url\(', inhalt, re.S) is None,
+       "das war der Versuch, der am Loch im Bild scheiterte")
+
+treffer = re.search(r'#weckbild\s*\{[^}]*z-index:\s*(\d+)', inhalt, re.S)
+pruefe("das Schild liegt ueber dem Video", treffer is not None)
+if treffer:
+    pruefe("  aber unter Sendername und Verbindungspunkt",
+           int(treffer.group(1)) < 2, "z-index " + treffer.group(1))
+
+pruefe("es erscheint, wenn kein Bild da ist",
+       "body.kein-bild #weckbild" in inhalt)
+pruefe("und in der Ruhe gerade nicht",
+       "body.ruhe #weckbild { display: none; }" in inhalt,
+       "ein wartendes Logo waere das Gegenteil von aus")
+
+quelle = re.search(r'id="weckbild"[\s\S]{0,400}?logo-(\d+)\.png', vorlage)
+pruefe("im Schild haengt wirklich ein Logo", quelle is not None)
+if quelle:
+    pruefe("  und die Datei gibt es",
+           (WEB / "static" / "icons" / ("logo-%s.png" % quelle.group(1))).is_file())
+
 pruefe("in der Ruhe bleibt der Schirm schwarz",
        re.search(r'body\.ruhe\s+#stage\s*\{[^}]*background:\s*#000',
                  inhalt, re.S) is not None,
        "ein wartendes Logo waere das Gegenteil von aus")
 pruefe("der Begruessungstext liegt nicht auf dem Logo",
        re.search(r'#idle\s*\{[^}]*bottom:', inhalt, re.S) is not None)
+
+js_p = WEB / "static" / "js" / "tv.js"
+js0 = js_p.read_text(encoding="utf-8")
+pruefe("ein Waechter schaltet das Schild",
+       "bildzustandPruefen" in js0 and "setInterval(bildzustandPruefen" in js0)
+pruefe("  ein stehendes Bild gilt nicht als leerer Schirm",
+       "const leer = !hatStrom || q === 0;" in js0,
+       "sonst laege das Logo ueber dem Bild, wenn jemand anhaelt")
 
 print()
 print("Das Logo beim Ein- und Ausschalten")

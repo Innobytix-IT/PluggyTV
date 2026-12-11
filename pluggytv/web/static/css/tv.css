@@ -71,13 +71,13 @@ body.portal .sheet {
 #stage {
   flex: 1;
   min-width: 0;
-  /* Das Logo liegt HINTER dem Videobild und braucht kein einziges
-     Zeichen JavaScript: es ist sichtbar, wann immer das Videoelement
-     nichts malt - beim Hochfahren, beim Senderwechsel, nach dem
-     Einschalten aus der Ruhe. Kommen Bilder, verschwindet es von
-     selbst. */
-  background: #000 url("../icons/logo-512.png") no-repeat center;
-  background-size: min(34vh, 34vw);
+  /* Schlicht schwarz.
+     Hier stand bis zum 11.12.2026 das Logo als Hintergrundbild - der
+     erste Versuch, und er konnte nicht funktionieren: Chrome legt das
+     Videobild auf eine eigene Ebene der Grafikkarte und stanzt dafuer
+     ein Loch in die Seite. Was dahinter liegt, sieht niemand. Das
+     Logo haengt jetzt in #weckbild, VOR dem Video. */
+  background: #000;
   position: relative;
   display: flex;
   align-items: center;
@@ -94,6 +94,34 @@ body.portal .sheet {
      dann, wenn ein Lebenszeichen am meisten wert ist. */
   background: transparent;
   display: block;
+}
+
+/* Das Logo, solange kein Bild da ist: beim Hochfahren, beim
+   Senderwechsel, beim Aufwachen aus der Ruhe.
+
+   z-index 1 setzt es ueber das Videoelement (das keinen eigenen hat),
+   aber unter alles ab 2 - Sendername, Verbindungspunkt und
+   Aufnahmeanzeige bleiben also lesbar.
+
+   Nebenwirkung, und zwar eine erwuenschte: Solange dieses Schild
+   sichtbar ist, ueberlappt es das Video, und Chrome kann es nicht mehr
+   auf eine eigene Ebene der Grafikkarte legen. Genau diese Ebene war
+   der Grund, warum ein Logo HINTER dem Video nie zu sehen war. */
+#weckbild {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  z-index: 1;
+}
+body.kein-bild #weckbild { display: flex; }
+/* In der Ruhe nicht: der Schirm soll aus aussehen, nicht wartend. */
+body.ruhe #weckbild { display: none; }
+#weckbild img {
+  width: min(34vh, 34vw);
+  height: auto;
 }
 
 #idle {

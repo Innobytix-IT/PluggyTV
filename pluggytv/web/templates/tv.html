@@ -90,6 +90,20 @@
          von selbst aus, wenn eine Weile nichts passiert. -->
     <video id="player" playsinline controls></video>
 
+    <!-- Das Logo, wenn gerade kein Bild da ist.
+
+         Es MUSS vor dem Video liegen, nicht dahinter. Am 11.12.2026 am
+         Geraet gelernt: Mit Hardware-Dekodierung legt Chrome das
+         Videobild auf eine eigene Ebene der Grafikkarte und stanzt
+         dafuer ein Loch in die Seite. Alles hinter dem Videoelement -
+         auch ein Hintergrundbild der Buehne - ist dann unsichtbar; der
+         Zuschauer sieht dort grau. Bewiesen hat es ein rotes Rechteck
+         UEBER dem Video: das war sofort zu sehen, waehrend das Logo
+         dahinter nie erschien. -->
+    <div id="weckbild" aria-hidden="true">
+      <img src="{{ url_for('static', filename='icons/logo-512.png') }}" alt="">
+    </div>
+
     <div id="idle">
       <h1>TV-Portal bereit</h1>
       <p>Senderwahl am Handy im Reiter &#128225; &ndash; oder rechts in der Liste.</p>
