@@ -121,11 +121,22 @@ pruefe("  die Buehne traegt KEIN Logo mehr im Hintergrund",
        re.search(r'#stage\s*\{[^}]*url\(', inhalt, re.S) is None,
        "das war der Versuch, der am Loch im Bild scheiterte")
 
+# Sendername, Verbindungspunkt und Begruessung haben "z-index: auto".
+# Eine Zahl schlaegt jedes auto, egal an welcher Stelle in der Vorlage -
+# mit z-index 1 verdeckte das Schild sie alle, auch die Meldung
+# "Sender liefert kein Bild". Bei 0 entscheidet die Reihenfolge, und die
+# stimmt.
 treffer = re.search(r'#weckbild\s*\{[^}]*z-index:\s*(\d+)', inhalt, re.S)
-pruefe("das Schild liegt ueber dem Video", treffer is not None)
+pruefe("das Schild hat einen Rang", treffer is not None)
 if treffer:
-    pruefe("  aber unter Sendername und Verbindungspunkt",
-           int(treffer.group(1)) < 2, "z-index " + treffer.group(1))
+    pruefe("  und zwar 0, nicht hoeher",
+           treffer.group(1) == "0",
+           "z-index " + treffer.group(1) + " verdeckt Sendername und Hinweise")
+for nachbar in ("idle", "overlay", "linkstate"):
+    stelle = vorlage.find('id="%s"' % nachbar)
+    pruefe("  %s steht in der Vorlage nach dem Schild" % nachbar,
+           stelle > vorlage.find('id="weckbild"') and stelle > 0,
+           "bei gleichem Rang entscheidet die Reihenfolge")
 
 pruefe("es erscheint, wenn kein Bild da ist",
        "body.kein-bild #weckbild" in inhalt)

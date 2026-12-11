@@ -99,9 +99,19 @@ body.portal .sheet {
 /* Das Logo, solange kein Bild da ist: beim Hochfahren, beim
    Senderwechsel, beim Aufwachen aus der Ruhe.
 
-   z-index 1 setzt es ueber das Videoelement (das keinen eigenen hat),
-   aber unter alles ab 2 - Sendername, Verbindungspunkt und
-   Aufnahmeanzeige bleiben also lesbar.
+   z-index 0, nicht 1, und das ist der ganze Trick:
+
+   Das Videoelement ist nicht positioniert und wird deshalb FRUEHER
+   gemalt als jedes positionierte Element - das Schild liegt also
+   darueber. Sendername (#overlay), Verbindungspunkt (#linkstate) und
+   Begruessung (#idle) haben dagegen "z-index: auto" und stehen in der
+   Vorlage WEITER UNTEN; bei gleichem Rang entscheidet die Reihenfolge,
+   also liegen sie ueber dem Schild und bleiben lesbar.
+
+   Mit z-index 1 war genau das kaputt: eine Zahl schlaegt jedes "auto",
+   egal an welcher Stelle. Dann verdeckte das Logo auch die Meldung
+   "Sender liefert kein Bild" - ausgerechnet die, die man braucht, wenn
+   das Logo stehenbleibt.
 
    Nebenwirkung, und zwar eine erwuenschte: Solange dieses Schild
    sichtbar ist, ueberlappt es das Video, und Chrome kann es nicht mehr
@@ -114,7 +124,7 @@ body.portal .sheet {
   align-items: center;
   justify-content: center;
   background: #000;
-  z-index: 1;
+  z-index: 0;
 }
 body.kein-bild #weckbild { display: flex; }
 /* In der Ruhe nicht: der Schirm soll aus aussehen, nicht wartend. */
