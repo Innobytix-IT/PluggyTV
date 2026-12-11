@@ -254,6 +254,7 @@
       } catch (err) { return; }
 
       this.funde = daten.found || [];
+      this.standPruefen();
       const zeile = $("#stick-open");
       if (!this.funde.length) {
         zeile.style.display = "none";
@@ -265,13 +266,21 @@
       zeile.style.display = "";
       $("#stick-unterzeile").textContent = this.funde.length > 1
         ? this.funde.length + " Dateien gefunden"
-        : erster.name + (erster.sender ? " - " + erster.sender + " Sender" : "");
+        : erster.name + (erster.art === "quellen"
+            ? " - Quellenliste, " + (erster.quellen || 0) + " Seiten"
+            : (erster.sender ? " - " + erster.sender + " Sender" : ""));
 
       // Nur einmal je Datentraeger melden, nicht alle acht Sekunden.
       const kennung = this.funde.map((f) => f.traeger + "/" + f.name).join("|");
       if (kennung !== this.gemeldet) {
         this.gemeldet = kennung;
-        toast("Neue Senderdatei erkannt");
+        // Auch hier beim Namen nennen: wer eine Quellenliste ansteckt,
+        // soll nicht "Senderdatei" lesen und etwas anderes erwarten.
+        const arten = new Set(this.funde.map((f) => f.art || "sender"));
+        toast(arten.has("quellen") && arten.size === 1
+          ? "Quellenliste erkannt"
+          : (arten.size > 1 ? "Sender- und Quellenliste erkannt"
+                            : "Neue Senderdatei erkannt"));
       }
     },
 
@@ -283,8 +292,24 @@
          Liste dieselben 16 Sender mit zehn Minuten Versatz; die Namen
          sahen richtig aus, die Adressen waren die schlechteren. */
       const v = fund.vergleich;
+      const quellen = fund.art === "quellen";
       let unten;
-      if (fund.sender === null) {
+      if (quellen) {
+        // Eine Quellenliste zaehlt SEITEN, keine Sender. Dieselben
+        // Zahlen mit denselben Woertern wie bei einer Senderliste zu
+        // zeigen waere die sicherste Art, beides zu verwechseln.
+        if (v) {
+          const t = [];
+          if (v.neu && v.neu.length) t.push(v.neu.length + " neue Seiten");
+          if (v.bekannt && v.bekannt.length) t.push(v.bekannt.length + " schon bekannt");
+          if (v.wegfallend && v.wegfallend.length) {
+            t.push("bei Ersetzen weg: " + v.wegfallend.length);
+          }
+          unten = t.length ? t.join(" · ") : "nichts zu ändern";
+        } else {
+          unten = (fund.quellen || 0) + " Seiten";
+        }
+      } else if (fund.sender === null) {
         unten = "nicht lesbar";
       } else if (v) {
         const t = [];
@@ -298,8 +323,14 @@
         unten = fund.sender + " Sender: " + (fund.namen || []).join(", ");
       }
       unten += " · " + fund.traeger;
+      // Die Art steht VOR dem Dateinamen, nicht hinter den Zahlen:
+      // Der Anwender soll sie sehen, bevor er den Namen liest.
+      const marke = quellen
+        ? '<b class="art art-quellen">Quellenliste</b> '
+        : '<b class="art art-sender">Senderliste</b> ';
       knopf.innerHTML = '<span class="sym">' +
-        (fund.bevorzugt ? "★" : "▸") + "</span><span>" + fund.name +
+        (quellen ? "⌕" : (fund.bevorzugt ? "★" : "▸")) + "</span><span>" +
+        marke + fund.name +
         '<span class="sub">' + unten + "</span></span>";
       knopf.addEventListener("click", () => {
         this.gewaehlt = fund;
@@ -315,6 +346,18 @@
         feld.appendChild(
           this.zeile(f, this.gewaehlt && f.pfad === this.gewaehlt.pfad));
       });
+      this.artAnzeigen();
+    },
+
+    // Titel, Hinweis und Knoepfe richten sich nach dem, was gewaehlt ist.
+    artAnzeigen() {
+      const quellen = Boolean(this.gewaehlt && this.gewaehlt.art === "quellen");
+      $("#stick-titel").textContent = quellen
+        ? "Quellenliste übernehmen"
+        : "Sender einlesen";
+      $("#stick-hinweis-sender").style.display = quellen ? "none" : "";
+      $("#stick-hinweis-quellen").style.display = quellen ? "" : "none";
+      $("#stick-suchzeile").style.display = quellen ? "" : "none";
     },
 
     oeffnen() {
@@ -325,6 +368,62 @@
     },
 
     schliessen() { $("#stick-sheet").classList.remove("open"); },
+
+    // Liegt eine Quellenliste auf der Box, laesst sie sich jederzeit
+    // erneut abarbeiten - ohne Stick. Genau das ist der Fall, der im
+    // Alltag haeufiger vorkommt als der erste Import: Am 11.12.2026 war
+    // wer.hopslan.com ueber Nacht eine geparkte Domain, und alle
+    // sechzehn privaten Sender waren tot. Die Quellenliste hatte sich
+    // dabei nicht geaendert, nur das, was hinter ihr liegt.
+    async standPruefen() {
+      let daten;
+      try {
+        const antwort = await fetch("/api/quellen", { credentials: "same-origin" });
+        if (!antwort.ok) return;
+        daten = await antwort.json();
+      } catch (err) { return; }
+      const zeile = $("#quellen-open");
+      if (!zeile) return;
+      if (!daten.count) { zeile.style.display = "none"; return; }
+      zeile.style.display = "";
+      $("#quellen-unterzeile").textContent =
+        daten.count + " Seiten" + (daten.running ? " – Suche läuft" : "");
+    },
+
+    async suchen() {
+      let daten;
+      try {
+        const antwort = await fetch("/api/quellen/suchen", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" }, body: "{}",
+        });
+        daten = await antwort.json();
+      } catch (err) {
+        toast("Suche konnte nicht starten");
+        return;
+      }
+      if (!daten.ok) { toast(daten.error || "Suche konnte nicht starten"); return; }
+      this.schliessen();
+      toast(daten.total + " Seiten werden abgesucht…");
+    },
+
+    // Fortschritt kommt ueber die WebSocket-Verbindung, Seite fuer
+    // Seite. Ueber Mobilfunk dauert das pro Seite Sekunden - ohne
+    // Rueckmeldung sieht das aus, als sei nichts passiert.
+    fortschritt(msg) {
+      if (msg.phase === "progress") {
+        toast(msg.done + "/" + msg.total + ": " + msg.quelle + " – " +
+              (msg.gefunden ? ("gefunden: " + msg.name) : (msg.fehler || "nichts")));
+        return;
+      }
+      if (msg.phase !== "done") return;
+      if (msg.fehler) { toast("Suche abgebrochen: " + msg.fehler); return; }
+      const t = ["Suche fertig: " + msg.gefunden + " von " + msg.total + " Seiten"];
+      if (msg.erneuert) t.push(msg.erneuert + " Adressen erneuert");
+      if (msg.neu) t.push(msg.neu + " neu");
+      if (msg.ohne_fund) t.push(msg.ohne_fund + " ohne Fund");
+      toast(t.join(", "));
+    },
 
     async einlesen(ersetzen) {
       if (!this.gewaehlt) { toast("Keine Datei gewaehlt"); return; }
@@ -343,11 +442,29 @@
         toast("Einlesen fehlgeschlagen");
         return;
       }
-      this.schliessen();
+      if (daten.art !== "quellen") this.schliessen();
       if (!daten.ok) {
         toast(daten.error || "Einlesen fehlgeschlagen");
         return;
       }
+      if (daten.art === "quellen") {
+        // Eine Quellenliste hat nichts eingelesen, sondern eine Aufgabe
+        // abgelegt. Das muss die Meldung auch sagen - sonst sucht der
+        // Anwender die neuen Sender in der Liste und findet keine.
+        const q = [];
+        if (daten.neu && daten.neu.length) q.push(daten.neu.length + " neue Seiten");
+        if (daten.bekannt && daten.bekannt.length) q.push(daten.bekannt.length + " schon bekannt");
+        if (daten.entfernt) q.push(daten.entfernt + " entfernt");
+        q.push("jetzt " + daten.nachher + " Seiten");
+        toast(name + ": " + q.join(", "));
+        // Und gleich losgehen. So hat der Anwender es beschrieben:
+        // "nach dem automatischen kopiervorgang, startet dann
+        // automatisch das crawler-tool". Der Knopf bleibt trotzdem -
+        // fuer den zweiten Durchlauf, wenn ein Anbieter umgezogen ist.
+        await this.suchen();
+        return;
+      }
+
       /* Zahlen fuer das, was sich geaendert hat - Namen fuer das, was
          verschwunden ist. Wer BILD TV verliert, soll lesen koennen, dass
          es BILD TV war, und nicht "1 entfernt". */
@@ -371,6 +488,10 @@
       $("#stick-cancel").addEventListener("click", () => this.schliessen());
       $("#stick-ergaenzen").addEventListener("click", () => this.einlesen(false));
       $("#stick-ersetzen").addEventListener("click", () => this.einlesen(true));
+      $("#stick-suchen").addEventListener("click", () => this.suchen());
+      const q = $("#quellen-open");
+      if (q) q.addEventListener("click", () => { Menu.close(); this.suchen(); });
+      this.standPruefen();
       $("#stick-sheet").addEventListener("click", (e) => {
         if (e.target.id === "stick-sheet") this.schliessen();
       });
@@ -714,6 +835,9 @@
           break;
         case "dvb-scan":
           UI.dvbProgress(msg);
+          break;
+        case "quellensuche":
+          Stick.fortschritt(msg);
           break;
         case "video":
           document.body.classList.toggle("no-video", !msg.on);

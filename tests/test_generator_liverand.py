@@ -77,7 +77,8 @@ class Werkzeug:
 
 
 gefragt: list[str] = []
-echt_get = generator.requests.get
+from pluggytv import crawler        # dieselbe Logik wie die Box
+echt_get = crawler._holen
 
 
 def antwortet(code=200, text="#EXTM3U\n#EXT-X-STREAM-INF:X\nv.m3u8\n"):
@@ -85,6 +86,12 @@ def antwortet(code=200, text="#EXTM3U\n#EXT-X-STREAM-INF:X\nv.m3u8\n"):
         gefragt.append(url)
         return Antwort(code, text)
     return stub
+
+
+# Seit dem 11.12.2026 steht die Regel in pluggytv/crawler.py, damit die
+# Box und das Werkzeug dieselbe benutzen. Geprueft wird hier weiter
+# ueber das Werkzeug: Es soll den Tausch naemlich auch MELDEN, und das
+# ist seine eigene Zutat.
 
 
 REWIND = "https://beispiel.invalid/RTL0/rewind-600.m3u8"
@@ -95,7 +102,7 @@ INDEX = "https://beispiel.invalid/RTL0/index.m3u8"
 print("--- Neben der versetzten Adresse liegt der Live-Rand ---")
 gefragt.clear()
 w = Werkzeug()
-generator.requests.get = antwortet()
+crawler._holen = antwortet()
 ergebnis = w._live_rand(REWIND)
 
 pruefe("index.m3u8 im selben Pfad wird angefragt", gefragt == [INDEX],
@@ -110,7 +117,7 @@ print()
 print("--- Kein Live-Rand vorhanden ---")
 gefragt.clear()
 w = Werkzeug()
-generator.requests.get = antwortet(code=404, text="Not Found")
+crawler._holen = antwortet(code=404, text="Not Found")
 ergebnis = w._live_rand(REWIND)
 pruefe("bei 404 bleibt die gefundene Adresse", ergebnis == REWIND,
        repr(ergebnis))
@@ -118,7 +125,7 @@ pruefe("und nichts wird gemeldet", not w.protokoll, repr(w.protokoll))
 
 gefragt.clear()
 w = Werkzeug()
-generator.requests.get = antwortet(code=200, text="<html>Fehlerseite</html>")
+crawler._holen = antwortet(code=200, text="<html>Fehlerseite</html>")
 pruefe("HTTP 200 ohne Playlist zaehlt nicht", w._live_rand(REWIND) == REWIND)
 
 
@@ -128,10 +135,10 @@ print("--- Die Anfrage schlaegt fehl ---")
 
 
 def wirft(url, **_k):
-    raise generator.requests.RequestException("kein Netz")
+    raise OSError("kein Netz")
 
 
-generator.requests.get = wirft
+crawler._holen = wirft
 w = Werkzeug()
 pruefe("ein Netzfehler laesst die Adresse stehen",
        w._live_rand(REWIND) == REWIND)
@@ -141,7 +148,7 @@ pruefe("ein Netzfehler laesst die Adresse stehen",
 print()
 print("--- Die Adresse endet bereits auf index.m3u8 ---")
 gefragt.clear()
-generator.requests.get = antwortet()
+crawler._holen = antwortet()
 w = Werkzeug()
 ergebnis = w._live_rand(INDEX)
 pruefe("sie bleibt unveraendert", ergebnis == INDEX, repr(ergebnis))
@@ -164,13 +171,13 @@ for quelle, erwartet in [
     ("https://a.invalid/X/playlist.m3u8", "https://a.invalid/X/index.m3u8"),
 ]:
     gefragt.clear()
-    generator.requests.get = antwortet()
+    crawler._holen = antwortet()
     Werkzeug()._live_rand(quelle)
     pruefe("aus %s" % quelle.rsplit("/", 1)[-1],
            gefragt == [erwartet], repr(gefragt))
 
 
-generator.requests.get = echt_get
+crawler._holen = echt_get
 
 if fehler:
     print()

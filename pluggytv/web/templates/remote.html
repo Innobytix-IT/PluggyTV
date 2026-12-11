@@ -275,6 +275,15 @@
            Senderdatei liegt. Steht ganz oben: wer gerade einen Stick
            eingesteckt hat, sucht genau diesen Eintrag und keinen
            anderen. Eingeschaltet wird die Zeile von Stick.pruefen(). -->
+      <!-- Liegt eine Quellenliste auf der Box, laesst sie sich jederzeit
+           erneut abarbeiten - auch ohne Stick. Der haeufigere Fall im
+           Alltag: die Liste stimmt noch, aber der Anbieter ist
+           umgezogen. -->
+      <button class="appact" id="quellen-open" style="display:none">
+        <span class="sym">&#8981;</span>
+        <span>Sender suchen<span class="sub" id="quellen-unterzeile">Quellenliste</span></span>
+      </button>
+
       <button class="appact" id="stick-open" style="display:none">
         <span class="sym">&#128190;</span>
         <span>Sender einlesen<span class="sub" id="stick-unterzeile">Datentr&auml;ger erkannt</span></span>
@@ -347,9 +356,19 @@
        kippt, waere keine Erleichterung, sondern eine Zumutung. -->
   <div id="stick-sheet" class="sheet">
     <div class="sheet-inner">
-      <h2>Sender einlesen</h2>
+      <h2 id="stick-titel">Vom Datentr&auml;ger einlesen</h2>
       <div id="stick-liste"></div>
-      <div class="hint">
+
+      <!-- Zwei verschiedene Dinge koennen auf einem Stick liegen, und
+           der Anwender muss sehen, welches er gerade in der Hand hat:
+
+             Senderliste   fertige Sender, sofort spielbar
+             Quellenliste  Seiten, die erst abgesucht werden muessen
+
+           Der Hinweistext wechselt deshalb mit der Auswahl. Beide
+           Arten mit demselben Satz zu erklaeren hiesse, keinen von
+           beiden zu erklaeren. -->
+      <div class="hint" id="stick-hinweis-sender">
         <b>Erg&auml;nzen</b> gibt vorhandenen Sendern die neue Adresse und
         f&uuml;gt neue hinzu. Favoriten, Reihenfolge und Programmzuordnung
         bleiben dabei stehen. <b>Ersetzen</b> macht dasselbe und entfernt
@@ -357,9 +376,20 @@
         nicht mehr stehen &ndash; welche das waren, steht danach in der
         Meldung.
       </div>
+      <div class="hint" id="stick-hinweis-quellen" style="display:none">
+        Das ist eine <b>Quellenliste</b>: Seitenadressen, auf denen die Box
+        selbst nach einem Strom sucht &ndash; noch keine Sender.
+        <b>Erg&auml;nzen</b> h&auml;ngt die neuen Adressen an die
+        vorhandenen an, <b>Ersetzen</b> l&auml;sst nur noch gelten, was auf
+        dem Datentr&auml;ger steht. Gesucht wird erst danach, mit
+        <b>Jetzt suchen</b> &ndash; das dauert etwa zehn Sekunden je Seite.
+      </div>
       <div class="sheet-buttons">
         <button class="btn btn-ok" id="stick-ergaenzen">Erg&auml;nzen</button>
         <button class="btn btn-danger" id="stick-ersetzen">Ersetzen</button>
+      </div>
+      <div class="sheet-buttons" id="stick-suchzeile" style="display:none">
+        <button class="btn btn-ok" id="stick-suchen">Jetzt suchen</button>
       </div>
       <div class="sheet-buttons">
         <button class="btn" id="stick-cancel">Schlie&szlig;en</button>

@@ -1,59 +1,26 @@
 import os
+import pathlib
 import re
+import sys
 import threading
 from urllib.parse import urlparse
-import requests
+
+# Die Suchlogik liegt in pluggytv/crawler.py - dieselbe Fassung, die
+# auch die Box benutzt, wenn sie eine Quellenliste vom USB-Stick
+# abarbeitet. Zwei Abschriften waeren die sicherste Art, sie
+# auseinanderlaufen zu lassen.
+#
+# Das Werkzeug wird als "python werkzeuge/m3u8-listen-generator.py"
+# gestartet; dann liegt der Projektordner nicht im Suchpfad.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from pluggytv import crawler            # noqa: E402
+from pluggytv.crawler import HEADERS, NAME_MAPPING   # noqa: E402,F401
 
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 
-# Standard-Browser-Header gegen simple Bot-Filter
-HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/120.0.0.0 Safari/537.36"
-    )
-}
 
-# Welcher Sendername zu welcher Adresse gehoert.
-#
-# Ohne Eintrag nimmt _get_channel_name() den Seitentitel und schneidet
-# ihn am ersten Bindestrich ab. Das ergab am 07.12.2026 Namen wie
-# "RTL Live Stream Kostenlos Ohne Anmeldung" - und aus "N-TV Live
-# Stream..." wurde schlicht "N". Solche Namen passen auf keinen Eintrag
-# der Senderliste: Beim Einlesen entstuenden Dubletten statt
-# Aktualisierungen.
-#
-# DIE REIHENFOLGE ZAEHLT. Geprueft wird mit "Schluessel kommt in der
-# Adresse vor", und der erste Treffer gewinnt. "rtl-live" steckt auch in
-# "super-rtl-live" - der laengere Schluessel muss deshalb oben stehen.
-# Dasselbe gilt fuer kabel-1 / kabel-1-doku.
-NAME_MAPPING = {
-    # Erst die langen, sonst schnappt der kuerzere zu.
-    "super-rtl-live": "SUPER RTL",
-    "rtl-nitro-tv": "RTL NITRO",
-    "rtl2-live": "RTL ZWEI",
-    "rtl-live": "RTL",
-    "prosieben-maxx-tv": "ProSieben MAXX",
-    "kabel-1-doku": "Kabel Eins Doku",
-    "kabel-1": "Kabel Eins",
-    "sat1-gold": "SAT.1 Gold",
-    "sat-1": "SAT.1",
-    # Der Rest ist eindeutig.
-    "n-tv-live": "ntv",
-    "pro7": "ProSieben",
-    "vox": "VOX",
-    "tlc": "TLC",
-    "dmax": "DMAX",
-    "sixx": "sixx",
-    "tele-5": "Tele 5",
-    "comedy-central": "Comedy Central",
-    "disney-channel": "Disney Channel",
-    "bibeltv": "Bibel TV",
-    "weltderwunder": "Welt der Wunder",
-}
 
 
 class StreamCrawlerGUI:
@@ -188,63 +155,16 @@ class StreamCrawlerGUI:
             self.ent_output.insert(0, filepath)
 
     def _get_channel_name(self, url, html_content):
-        url_lower = url.lower()
-        for key, name in NAME_MAPPING.items():
-            if key in url_lower:
-                return name
-
-        title_match = re.search(
-            r"<title[^>]*>(.*?)</title>", html_content, re.IGNORECASE | re.DOTALL
-        )
-        if title_match:
-            title = title_match.group(1).strip()
-            cleaned = re.split(r"[|\-–—:]", title)[0].strip()
-            if cleaned:
-                return cleaned
-
-        return urlparse(url).netloc.replace("www.", "")
+        return crawler.sendername(url, html_content)
 
     def _extract_m3u8(self, html_content):
-        pattern = r'(https?://[^"\'\s<>]+\.m3u8(?:\?[^"\'\s<>]*)?)'
-        matches = re.findall(pattern, html_content)
-        if not matches:
-            return None
-        clean_urls = [m.replace(r"\/", "/") for m in matches]
-        return clean_urls[0]
+        return crawler.playlist_finden(html_content)
 
     def _live_rand(self, url):
-        """Gibt es neben der gefundenen Adresse einen Live-Rand?
-
-        Am 08.12.2026 lieferten alle Seiten von 2ix2 nur noch
-        ".../rewind-600.m3u8" - den laufenden Strom, aber um 600 Sekunden
-        zurueckversetzt. Gemessen: das neueste Segment war 605 s alt.
-
-        Auf demselben Pfad lag aber ein "index.m3u8" mit 28 s Rueckstand,
-        also dem normalen HLS-Puffer. Die Seite verlinkt es nicht; im
-        Quelltext steht genau eine Adresse, und das ist die
-        zurueckversetzte. Auswaehlen laesst sich da nichts - man muss
-        danebengreifen.
-
-        Deshalb diese Regel: Endet die gefundene Adresse nicht auf
-        index.m3u8, wird index.m3u8 im selben Pfad einmal angefragt. Nur
-        wenn das mit einer gueltigen Playlist antwortet, wird getauscht.
-        Sonst bleibt alles, wie es war - geraten wird nichts.
-        """
-        if url.rsplit("?", 1)[0].endswith("/index.m3u8"):
-            return url
-
-        kandidat = url.rsplit("/", 1)[0] + "/index.m3u8"
-        try:
-            antwort = requests.get(kandidat, headers=HEADERS, timeout=10)
-        except requests.RequestException:
-            return url
-        if antwort.status_code != 200:
-            return url
-        if not antwort.text.lstrip().startswith("#EXTM3U"):
-            return url
-
-        self._log(f"  -> Live-Rand daneben gefunden: {kandidat}")
-        return kandidat
+        neu = crawler.live_rand(url)
+        if neu != url:
+            self._log(f"  -> Live-Rand daneben gefunden: {neu}")
+        return neu
 
     def _start_crawling_thread(self):
         if self.is_running:
@@ -301,28 +221,20 @@ class StreamCrawlerGUI:
 
         entries = []
 
-        for url in urls:
-            self._log(f"Abruf: {url}")
-            try:
-                resp = requests.get(url, headers=HEADERS, timeout=10)
-                resp.raise_for_status()
-                html = resp.text
+        def melden(nummer, gesamt, ergebnis):
+            self._log(f"Abruf ({nummer}/{gesamt}): {ergebnis['quelle']}")
+            if ergebnis["url"]:
+                self._log(f"  -> Gefunden ({ergebnis['name']}): {ergebnis['url']}")
+            else:
+                self._log(f"  -> {ergebnis['fehler']}")
 
-                channel_name = self._get_channel_name(url, html)
-                m3u8_link = self._extract_m3u8(html)
-
-                if m3u8_link:
-                    self._log(f"  -> Gefunden ({channel_name}): {m3u8_link}")
-                    # Die Seite verlinkt nicht immer den Live-Rand - siehe
-                    # _live_rand(). Daneben nachsehen kostet eine Anfrage.
-                    m3u8_link = self._live_rand(m3u8_link)
-                    entry = f'#EXTINF:-1 group-title="{group_title}",{channel_name}\n{m3u8_link}\n'
-                    entries.append(entry)
-                else:
-                    self._log("  -> Kein direkter .m3u8-Link im Quelltext.")
-
-            except Exception as e:
-                self._log(f"  -> Fehler: {e}")
+        for ergebnis in crawler.durchlauf(urls, melder=melden):
+            if not ergebnis["url"]:
+                continue
+            entries.append(
+                f'#EXTINF:-1 group-title="{group_title}",{ergebnis["name"]}\n'
+                f'{ergebnis["url"]}\n'
+            )
 
         # Schreiben der Datei
         try:

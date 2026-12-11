@@ -49,6 +49,11 @@ EINHAENGEORT = Path("/media/pluggytv")
 #: Der Name, den eine Anleitung nennen kann.
 BEVORZUGT = "pluggytv.m3u"
 
+#: Dasselbe fuer die Quellenliste - die Seiten, die das Suchwerkzeug
+#: abklappert. Erkannt wird sie am Inhalt, dieser Name ist nur der
+#: bequeme Weg; er bringt ihr denselben Stern in der Fernbedienung.
+BEVORZUGT_QUELLEN = "pluggytv-quellen.txt"
+
 #: Was sonst noch als Senderdatei gilt - allein an der Endung erkannt.
 #:
 #: Wer eine Datei ".m3u" nennt, sagt damit, dass es eine Wiedergabeliste
@@ -96,6 +101,7 @@ class Fund:
     traeger: str          # sdb1 - welcher Datentraeger
     bevorzugt: bool       # heisst sie pluggytv.m3u?
     groesse: int
+    art: str = "sender"   # "sender" = Senderliste, "quellen" = Seitenadressen
 
     def as_dict(self) -> dict:
         return {
@@ -104,6 +110,7 @@ class Fund:
             "bevorzugt": self.bevorzugt,
             "groesse": self.groesse,
             "pfad": str(self.pfad),
+            "art": self.art,
         }
 
 
@@ -145,6 +152,41 @@ def _ist_playlist(pfad: Path) -> bool:
     return kopf.lstrip().upper().startswith(b"#EXTM3U")
 
 
+def _ist_quellenliste(pfad: Path) -> bool:
+    """Steht in der Datei eine Liste von Seitenadressen?
+
+    Erkannt an der ersten Zeile, die weder leer noch ein Kommentar ist:
+    faengt sie mit http:// oder https:// an, ist es eine Quellenliste.
+
+    Warum nicht an der Endung? Weil das Suchwerkzeug seine Liste
+    "LiveTVCrawlerListe.txt" nennt und der Anwender sie nicht umbenennen
+    koennen soll - genau dieser Bruch hat ihn am 10.12.2026 schon einmal
+    Zeit gekostet, als er den Stick vorbereitet hatte. Eine Datei sagt
+    durch ihren Inhalt, was sie ist.
+    """
+    try:
+        with pfad.open("rb") as datei:
+            anfang = datei.read(4096)
+    except OSError:
+        return False
+    if anfang.startswith(codecs.BOM_UTF8):
+        anfang = anfang[len(codecs.BOM_UTF8):]
+    # Eine Senderliste ist KEINE Quellenliste, auch wenn ihre Adressen
+    # mit http anfangen: "#EXTM3U" und "#EXTINF" sehen wie Kommentare
+    # aus, und darunter steht eine Adresse. Ohne diese Zeile stimmte die
+    # Antwort nur, solange vorher jemand _ist_playlist() gefragt hat -
+    # und eine Funktion, die nur in der richtigen Reihenfolge stimmt,
+    # ist eine Falle fuer den naechsten Aufrufer.
+    if anfang.lstrip().upper().startswith(b"#EXTM3U"):
+        return False
+    for roh in anfang.splitlines():
+        zeile = roh.strip()
+        if not zeile or zeile.startswith(b"#"):
+            continue
+        return zeile.lower().startswith((b"http://", b"https://"))
+    return False
+
+
 def gefunden(ort: Path | None = None) -> list[Fund]:
     """Was liegt gerade an Senderdateien bereit?
 
@@ -175,12 +217,19 @@ def gefunden(ort: Path | None = None) -> list[Fund]:
                 continue
             # Erst die Groesse, dann der Inhalt: so wird nie in eine
             # Datei hineingelesen, die ohnehin zu gross ist.
-            if (pfad.suffix.lower() in PRUEFENDUNGEN
-                    and not _ist_playlist(pfad)):
-                continue
+            art = "sender"
+            if pfad.suffix.lower() in PRUEFENDUNGEN:
+                if _ist_playlist(pfad):
+                    art = "sender"
+                elif _ist_quellenliste(pfad):
+                    art = "quellen"
+                else:
+                    continue
+            klein = pfad.name.lower()
             funde.append(Fund(pfad=pfad, traeger=traeger.name,
-                              bevorzugt=pfad.name.lower() == BEVORZUGT,
-                              groesse=groesse))
+                              bevorzugt=klein in (BEVORZUGT,
+                                                  BEVORZUGT_QUELLEN),
+                              groesse=groesse, art=art))
 
     funde.sort(key=lambda f: (not f.bevorzugt, f.traeger, f.pfad.name.lower()))
     return funde
@@ -213,7 +262,8 @@ def lesen(pfad: Path, ort: Path | None = None) -> str:
     # jede beliebige .txt auf dem Datentraeger lesbar - und die
     # Oberflaeche reicht den Pfad ja von aussen herein. Gefunden und
     # lesbar muessen dasselbe heissen.
-    if echt.suffix.lower() in PRUEFENDUNGEN and not _ist_playlist(echt):
+    if (echt.suffix.lower() in PRUEFENDUNGEN
+            and not _ist_playlist(echt) and not _ist_quellenliste(echt)):
         raise ValueError("Keine Senderdatei")
 
     # Fehlerhafte Zeichen ersetzen statt abbrechen: eine unter Windows

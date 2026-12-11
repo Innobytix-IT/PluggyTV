@@ -40,6 +40,8 @@ from . import recorder as recorder_modul
 from . import stick as stick_modul
 from . import entflechter as entflechter_modul
 from . import ruhe as ruhe_modul
+from . import quellen as quellen_modul
+from . import crawler as crawler_modul
 from .capture import ScreenCapture
 from .config import (Config, app_dir, tuner_gesehen_lesen,
                      tuner_gesehen_schreiben)
@@ -1146,6 +1148,22 @@ def create_app(config: Config,
         ergebnis["channels"] = tv.as_dict(include_hidden=True)
         return flask.jsonify(ergebnis)
 
+    def _quellenpfad() -> Path:
+        """Die Quellenliste liegt neben der Senderliste."""
+        return quellen_modul.dateipfad(app_dir())
+
+    def _kurze_adresse(adresse: str) -> str:
+        """Fuer die Fernbedienung: der Rechnername und der letzte Teil.
+
+        Ganze Adressen sind auf einem Telefon unlesbar lang, und sie
+        wuerden die Zeile sprengen, in der sechs davon stehen sollen.
+        """
+        ohne = adresse.split("://", 1)[-1].rstrip("/")
+        teile = ohne.split("/")
+        if len(teile) == 1:
+            return teile[0]
+        return teile[0] + "/…/" + teile[-1]
+
     @app.get("/api/stick")
     @require_session
     def api_stick():
@@ -1166,12 +1184,6 @@ def create_app(config: Config,
             eintrag = f.as_dict()
             try:
                 roh = stick_modul.lesen(f.pfad)
-                sender = channels.parse_m3u(roh, "Privat")
-                eintrag["sender"] = len(sender)
-                eintrag["namen"] = [n for n, _u, _g, _k in sender[:6]]
-                # Was wuerde das Einlesen aendern? Vor dem Knopf, nicht
-                # danach - siehe ChannelStore.privat_vergleich.
-                eintrag["vergleich"] = tv.store.privat_vergleich(sender)
             except (ValueError, OSError) as exc:
                 # Stick mitten im Lesen gezogen, oder unlesbar. Den Fund
                 # trotzdem melden, nur ohne Vorschau.
@@ -1179,6 +1191,26 @@ def create_app(config: Config,
                 eintrag["sender"] = None
                 eintrag["namen"] = []
                 eintrag["vergleich"] = None
+                funde.append(eintrag)
+                continue
+
+            if eintrag.get("art") == "quellen":
+                # Eine Quellenliste: Seiten, die abgesucht werden sollen.
+                # Nicht zu verwechseln mit fertigen Sendern - deshalb
+                # tragen die Zahlen hier auch andere Namen.
+                adressen = quellen_modul.aus_text(roh)
+                eintrag["quellen"] = len(adressen)
+                eintrag["namen"] = [_kurze_adresse(a) for a in adressen[:6]]
+                eintrag["vergleich"] = quellen_modul.vergleich(
+                    adressen, quellen_modul.lesen(_quellenpfad()))
+                eintrag["sender"] = None
+            else:
+                sender = channels.parse_m3u(roh, "Privat")
+                eintrag["sender"] = len(sender)
+                eintrag["namen"] = [n for n, _u, _g, _k in sender[:6]]
+                # Was wuerde das Einlesen aendern? Vor dem Knopf, nicht
+                # danach - siehe ChannelStore.privat_vergleich.
+                eintrag["vergleich"] = tv.store.privat_vergleich(sender)
             funde.append(eintrag)
         return flask.jsonify(found=funde, count=len(funde))
 
@@ -1216,8 +1248,28 @@ def create_app(config: Config,
         except OSError as exc:
             return flask.jsonify(ok=False, error="Nicht lesbar: %s" % exc), 400
 
+        # Welche Art Datei das ist, entscheidet die Datei - nicht der
+        # Aufrufer. Sonst koennte eine Anfrage von aussen eine
+        # Senderliste als Quellenliste ablegen oder umgekehrt.
+        if stick_modul._ist_quellenliste(Path(pfad)):
+            adressen = quellen_modul.aus_text(text)
+            if not adressen:
+                return flask.jsonify(
+                    ok=False, error="Keine Adressen in der Datei"), 400
+            bericht = quellen_modul.uebernehmen(
+                _quellenpfad(), adressen,
+                ersetzen=bool(daten.get("replace")), anlass="stick")
+            bericht["ok"] = True
+            bericht["art"] = "quellen"
+            log.info("Quellenliste uebernommen: %d neu, %d bekannt, "
+                     "%d entfernt (%s)", len(bericht["neu"]),
+                     len(bericht["bekannt"]), bericht["entfernt"],
+                     Path(pfad).name)
+            return flask.jsonify(bericht)
+
         ergebnis = tv.store.import_m3u(text, str(daten.get("group") or "Privat"),
                                        privat=True, aktualisieren=True)
+        ergebnis["art"] = "sender"
 
         entfernt: list[str] = []
         if daten.get("replace") and ergebnis.get("names"):
@@ -1283,6 +1335,104 @@ def create_app(config: Config,
 
         threading.Thread(target=lauf, name="channel-scan", daemon=True).start()
         return flask.jsonify(ok=True)
+
+    # --- Quellenliste und Suche --------------------------------------------
+
+    _suche = {"laeuft": False}
+
+    @app.get("/api/quellen")
+    @require_session
+    def api_quellen():
+        """Welche Seiten sollen abgesucht werden?"""
+        adressen = quellen_modul.lesen(_quellenpfad())
+        return flask.jsonify(ok=True, count=len(adressen),
+                             quellen=adressen,
+                             kurz=[_kurze_adresse(a) for a in adressen],
+                             running=_suche["laeuft"])
+
+    @app.post("/api/quellen/suchen")
+    @require_origin
+    @require_session
+    def api_quellen_suchen():
+        """Die Quellenliste abarbeiten und die Funde einlesen.
+
+        Das ist derselbe Vorgang, den das Werkzeug auf dem
+        Arbeitsrechner macht - gleiche Logik, gleiches Modul
+        (pluggytv/crawler.py). Nur laeuft er hier auf der Box, damit
+        niemand dafuer einen Rechner anwerfen muss.
+
+        Der Reihe nach, nicht gleichzeitig: Die Box kann ueber eine
+        Mobilfunkstrecke haengen, und dort hat Gleichzeitigkeit am
+        10.12.2026 von 24 Abfragen 18 zerstoert.
+        """
+        if _suche["laeuft"]:
+            return flask.jsonify(ok=False, error="Läuft bereits"), 409
+        if tv.store.scan_status()["running"]:
+            return flask.jsonify(
+                ok=False,
+                error="Der Prüflauf läuft gerade - beides zusammen "
+                      "überlastet die Leitung."), 409
+
+        adressen = quellen_modul.lesen(_quellenpfad())
+        if not adressen:
+            return flask.jsonify(
+                ok=False,
+                error="Keine Quellenliste da. Stick mit der Liste "
+                      "anstecken und übernehmen."), 400
+
+        _suche["laeuft"] = True
+
+        def lauf():
+            gefunden = []
+            try:
+                def melden(nummer, gesamt, ergebnis):
+                    _broadcast_all({
+                        "t": "quellensuche", "phase": "progress",
+                        "done": nummer, "total": gesamt,
+                        "quelle": _kurze_adresse(ergebnis["quelle"]),
+                        "name": ergebnis["name"],
+                        "gefunden": bool(ergebnis["url"]),
+                        "fehler": ergebnis["fehler"],
+                    })
+
+                _broadcast_all({"t": "quellensuche", "phase": "start",
+                                "total": len(adressen)})
+                ergebnisse = crawler_modul.durchlauf(adressen, melder=melden)
+                gefunden = [e for e in ergebnisse if e.get("url")]
+
+                bericht = {"t": "quellensuche", "phase": "done",
+                           "total": len(adressen),
+                           "gefunden": len(gefunden),
+                           "ohne_fund": len(adressen) - len(gefunden)}
+
+                if gefunden:
+                    # Derselbe Weg wie beim Stick: Adressen erneuern,
+                    # Favoriten und Reihenfolge stehen lassen. Gesichert
+                    # wird dabei von import_m3u selbst.
+                    eingelesen = tv.store.import_m3u(
+                        crawler_modul.als_m3u(gefunden), "Privat",
+                        privat=True, aktualisieren=True)
+                    bericht.update({
+                        "neu": eingelesen.get("added", 0),
+                        "erneuert": eingelesen.get("updated", 0),
+                        "unveraendert": eingelesen.get("unchanged", 0),
+                    })
+                    if eingelesen.get("added") or eingelesen.get("updated"):
+                        _liste_geaendert()
+                    bericht["channels"] = tv.as_dict(include_hidden=True)
+                log.info("Quellensuche: %d von %d Seiten lieferten einen "
+                         "Strom", len(gefunden), len(adressen))
+                _broadcast_all(bericht)
+            except Exception as fehler:        # niemals stumm sterben
+                log.exception("Quellensuche abgebrochen")
+                _broadcast_all({"t": "quellensuche", "phase": "done",
+                                "fehler": str(fehler)[:160],
+                                "gefunden": len(gefunden)})
+            finally:
+                _suche["laeuft"] = False
+
+        threading.Thread(target=lauf, name="quellensuche", daemon=True).start()
+        return flask.jsonify(ok=True, total=len(adressen))
 
     # --- Antenne und Kabel -------------------------------------------------
 
