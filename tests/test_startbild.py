@@ -123,6 +123,37 @@ pruefe("in der Ruhe bleibt der Schirm schwarz",
 pruefe("der Begruessungstext liegt nicht auf dem Logo",
        re.search(r'#idle\s*\{[^}]*bottom:', inhalt, re.S) is not None)
 
+print()
+print("Das Logo beim Ein- und Ausschalten")
+js = (WEB / "static" / "js" / "tv.js").read_text(encoding="utf-8")
+
+# Gemessen am 11.12.2026: ohne Wartezeit stand das Logo 0,73 s - und
+# ueberwiegend, waehrend der Fernseher nach dem Signalwechsel noch gar
+# nichts anzeigte. Ein Fernseher braucht dafuer zwei bis fuenf
+# Sekunden.
+treffer = re.search(r'WECKEN_LOGO_MS\s*=\s*(\d+)', js)
+pruefe("beim Aufwachen wartet der Abspieler", treffer is not None)
+if treffer:
+    pruefe("  und zwar lang genug fuer einen Fernseher (>= 3 s)",
+           int(treffer.group(1)) >= 3000, treffer.group(1) + " ms")
+
+pruefe("der Sender startet NICHT sofort beim Aufwachen",
+       re.search(r'weckLauf\s*=\s*setTimeout', js) is not None,
+       "sonst ist das Logo vorbei, bevor der Fernseher synchron ist")
+pruefe("eine eigene Senderwahl bricht die Wartezeit ab",
+       re.search(r'function play\([^)]*\)\s*\{\s*(//[^\n]*\n\s*)*'
+                 r'weckLaufAbbrechen\(\)', js) is not None,
+       "sonst springt es sechs Sekunden spaeter auf den alten zurueck")
+
+treffer = re.search(r'ABSCHIED_LOGO_MS\s*=\s*(\d+)', js)
+pruefe("beim Ausschalten gibt es einen Moment Logo", treffer is not None)
+pruefe("  das Bild wird VOR der Anfrage angehalten",
+       js.find("bildAnhalten();") < js.find('fetch("/api/ruhe"'),
+       "der Server kappt das Signal, sobald die Anfrage ankommt")
+pruefe("  und bei einem Fehlschlag kommt das Bild zurueck",
+       "wiederAnspielen(schaltetAus, vorher)" in js,
+       "sonst bliebe das Logo stehen und niemand wuesste warum")
+
 if fehler:
     print()
     for zeile in fehler:

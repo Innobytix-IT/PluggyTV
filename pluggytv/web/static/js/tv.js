@@ -366,6 +366,56 @@
    */
   let schlaeft = false;
 
+  // Wie lange das Logo beim Aufwachen stehen bleibt, bevor der Sender
+  // startet.
+  //
+  // Gemessen am 11.12.2026 an der laufenden Box:
+  //
+  //     22.500  Ruhe aus angefordert
+  //     22.659  Logo sichtbar
+  //     22.899  Signal kommt zurueck   <- 0,24 s NACH dem Logo
+  //     23.390  erstes Bild            <- Logo wieder weg
+  //
+  // Das Logo stand 0,73 s - und ueberwiegend, waehrend der Fernseher
+  // noch gar kein Signal hatte. Bis ein Fernseher nach einem
+  // Signalwechsel synchron ist, vergehen zwei bis fuenf Sekunden. Der
+  // Zuschauer KONNTE es nicht sehen.
+  //
+  // Sechs Sekunden kosten nichts: der Fernseher braucht die ohnehin,
+  // sie waren bisher nur verschenkt.
+  const WECKEN_LOGO_MS = 6000;
+
+  // Beim Ausschalten andersherum. Der Server kappt das Signal, sobald
+  // die Anfrage bei ihm ankommt - frueher hielt die Seite das Bild
+  // erst an, als der Schirm schon dunkel war. Jetzt wird erst
+  // angehalten, dann gefragt.
+  const ABSCHIED_LOGO_MS = 1300;
+
+  // Der Wecklauf, damit er sich abbrechen laesst: wer waehrend der
+  // Wartezeit einen Sender waehlt, soll nicht sechs Sekunden spaeter
+  // auf den alten zurueckgeworfen werden.
+  let weckLauf = null;
+
+  // Schlaegt das Ausschalten fehl, nachdem das Bild schon angehalten
+  // wurde, bleibt sonst das Logo stehen und niemand weiss warum.
+  function wiederAnspielen(nurWenn, name) {
+    if (!nurWenn || !name) return;
+    const eintrag = channels.find((c) => c.name === name);
+    if (eintrag) play(eintrag.name, eintrag.url);
+  }
+
+  function weckLaufAbbrechen() {
+    if (weckLauf !== null) { clearTimeout(weckLauf); weckLauf = null; }
+  }
+
+  function bildAnhalten() {
+    generation += 1;            // spaete Antworten laufen ins Leere
+    if (hls) { hls.destroy(); hls = null; }
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+  }
+
   function ruheAnwenden(an) {
     an = Boolean(an);
     // Doppelt gerufen wird hier regelmaessig: wer den Knopf drueckt,
@@ -375,18 +425,26 @@
     schlaeft = an;
     document.body.classList.toggle("ruhe", an);
     if (an) {
-      generation += 1;            // spaete Antworten laufen ins Leere
-      if (hls) { hls.destroy(); hls = null; }
-      video.pause();
-      video.removeAttribute("src");
-      video.load();
+      weckLaufAbbrechen();
+      bildAnhalten();
       return;
     }
+    // Aufwachen: NICHT sofort spielen. Das Logo steht so lange, bis der
+    // Fernseher wieder synchron ist - siehe WECKEN_LOGO_MS.
     const eintrag = channels.find((c) => c.name === current);
-    if (eintrag) play(eintrag.name, eintrag.url);
+    if (!eintrag) return;
+    weckLaufAbbrechen();
+    weckLauf = setTimeout(function () {
+      weckLauf = null;
+      // In der Zwischenzeit kann wieder ausgeschaltet worden sein.
+      if (schlaeft) return;
+      play(eintrag.name, eintrag.url);
+    }, WECKEN_LOGO_MS);
   }
 
   function play(name, url) {
+    // Wer selbst einen Sender waehlt, hat Vorrang vor dem Wecklauf.
+    weckLaufAbbrechen();
     $("#idle").style.display = "none";
     generation += 1;
     current = name;
@@ -788,6 +846,19 @@
      * nicht. Dann braucht es einmal die Fernbedienung des Fernsehers.
      */
     async ruhe() {
+      // Welche Richtung es wird, weiss die Seite selbst - und muss es
+      // wissen: Der Server kappt das Signal, sobald die Anfrage bei ihm
+      // ankommt. Wer erst fragt und dann das Bild anhaelt, haelt es an,
+      // wenn der Schirm schon dunkel ist. Also beim Ausschalten erst
+      // anhalten, das Logo kurz zeigen, dann fragen.
+      const schaltetAus = !schlaeft;
+      const vorher = current;
+      if (schaltetAus) {
+        weckLaufAbbrechen();
+        bildAnhalten();
+        overlay(current || "TV", "Aus");
+        await new Promise((fertig) => setTimeout(fertig, ABSCHIED_LOGO_MS));
+      }
       let daten;
       try {
         const antwort = await fetch("/api/ruhe", {
@@ -798,10 +869,12 @@
         daten = await antwort.json();
       } catch (err) {
         toast("Umschalten ging nicht");
+        wiederAnspielen(schaltetAus, vorher);
         return;
       }
       if (!daten.ok) {
         toast(daten.error || "Umschalten ging nicht");
+        wiederAnspielen(schaltetAus, vorher);
         return;
       }
       ruheAnwenden(Boolean(daten.on));
