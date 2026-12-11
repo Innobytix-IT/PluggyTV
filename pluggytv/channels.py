@@ -207,6 +207,10 @@ class ChannelStore:
         self._scan_done = 0
         self._scan_total = 0
 
+        #: Was der Pilot zuletzt je Sender gebraucht hat, in Sekunden.
+        #: None heisst: noch nicht gemessen. Siehe LEITUNGSSTUFEN.
+        self._pilotzeit: float | None = None
+
         self.load()
 
     # --- Laden und Speichern -------------------------------------------------
@@ -798,6 +802,11 @@ class ChannelStore:
         Geraet -, wird nicht abgelehnt: dann gibt es nichts zu
         vergleichen, und ein erster Prueflauf soll moeglich sein.
         """
+        # Jeder Lauf misst selbst. Einen Wert von gestern zu benutzen
+        # hiesse, mit der Leitung von gestern zu rechnen - und genau das
+        # soll die Stufenwahl ja vermeiden.
+        self._pilotzeit = None
+
         bekannt = [k for k in kanaele
                    if k.status == STATUS_OK and k.url.startswith("http")]
         if len(bekannt) < PILOT_MINDESTENS:
@@ -811,19 +820,47 @@ class ChannelStore:
         proben = bekannt[::schritt][:PILOT_ANZAHL]
 
         erreicht = 0
+        zeiten: list[float] = []
         for kanal in proben:
+            angefangen = time.perf_counter()
             try:
                 status = _probe(kanal.url)[0]
             except Exception:                      # pragma: no cover
                 continue
+            gebraucht = time.perf_counter() - angefangen
             if status == STATUS_OK:
                 erreicht += 1
+                # Nur gelungene Abfragen zaehlen. Ein Fehlschlag laeuft
+                # in den Zeitablauf und saehe aus wie eine sehr zaehe
+                # Leitung, obwohl er ueber die Leitung nichts aussagt.
+                zeiten.append(gebraucht)
+
+        if zeiten:
+            zeiten.sort()
+            # Der Mittelwert, nicht der Durchschnitt: ein einzelner
+            # Ausreisser nach oben soll die Breite nicht bestimmen.
+            self._pilotzeit = zeiten[len(zeiten) // 2]
 
         if erreicht >= PILOT_MINDESTENS:
             return ""
         return ("Leitung zu schlecht fuer ein Urteil - nur %d von %d "
                 "bekannten Sendern antworten. Es wurde nichts geaendert."
                 % (erreicht, len(proben)))
+
+    def breite(self) -> tuple[int, str]:
+        """Wieviele Faeden vertraegt die Leitung gerade? Mit Begruendung.
+
+        Entschieden wird an der Zeit, die der Pilot je Sender gebraucht
+        hat - siehe LEITUNGSSTUFEN. Es gibt hier nichts einzustellen:
+        wer das Kabel wechselt, bekommt beim naechsten Lauf von selbst
+        die passende Breite.
+        """
+        if self._pilotzeit is None:
+            return BREITE_UNBEKANNT, "Leitung ungemessen"
+        for grenze, faeden in LEITUNGSSTUFEN:
+            if self._pilotzeit < grenze:
+                return faeden, "%.2f s je Sender" % self._pilotzeit
+        return 1, "%.2f s je Sender" % self._pilotzeit
 
     def scan(self, on_progress=None, only_unknown: bool = False) -> dict:
         """Alle Sender pruefen.
@@ -865,7 +902,16 @@ class ChannelStore:
         if not kanaele:
             return {"ok": 0, "dead": 0, "duration": 0.0}
 
-        lage = self._leitung_pruefen(kanaele)
+        # Dem Piloten ALLE Netzsender geben, nicht nur die zu pruefenden.
+        #
+        # Er sucht sich daraus die aus, die zuletzt liefen - und bei
+        # "nur unbekannte" gibt es unter den zu pruefenden per
+        # Definition keinen einzigen. Dann haette er nichts zu messen,
+        # die Leitung gaelte als ungemessen, und gerade der kleine Lauf
+        # bekaeme die vorsichtige Vorgabe statt der passenden Breite.
+        netzsender = [k for k in self.channels
+                      if k.url.lower().startswith(("http://", "https://"))]
+        lage = self._leitung_pruefen(netzsender)
         if lage:
             log.warning("Prueflauf abgelehnt: %s", lage)
             return {"error": lage, "leitung": True}
@@ -875,9 +921,12 @@ class ChannelStore:
         self._scan_total = len(kanaele)
         begonnen = time.perf_counter()
 
+        faeden, warum = self.breite()
+        log.info("Prueflauf mit %d Faeden (%s)", faeden, warum)
+
         ergebnisse: list[tuple] = []
         try:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=SCAN_WORKERS) as pool:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=faeden) as pool:
                 laeufe = {pool.submit(_probe, k.url, k.resolve_first): k
                           for k in kanaele}
                 for lauf in concurrent.futures.as_completed(laeufe):
@@ -1051,6 +1100,11 @@ class ChannelStore:
             "dead": len(kanaele) - lebendig,
             "total": len(kanaele),
             "duration": round(dauer, 1),
+            # Damit im Nachhinein nachlesbar ist, womit gemessen wurde.
+            # Ohne diese beiden Zahlen laesst sich ein Ergebnis von
+            # gestern nicht mit einem von heute vergleichen.
+            "workers": faeden,
+            "line": warum,
         }
 
     # --- Import --------------------------------------------------------------
@@ -1575,6 +1629,41 @@ NACHPROBE_ANZAHL = 5
 #: Lauf nicht anhaelt - bei so vielen greift ohnehin die Schwelle
 #: darueber. Gemessen kostet eine Nachfrage unter einer halben Sekunde.
 NACHFRAGE_HOECHSTENS = 25
+
+#: Wieviel Gleichzeitigkeit vertraegt die Leitung? Antwortzeit -> Faeden.
+#:
+#: SCAN_WORKERS war bis zum 11.12.2026 eine feste Zahl, und eine feste
+#: Zahl kann hier nicht stimmen. Zweimal dieselbe Messung, derselbe
+#: Code, dieselbe Box - nur eine andere Leitung:
+#:
+#:     08.12. ueber DSL   12 Faeden  126 von 144 erreichbar
+#:                         1 Faden   129 von 144
+#:     10.12. ueber LTE   12 Faeden    6 von 24
+#:                         4 Faeden   18 von 24
+#:                         1 Faden    23 von 24
+#:
+#: Ueber DSL kostete die Gleichzeitigkeit drei Sender, ueber die
+#: Funkstrecke siebzehn von vierundzwanzig. Dort scheiterte danach jeder
+#: Prueflauf an der Schwelle, und zwar zu Recht - aber eben auch jedes
+#: Mal.
+#:
+#: Entschieden wird deshalb nach der gemessenen Antwortzeit des Piloten,
+#: bei JEDEM Lauf neu. Zieht der Anwender wieder ein DSL-Kabel, stellt
+#: sich das von selbst um; es gibt nichts umzuschalten und nichts
+#: nachzutragen.
+#:
+#: Die beiden Enden sind gemessen: 0,47 s je Sender ueber DSL (144 in
+#: 67 s), 12,5 s ueber LTE (24 in 300 s). Die Stufe dazwischen ist
+#: gesetzt und nicht gemessen - dafuer fehlt eine mittlere Leitung.
+#: Sie ist bewusst vorsichtig: lieber ein langsamer Lauf, der ein
+#: Ergebnis bringt, als ein schneller, den die Schwelle verwirft.
+LEITUNGSSTUFEN = ((1.0, SCAN_WORKERS), (3.0, 4))
+
+#: Breite, wenn der Pilot nichts messen konnte - ein frisches Geraet,
+#: auf dem noch kein Sender als erreichbar bekannt ist. Dann ist
+#: Vorsicht richtiger als Tempo: der erste Lauf eines Geraetes ist
+#: genau der, dessen Ergebnis noch niemand pruefen kann.
+BREITE_UNBEKANNT = 4
 
 #: Einmal aufgeloeste Adressen: Master-Adresse -> (Spurliste, Zeitpunkt).
 _aufgeloest: dict[str, tuple[str, float]] = {}
