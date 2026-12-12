@@ -655,8 +655,19 @@ def _check_knoepfe(s: Section, hole) -> None:
               "Die Datei ist unbrauchbar - siehe den Befund zu tv.js oben")
         return
 
+    # "async" davor muss mitgelesen werden.
+    #
+    # Ohne das blieb jede Aktion unsichtbar, die auf eine Antwort
+    # wartet - und der Selbsttest meldete einen Knopf als tot, den es
+    # gibt. Am 12.12.2026 traf es "ruhe", den Ausschaltknopf: "data-tv=
+    # ruhe kennt weder tv.js noch gibt es eine Ersatztaste". Er kannte
+    # sie sehr wohl, sie heisst nur "async ruhe()".
+    #
+    # Ein Fehlalarm im eigenen Gesundheitsbericht ist fast schlimmer
+    # als ein uebersehener Fehler: Man gewoehnt sich daran, ihn
+    # wegzulesen.
     portal_aktionen = set(re.findall(
-        r"^    (\w+)\(\)", tvjs[beginn:], re.M)) | {"switch"}
+        r"^    (?:async\s+)?(\w+)\(\)", tvjs[beginn:], re.M)) | {"switch"}
     app_aktionen = set(APP_TASTEN) | {"front", "back", "start"}
 
     fehler: list[str] = []

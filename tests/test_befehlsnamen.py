@@ -118,6 +118,32 @@ unbekannt = {n for n in M if n not in Z and n not in A}
 pruefe("jede feste Meldung an das Portal wird dort behandelt",
        not unbekannt, "unbehandelt: %s" % ", ".join(sorted(unbekannt)))
 
+print()
+print("--- Und der Selbsttest sieht sie alle ---")
+#
+# Der Selbsttest sucht die Aktionen mit einem eigenen Suchmuster.
+# Am 12.12.2026 las es "async" nicht mit und meldete deshalb den
+# Ausschaltknopf als tot: "data-tv=ruhe kennt weder tv.js noch gibt
+# es eine Ersatztaste". Er kannte sie sehr wohl - sie heisst nur
+# "async ruhe()".
+#
+# Ein Fehlalarm im Gesundheitsbericht ist fast schlimmer als ein
+# uebersehener Fehler: Man gewoehnt sich daran, ihn wegzulesen.
+selbsttest = (WURZEL / "pluggytv" / "selftest.py").read_text(
+    encoding="utf-8")
+pruefe("der Selbsttest liest auch wartende Aktionen",
+       "(?:async" in selbsttest,
+       "ohne das bleibt jede Aktion mit async davor unsichtbar")
+
+# Und die Gegenprobe am echten Code: Welche Aktion wuerde das
+# Muster des Selbsttests uebersehen?
+muster = re.compile(r"^    (?:async\s+)?(\w+)\(\)", re.M)
+ab = TV_JS.find("const actions = {")
+sichtbar = set(muster.findall(TV_JS[ab:]))
+uebersehen = sorted(A - sichtbar)
+pruefe("  und findet damit jede Aktion aus tv.js",
+       not uebersehen,
+       "unsichtbar: " + ", ".join(uebersehen))
 if fehler:
     print()
     for zeile in fehler:
