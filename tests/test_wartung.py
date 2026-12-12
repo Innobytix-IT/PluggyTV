@@ -1,0 +1,102 @@
+"""Was ein Geraet braucht, das jahrelang allein im Wohnzimmer steht.
+
+    python tests/test_wartung.py
+
+Bei der Gesamtpruefung am 12.12.2026 kamen drei Dinge heraus, die
+nichts mit Fernsehen zu tun haben und trotzdem ueber Jahre
+entscheiden, ob die Box laeuft:
+
+  * Eine tote fstab-Zeile kostete bei jedem Start 90 Sekunden.
+  * Protokolle wuchsen ohne Grenze - journald hielt 649 MB.
+  * Der eigene Gesundheitsbericht gab auf der Box zwei Hinweise, die
+    dort falsch sind.
+
+Der dritte Punkt ist der heimtueckischste: Ein Bericht, der falsche
+Hinweise gibt, erzieht seinen Leser zum Wegsehen. Danach faellt auch
+der echte Fehler nicht mehr auf.
+"""
+
+import pathlib
+import re
+import sys
+
+WURZEL = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(WURZEL))
+
+fehler = []
+
+
+def pruefe(was, bedingung, hinweis=""):
+    print("  %-56s %s" % (was, "ok" if bedingung else "FEHLER"))
+    if not bedingung:
+        fehler.append("%s%s" % (was, (" - " + hinweis) if hinweis else ""))
+
+
+print("Die Protokolle haben eine Grenze")
+dreh = (WURZEL / "box" / "logrotate-pluggytv")
+pruefe("es gibt eine Rotationsregel", dreh.is_file(), str(dreh))
+inhalt = dreh.read_text(encoding="utf-8") if dreh.is_file() else ""
+
+pruefe("  sie erfasst das Serverprotokoll", "pluggytv.log" in inhalt)
+pruefe("  und das des Browsers", "chrome.log" in inhalt)
+pruefe("  sie benutzt copytruncate", "copytruncate" in inhalt,
+       "die Protokolle werden mit >> geschrieben - die Schreibenden "
+       "halten die Datei offen und erfahren vom Umbenennen nichts")
+pruefe("  es gibt eine Hoechstgroesse",
+       re.search(r"maxsize\s+\d+M", inhalt) is not None)
+pruefe("  und eine Zahl aufzubewahrender Stuecke",
+       re.search(r"rotate\s+\d+", inhalt) is not None)
+pruefe("  sie laeuft als pluggy, nicht als root", "su pluggy pluggy" in inhalt,
+       "sonst gehoeren die gedrehten Dateien hinterher root")
+
+jrn = (WURZEL / "box" / "journald" / "pluggytv.conf")
+pruefe("das Systemprotokoll ist gedeckelt", jrn.is_file())
+if jrn.is_file():
+    j = jrn.read_text(encoding="utf-8")
+    treffer = re.search(r"SystemMaxUse=(\d+)M", j)
+    pruefe("  mit einer Zahl, die auf die Platte passt",
+           treffer is not None and int(treffer.group(1)) <= 1000,
+           "ohne Grenze nimmt journald 10 % der Platte - hier 11 GB")
+
+print()
+print("Der Gesundheitsbericht stimmt auf der eigenen Plattform")
+st = (WURZEL / "pluggytv" / "selftest.py").read_text(encoding="utf-8")
+au = (WURZEL / "pluggytv" / "autostart.py").read_text(encoding="utf-8")
+
+pruefe("dxcam wird nur unter Windows verlangt",
+       'if sys.platform == "win32" else None' in st,
+       "auf der Box scheitert 'pip install dxcam' schon beim Bauen - "
+       "ein Hinweis, den niemand befolgen kann")
+pruefe("  auch der Rat bei langsamer Aufnahme",
+       st.count('sys.platform == "win32"') >= 2)
+
+pruefe("die X-Sitzung zaehlt als Autostart", "_x_sitzung" in au,
+       "die Box startet ueber .bash_profile -> startx -> .xinitrc, "
+       "nicht ueber einen systemd-Dienst")
+# Nur innerhalb von _linux_status() nachsehen: Der Satz "Kein Autostart
+# eingerichtet" steht auch in der Erklaerung von _x_sitzung(), und die
+# kommt vorher. Ein Suchlauf ueber die ganze Datei faellt darauf herein.
+_anfang = au.find("def _linux_status()")
+_ende = au.find("def ", _anfang + 10)
+_rumpf = au[_anfang:_ende]
+pruefe("  und wird vor dem Urteil gefragt",
+       0 <= _rumpf.find("_x_sitzung()")
+       < _rumpf.find('Result(False, "Kein Autostart eingerichtet")'),
+       "sonst steht das Urteil, bevor nachgesehen wurde")
+pruefe("  sie prueft beide Haelften des Weges",
+       ".xinitrc" in au and "startx" in au,
+       "eine .xinitrc, die niemand ruft, startet nichts")
+
+print()
+print("Die Selbstpruefung sieht jede Aktion")
+pruefe("sie liest auch wartende Aktionen", "(?:async" in st,
+       "sonst meldet sie gesunde Knoepfe als tot - am 12.12.2026 traf "
+       "es den Ausschaltknopf")
+
+if fehler:
+    print()
+    for zeile in fehler:
+        print("  [!!]  " + zeile)
+    print("%s%d Fehler." % (chr(10), len(fehler)))
+    sys.exit(1)
+print("%sProtokolle gedeckelt, Bericht ehrlich." % chr(10))

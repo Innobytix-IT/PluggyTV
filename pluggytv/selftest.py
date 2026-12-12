@@ -86,8 +86,16 @@ def check_dependencies() -> Section:
                                         f"Nachinstallieren: pip install -r requirements.txt")
 
     optional = [
+        # dxcam gibt es nur unter Windows - es benutzt die
+        # Desktop-Duplication-API. Auf der Box danach zu fragen und sein
+        # Fehlen zu bemaengeln ist ein Hinweis, den niemand befolgen
+        # kann: "pip install dxcam" scheitert dort schon beim Bauen.
+        #
+        # Ein Gesundheitsbericht, der auf der eigenen Plattform falsche
+        # Hinweise gibt, erzieht seinen Leser zum Wegsehen.
         ("dxcam", "schnelle Aufnahme unter Windows",
-         "Ohne dxcam wird mss benutzt: 26,6 statt 6,2 ms je Bild."),
+         "Ohne dxcam wird mss benutzt: 26,6 statt 6,2 ms je Bild.")
+        if sys.platform == "win32" else None,
         ("qrcode", "QR-Code in der Konsole", "Ohne qrcode Adresse von Hand eintippen."),
         ("pyperclip", "Zwischenablage", "Ohne pyperclip bleibt die Zwischenablage leer."),
         ("pynput", "Eingaben auf macOS und Linux",
@@ -95,7 +103,10 @@ def check_dependencies() -> Section:
         ("tkinter", "schwebender Umschaltknopf",
          "Ohne tkinter kein Knopf. Unter Linux: python3-tk nachinstallieren."),
     ]
-    for modul, wofuer, hinweis in optional:
+    for eintrag in optional:
+        if eintrag is None:
+            continue
+        modul, wofuer, hinweis = eintrag
         zustand, version = _import_version(modul)
         if zustand == "ok":
             s.add(OK, modul, f"{version}   ({wofuer})")
@@ -227,7 +238,9 @@ def check_capture() -> Section:
                       "fallen dadurch hoeher aus als im Alleinbetrieb.")
             elif median > 15 and grabber.name.startswith("mss"):
                 s.add(WARN, "Aufnahme ist langsam", f"{median:.1f} ms je Bild",
-                      "Mit dxcam waeren es etwa 6 ms. Installieren: pip install dxcam")
+                      ("Mit dxcam waeren es etwa 6 ms. Installieren: "
+                       "pip install dxcam") if sys.platform == "win32"
+                      else "Auf dieser Plattform ist mss der schnellste Weg.")
     except Exception as exc:
         s.add(FAIL, "Aufnahme", str(exc))
     finally:

@@ -1,0 +1,36 @@
+# Protokollrotation fuer PluggyTV.
+#
+# Nach /etc/logrotate.d/pluggytv auf die Box kopieren.
+#
+# WARUM ES DAS BRAUCHT
+#
+# Am 12.12.2026 gemessen: journald hielt 649 MB, chrome.log war auf
+# 3,2 MB gewachsen, und fuer die eigenen Protokolle gab es gar keine
+# Rotation. Auf einem Geraet, das jahrelang im Wohnzimmer steht und
+# niemanden hat, der nachsieht, ist das eine Zeitbombe mit langer
+# Lunte - der Fernseher bliebe eines Tages schwarz, weil die Platte
+# voll ist.
+#
+# WARUM copytruncate
+#
+# Die Protokolle werden mit ">>" aus pluggytv-start.sh geschrieben.
+# Die Schreibenden halten die Datei offen und erfahren nichts davon,
+# wenn logrotate sie umbenennt - sie schrieben danach munter in eine
+# Datei, die niemand mehr findet. copytruncate kopiert den Inhalt weg
+# und leert das Original an Ort und Stelle. Der Preis sind die
+# wenigen Zeilen, die zwischen Kopie und Leerung anfallen; das ist
+# hier zu verschmerzen.
+/home/pluggy/pluggytv.log
+/home/pluggy/chrome.log
+/home/pluggy/bildschirm.log
+{
+    weekly
+    maxsize 20M
+    rotate 4
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su pluggy pluggy
+}

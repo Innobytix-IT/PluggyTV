@@ -382,9 +382,52 @@ def _linux_uninstall() -> Result:
     return Result(False, "Kein Autostart eingerichtet")
 
 
+def _x_sitzung() -> Result | None:
+    """Startet PluggyTV ueber die X-Sitzung?
+
+    So macht es die Box, und fuer ein Kioskgeraet ist das der richtige
+    Weg: .bash_profile ruft startx, .xinitrc startet pluggytv-start.sh.
+    Ein systemd-Dienst waere hier sogar schlechter - er laeuft los,
+    bevor ein Bildschirm da ist.
+
+    Bis zum 12.12.2026 kannte _linux_status() nur den Dienst und
+    meldete deshalb auf der Box "Kein Autostart eingerichtet" samt dem
+    Rat, einen einzurichten. Der Rat war falsch: Es gibt einen, und ein
+    zweiter wuerde sich mit ihm um den Port streiten.
+    """
+    heim = Path.home()
+    starter = heim / "pluggytv-start.sh"
+    if not starter.is_file():
+        return None
+    xinit = heim / ".xinitrc"
+    if not xinit.is_file() or "pluggytv-start.sh" not in xinit.read_text(
+            encoding="utf-8", errors="replace"):
+        return None
+    # Und wird startx ueberhaupt gerufen?
+    ueber = ""
+    for name in (".bash_profile", ".profile", ".zprofile"):
+        datei = heim / name
+        if datei.is_file() and "startx" in datei.read_text(
+                encoding="utf-8", errors="replace"):
+            ueber = name
+            break
+    if not ueber:
+        return Result(False, "X-Sitzung startet PluggyTV, aber niemand "
+                             "startet die X-Sitzung",
+                      str(xinit) + " ruft pluggytv-start.sh, doch weder "
+                      ".bash_profile noch .profile rufen startx")
+    return Result(True, "Autostart ueber die X-Sitzung",
+                  "%s ruft startx, .xinitrc startet pluggytv-start.sh"
+                  % ueber)
+
+
 def _linux_status() -> Result:
     unit = _systemd_path()
     if not unit.exists():
+        # Erst nachsehen, ob die Box ihren eigenen Weg geht.
+        ueber_x = _x_sitzung()
+        if ueber_x is not None:
+            return ueber_x
         return Result(False, "Kein Autostart eingerichtet")
     try:
         done = subprocess.run(["systemctl", "--user", "is-active", "pluggytv.service"],
