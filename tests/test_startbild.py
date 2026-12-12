@@ -211,6 +211,26 @@ pruefe("  mit genug Zeit zum Zielen",
        _zeit is not None and int(_zeit.group(1)) >= 5000,
        "wer im Mausmodus zielt, haelt zwischendurch inne")
 
+# Ein toter Sender ist kein belegter Sender.
+#
+# Bis zum 12.12.2026 galt jeder gescheiterte Playlist-Abruf als
+# belegter Sitzungsplatz. Bei 403 stimmt das; bei 404 nicht - dann
+# gibt es den Sender an dieser Adresse nicht mehr, und Warten hilft
+# nie. Aufgefallen an ntv, das als einziger von 17 privaten Sendern
+# 404 lieferte, waehrend auf dem Fernseher "Sender vergibt gerade
+# keinen Platz" stand.
+pruefe("ein 404 wird als defekt gemeldet, nicht als belegt",
+       "Stream defekt" in jsv,
+       "Wortlaut des Anwenders")
+pruefe("  und 404 wie 410 lösen das aus",
+       "status === 404" in jsv and "status === 410" in jsv)
+pruefe("  der Fehlercode wird ueberhaupt weitergereicht",
+       "data.response && data.response.code" in jsv,
+       "hls.js kennt ihn - er wurde nur weggeworfen")
+pruefe("  und bei einem defekten Sender wird nicht gewartet",
+       jsv.find("Stream defekt") < jsv.find("warte auf einen freien Platz"),
+       "die Rueckgabe muss VOR dem Warten stehen")
+
 pruefe("die obere Einblendung macht es richtig",
        jsv.find("clearTimeout(overlayTimer);")
        < jsv.find("overlayTimer = setTimeout"),

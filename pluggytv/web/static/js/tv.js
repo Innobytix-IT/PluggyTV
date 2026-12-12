@@ -585,9 +585,34 @@
     }
   }
 
-  /** Auf einen freien Sitzungsplatz warten und dann anfangen. */
-  function warteAufPlatz(name) {
+  /** Auf einen freien Sitzungsplatz warten und dann anfangen.
+   *
+   * "status" ist der HTTP-Code, an dem die Playlist gescheitert ist,
+   * sofern hls.js ihn mitgeliefert hat.
+   *
+   * WARUM DER CODE ZAEHLT: Bis zum 12.12.2026 galt jeder gescheiterte
+   * Abruf als belegter Platz. Bei 403 stimmt das - der Anbieter
+   * vergibt Sitzungen und die sind meist alle weg. Bei 404 stimmt es
+   * nicht: Dann gibt es den Sender an dieser Adresse nicht mehr, und
+   * Warten hilft nie.
+   *
+   * Aufgefallen an ntv: Die Box zeigte "Sender vergibt gerade keinen
+   * Platz", waehrend die Quelle 404 lieferte. Der Anwender wartet
+   * dann auf etwas, das nicht kommt, statt die Senderliste zu
+   * erneuern.
+   */
+  function warteAufPlatz(name, status) {
     const meins = generation;
+
+    if (status === 404 || status === 410) {
+      // Wortlaut vom Anwender: "404 muss als 'Stream defekt' angezeigt
+      // werden". Kurz, und der Zuschauer weiss sofort, dass Warten
+      // nichts bringt.
+      overlay(name, "Stream defekt \u2013 Senderliste erneuern");
+      toast(`${name}: Stream defekt (${status})`);
+      return;
+    }
+
     overlay(name, "Sender ist belegt \u2013 warte auf einen freien Platz\u2026");
 
     // Erst nachfragen, ob eine Aufnahme der Grund ist. Dann hat Warten
@@ -759,7 +784,9 @@
           // eine neue Quelle unterzuschieben ist heikel. Lieber wegwerfen und
           // in warteAufPlatz() sauber neu aufsetzen.
           if (hls) { hls.destroy(); hls = null; }
-          warteAufPlatz(name);
+          // Den HTTP-Code mitgeben, falls hls.js ihn kennt: 404 und 403
+          // brauchen verschiedene Antworten.
+          warteAufPlatz(name, data.response && data.response.code);
           return;
         }
 
