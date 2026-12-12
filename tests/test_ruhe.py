@@ -46,6 +46,9 @@ from pluggytv import ruhe                                       # noqa: E402
 fehler: list[str] = []
 
 
+WURZEL_B = pathlib.Path(__file__).resolve().parent.parent
+
+
 def _zahl(text, name):
     """Den Wert einer Konstanten aus dem Quelltext holen."""
     import re
@@ -244,9 +247,12 @@ pruefe("die Wache laeuft als eigener Faden",
 
 print()
 print("--- Und die Shell-Wache ---")
+# Geprueft wird die Bedingung, nicht ihre Schreibweise: Bis zum
+# 12.12.2026 stand dort "ruhe_gilt || { bildschirm_einschalten; ... }",
+# jetzt ein if-Block mit mehr darin. Beides ist dasselbe Versprechen.
 pruefe("die Wache fragt die Markierung, bevor sie einschaltet",
-       re.search(r"ruhe_gilt \|\|\s*\{\s*bildschirm_einschalten", skript)
-       is not None)
+       re.search(r"(ruhe_gilt \|\|\s*\{|if ! ruhe_gilt; then)\s*"
+                 r"(\n\s*)?bildschirm_einschalten", skript) is not None)
 pruefe("und sonst nichts - sie raeumt sie nicht mehr weg",
        'rm -f "$RUHEMARKE"' not in skript,
        "die Shell loescht die Markierung noch")
@@ -271,12 +277,41 @@ pruefe("  es schreibt mit, dass es das getan hat",
        "sonst sucht beim naechsten Mal jemand den Grund")
 
 print()
+print("Ein Fernsehgeraet dunkelt sich nicht selbst ab")
+wache = (WURZEL_B / "box" / "pluggytv-bildwache.sh").read_text(encoding="utf-8")
+
+pruefe("die Wache schaltet die Energieverwaltung ab",
+       "energieverwaltung_aus" in wache and "xset -dpms" in wache,
+       "im Kioskbetrieb gibt es nie eine Eingabe - DPMS dunkelt nach "
+       "zehn Minuten ab, waehrend die Box weiterspielt")
+pruefe("  auch den Bildschirmschoner", "xset s off" in wache)
+
+# "force on" schaltet DPMS selbst wieder EIN. Erst wecken, dann
+# abschalten - andersherum bleibt es aktiv, und genau so ist mir das
+# am 12.12.2026 entgangen.
+_an = wache.find("xset dpms force on")
+_aus = wache.find("xset -dpms")
+pruefe("  und in der richtigen Reihenfolge", 0 < _an < _aus,
+       "'force on' schaltet DPMS wieder ein")
+
+pruefe("sie merkt es, wenn doch jemand abdunkelt",
+       "monitor_ist_aus" in wache and "Monitor is Off" in wache,
+       "xrandr meldet weiter 1920x1080+0+0 - die Geometrie sagt nichts "
+       "darueber, ob ein Signal anliegt")
+pruefe("  und schreibt es ins Protokoll",
+       "Schirm war abgedunkelt" in wache)
+_bedingung = wache.find("if ! ruhe_gilt; then")
+_pruefung = wache.find("if monitor_ist_aus; then")
+pruefe("  aber nicht im Ruhezustand",
+       0 < _bedingung < _pruefung,
+       "sonst weckt sie den Fernseher, den der Anwender ausgeschaltet hat")
+
+print()
 print("Der Weg aus der Aussperrung")
-WURZEL = pathlib.Path(__file__).resolve().parent.parent
-srv = (WURZEL / "pluggytv" / "server.py").read_text(encoding="utf-8")
-login = (WURZEL / "pluggytv" / "web" / "templates"
+srv = (WURZEL_B / "pluggytv" / "server.py").read_text(encoding="utf-8")
+login = (WURZEL_B / "pluggytv" / "web" / "templates"
          / "login.html").read_text(encoding="utf-8")
-tvjs = (WURZEL / "pluggytv" / "web" / "static" / "js"
+tvjs = (WURZEL_B / "pluggytv" / "web" / "static" / "js"
         / "tv.js").read_text(encoding="utf-8")
 
 import re as _re

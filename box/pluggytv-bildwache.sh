@@ -157,10 +157,52 @@ ruhe_gilt() {
 }
 
 
+# --- Energieverwaltung aus ------------------------------------------------
+#
+# Ein Fernsehgeraet darf sich nicht selbst abdunkeln. X hat dafuer zwei
+# Mechanismen, und beide sind hier falsch:
+#
+#   DPMS             schaltet das Signal nach einer Leerlaufzeit ab
+#   Bildschirmschoner macht den Schirm schwarz
+#
+# Leerlauf heisst "keine Taste, keine Maus" - und im Kioskbetrieb
+# passiert genau das: nie. Nach zehn Minuten faengt der Fernseher an,
+# "Kein Signal" anzuzeigen, waehrend die Box munter weiterspielt.
+#
+# Am 12.12.2026 ist das passiert, und zwar durch mich: Ein Versuch mit
+# "xset dpms force off" am Abend zuvor hat DPMS eingeschaltet - vorher
+# stand es auf "Disabled". Gemerkt hat es niemand, denn xrandr meldete
+# weiter brav "1920x1080+0+0". Die Geometrie sagt eben nichts darueber,
+# ob ein Signal anliegt.
+#
+# Vorher stand das nirgends: Die Box verliess sich darauf, dass DPMS von
+# Haus aus aus ist. Das ist Glueck, keine Konstruktion.
+#
+# REIHENFOLGE BEACHTEN: "force on" schaltet DPMS selbst wieder EIN.
+# Also erst wecken, dann abschalten - andersherum bleibt es aktiv.
+energieverwaltung_aus() {
+  xset dpms force on  >/dev/null 2>&1
+  xset -dpms          >/dev/null 2>&1
+  xset s off          >/dev/null 2>&1
+  xset s noblank      >/dev/null 2>&1
+}
+
+
+# Hat etwas den Schirm doch abgedunkelt?
+#
+# Geprueft wird der Zustand, den xrandr nicht zeigt. Ohne diese Frage
+# hatte die Wache einen blinden Fleck: Sie suchte nach Ausgaengen ohne
+# Geometrie und fand keinen - der Schirm war trotzdem schwarz.
+monitor_ist_aus() {
+  xset q 2>/dev/null | grep -q "Monitor is Off"
+}
+
+
 # --- Lauf ----------------------------------------------------------------
 #
 # Einmal sofort, damit das Bild steht, bevor der Browser kommt - sonst
 # oeffnet er sich auf der Notaufloesung und bleibt zu klein.
+energieverwaltung_aus
 bildschirm_einschalten
 aufloesung_richten
 bild_anpassen
@@ -168,6 +210,16 @@ bild_anpassen
 [ "${1:-}" = "--einmal" ] && exit 0
 
 while true; do
-  ruhe_gilt || { bildschirm_einschalten; aufloesung_richten; }
+  if ! ruhe_gilt; then
+    bildschirm_einschalten
+    aufloesung_richten
+    # Jeden Durchgang neu behaupten: Etwas kann DPMS wieder
+    # eingeschaltet haben - genau das ist am 12.12.2026 passiert.
+    if monitor_ist_aus; then
+      echo "$(date "+%F %T") Schirm war abgedunkelt (DPMS) - wecke ihn" \
+        >> "$HOME/bildschirm.log"
+      energieverwaltung_aus
+    fi
+  fi
   sleep 10
 done
