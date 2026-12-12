@@ -417,12 +417,54 @@
         return;
       }
       if (msg.phase !== "done") return;
+      // Die Unterzeile steht auf "Suche laeuft..." - auch wenn die
+      // Suche scheitert. Sonst bliebe sie fuer immer so stehen.
+      this.quellenzeile();
       if (msg.fehler) { toast("Suche abgebrochen: " + msg.fehler); return; }
       const t = ["Suche fertig: " + msg.gefunden + " von " + msg.total + " Seiten"];
       if (msg.erneuert) t.push(msg.erneuert + " Adressen erneuert");
       if (msg.neu) t.push(msg.neu + " neu");
       if (msg.ohne_fund) t.push(msg.ohne_fund + " ohne Fund");
       toast(t.join(", "));
+    },
+
+    /* Zeigt die Menuezeile "Sender suchen", sobald eine Quellenliste
+       auf der BOX liegt - ohne Stick.
+
+       Vom Anwender angestossen: "dann koennte man das interne
+       crawlertool auch dann laufen lassen wenn kein usb stick mit
+       einer crawlerliste angesteckt ist." Der Server konnte das
+       schon, der Knopf war angeschlossen - nur machte ihn niemand
+       sichtbar. Er stand auf display:none, und das blieb er.
+
+       Nicht im Achtsekundentakt: Eine gespeicherte Liste aendert sich
+       nur beim Einlesen. Einmal beim Verbinden und danach genuegt. */
+    async quellenzeile() {
+      const zeile = $("#quellen-open");
+      if (!zeile) return 0;
+      let anzahl = 0;
+      try {
+        const antwort = await fetch("/api/quellen",
+                                    { credentials: "same-origin" });
+        const daten = await antwort.json();
+        anzahl = daten.ok ? (daten.count || 0) : 0;
+        // Laeuft gerade eine Suche, soll niemand eine zweite starten.
+        if (daten.running) {
+          zeile.style.display = "";
+          $("#quellen-unterzeile").textContent = "Suche laeuft...";
+          return anzahl;
+        }
+      } catch (err) {
+        // Kein Netz zur Box: dann lieber nichts anbieten, als einen
+        // Knopf, der ins Leere greift.
+        anzahl = 0;
+      }
+      zeile.style.display = anzahl ? "" : "none";
+      if (anzahl) {
+        $("#quellen-unterzeile").textContent =
+          anzahl + (anzahl === 1 ? " Seite" : " Seiten") + " gespeichert";
+      }
+      return anzahl;
     },
 
     async einlesen(ersetzen) {
@@ -461,6 +503,9 @@
         // "nach dem automatischen kopiervorgang, startet dann
         // automatisch das crawler-tool". Der Knopf bleibt trotzdem -
         // fuer den zweiten Durchlauf, wenn ein Anbieter umgezogen ist.
+        // Die gespeicherte Liste ist gewachsen - die Menuezeile soll
+        // das sofort zeigen, nicht erst beim naechsten Verbinden.
+        this.quellenzeile();
         await this.suchen();
         return;
       }
@@ -491,6 +536,7 @@
       $("#stick-suchen").addEventListener("click", () => this.suchen());
       const q = $("#quellen-open");
       if (q) q.addEventListener("click", () => { Menu.close(); this.suchen(); });
+      this.quellenzeile();
       this.standPruefen();
       $("#stick-sheet").addEventListener("click", (e) => {
         if (e.target.id === "stick-sheet") this.schliessen();

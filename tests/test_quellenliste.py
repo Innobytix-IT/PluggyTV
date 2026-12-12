@@ -216,6 +216,51 @@ pruefe("  und nur mit den Fundstuecken",
        text.count("#EXTINF") == 1, repr(text.count("#EXTINF")))
 
 print()
+print("Suchen ohne Stick")
+#
+# Vom Anwender angestossen: "dann koennte man das interne crawlertool
+# auch dann laufen lassen wenn kein usb stick mit einer crawlerliste
+# angesteckt ist."
+#
+# Die Lehre aus dem Befund: Server, Knopf und Anschluss waren da - und
+# NICHTS machte den Knopf sichtbar. Er stand auf display:none und
+# blieb es, und ich hatte die Zeile als fertig gemeldet. Geprueft wird
+# deshalb die ganze Kette, nicht ihre Teile.
+_rjs = (WURZEL / "pluggytv" / "web" / "static" / "js" / "remote.js").read_text(
+    encoding="utf-8")
+_rhtml = (WURZEL / "pluggytv" / "web" / "templates" / "remote.html").read_text(
+    encoding="utf-8")
+
+pruefe("die Menuezeile steht in der Vorlage",
+       'id="quellen-open"' in _rhtml)
+pruefe("  sie ist anfangs verborgen",
+       'id="quellen-open" style="display:none"' in _rhtml,
+       "ohne gespeicherte Liste waere sie ein Knopf ins Leere")
+pruefe("  ein Druck startet die Suche",
+       '$("#quellen-open")' in _rjs and "this.suchen()" in _rjs)
+pruefe("  und ETWAS macht sie sichtbar",
+       "quellenzeile" in _rjs,
+       "das war die Luecke: Knopf da, Anschluss da, niemand zeigte ihn")
+
+pruefe("gefragt wird beim Verbinden",
+       _rjs.count("this.quellenzeile()") >= 3,
+       "beim Verbinden, nach dem Einlesen und nach der Suche")
+pruefe("  die Zahl entscheidet, nicht die Vermutung",
+       'zeile.style.display = anzahl ? "" : "none"' in _rjs)
+pruefe("  eine laufende Suche ist zu sehen",
+       "Suche laeuft" in _rjs)
+pruefe("  und am Ende steht die Unterzeile wieder richtig",
+       "if (msg.fehler) { toast(\"Suche abgebrochen" in _rjs
+       and _rjs.index("this.quellenzeile();\n      if (msg.fehler)")
+       < _rjs.index("if (msg.fehler) { toast"),
+       "auch wenn die Suche scheitert - sonst steht da fuer immer "
+       "'Suche laeuft'")
+
+pruefe("der Server kann ohne Stick suchen",
+       "/api/quellen/suchen" in (WURZEL / "pluggytv" / "server.py").read_text(
+           encoding="utf-8"))
+
+print()
 print("Wie Seiten HLS angeben - drei Wege")
 #
 # Weg 2 und 3 kamen am 12.12.2026 dazu. Anlass war BILD TV, dessen
