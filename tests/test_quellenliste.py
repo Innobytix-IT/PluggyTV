@@ -216,6 +216,43 @@ pruefe("  und nur mit den Fundstuecken",
        text.count("#EXTINF") == 1, repr(text.count("#EXTINF")))
 
 print()
+print("Wie Seiten HLS angeben - drei Wege")
+#
+# Weg 2 und 3 kamen am 12.12.2026 dazu. Anlass war BILD TV, dessen
+# Adresse auf ",delivery=hls" endet statt auf ".m3u8" - Weg 1 fand
+# dort nichts. Beschrieben ist damit aber nicht BILD, sondern WIE
+# SEITEN HLS ANGEBEN.
+_faelle = [
+    ("eine Adresse auf .m3u8",
+     'var u="https://a.test/live/index.m3u8";',
+     "https://a.test/live/index.m3u8"),
+    ("in JSON als \"hls\" bezeichnet",
+     '{"sourceConfig":{"hls":"https://x.test/1,delivery=hls"}}',
+     "https://x.test/1,delivery=hls"),
+    ("  auch HTML-maskiert im script-Element",
+     "&quot;hls&quot;:&quot;https://y.test/2,delivery=hls&quot;",
+     "https://y.test/2,delivery=hls"),
+    ("  auch mit maskierten Schraegstrichen",
+     '{"hls":"https:\\/\\/z.test\\/3,delivery=hls"}',
+     "https://z.test/3,delivery=hls"),
+    ("eine Adresse, die sich selbst als HLS ausweist",
+     'href="https://w.test/4,delivery=hls"',
+     "https://w.test/4,delivery=hls"),
+    ("nichts dergleichen ergibt nichts",
+     "<html>kein Strom hier</html>", None),
+]
+for _was, _roh, _erwartet in _faelle:
+    pruefe(_was, crawler.playlist_finden(_roh) == _erwartet,
+           repr(crawler.playlist_finden(_roh)))
+
+pruefe("eine echte .m3u8 schlaegt die Vermutung",
+       crawler.playlist_finden(
+           '{"hls":"https://b.test/x,delivery=hls"} und '
+           'https://a.test/i.m3u8') == "https://a.test/i.m3u8",
+       "Weg 1 ist eine Tatsache, Weg 3 eine Vermutung - "
+       "wer zuerst raet, findet schlechter")
+
+print()
 print("Eine Logik, nicht zwei")
 werkzeug = (WURZEL / "werkzeuge" / "m3u8-listen-generator.py").read_text(
     encoding="utf-8")

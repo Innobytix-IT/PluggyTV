@@ -140,6 +140,11 @@ class Channel:
     #: Steht hier True, schiebt der Server eine oertliche Umwandlung
     #: dazwischen - siehe entflechter.py.
     entflechten: bool = False
+    #: Braucht dieser Sender den Umleiter? Siehe pluggytv/umleiter.py.
+    #: Gesetzt durch eine MESSUNG des Kopfeintrags
+    #: Access-Control-Allow-Origin, nicht nach Anbieter.
+    umleiten: bool = False
+    umleiten_befund: str = ""
 
     #: Woran die Messung das erkannt hat, im Klartext.
     #:
@@ -165,7 +170,16 @@ class Channel:
     error: str = ""
 
     def as_dict(self) -> dict:
-        return asdict(self)
+        d = asdict(self)
+        if self.umleiten:
+            # Die fertige Adresse mitgeben, statt den Abspieler die
+            # Kennung ausrechnen zu lassen. Sie haengt an einem
+            # Namenskuerzel, und wo das gebildet wird, soll es nur
+            # einmal geben.
+            from . import umleiter
+            d["umleiter_url"] = "/%s/%s/index.m3u8" % (
+                umleiter.ORDNER, umleiter.kennung(self.name))
+        return d
 
     @property
     def key(self) -> str:
@@ -614,6 +628,28 @@ class ChannelStore:
                 return False
             kanal.resolve_first = True
         log.info("%s braucht kuenftig den Umweg ueber die Spurliste", name)
+        return self.save()
+
+    def mark_umleiten(self, name: str, noetig: bool,
+                      befund: str = "") -> bool:
+        """Vermerken, ob ein Sender ueber den eigenen Server laufen muss.
+
+        Anders als beim Entflechten haftet dieses Kennzeichen NICHT:
+        Ein Anbieter kann den Kopfeintrag jederzeit nachruesten, und
+        dann soll der Sender wieder den direkten Weg nehmen - der
+        spart der Box Bandbreite. Die Messung entscheidet jedes Mal neu.
+        """
+        with self._lock:
+            kanal = next((k for k in self._channels
+                          if k.key == name.strip().lower()), None)
+            if kanal is None:
+                return False
+            if kanal.umleiten == noetig and kanal.umleiten_befund == befund:
+                return False
+            kanal.umleiten = noetig
+            kanal.umleiten_befund = befund
+        log.info("%s: Umleiter %s - %s", name,
+                 "an" if noetig else "aus", befund or "ohne Befund")
         return self.save()
 
     def mark_entflechten(self, name: str, verwoben: bool,

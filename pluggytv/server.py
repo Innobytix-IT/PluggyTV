@@ -41,6 +41,7 @@ from . import stick as stick_modul
 from . import entflechter as entflechter_modul
 from . import ruhe as ruhe_modul
 from . import quellen as quellen_modul
+from . import umleiter as umleiter_modul
 from . import crawler as crawler_modul
 from .capture import ScreenCapture
 from .config import (Config, app_dir, tuner_gesehen_lesen,
@@ -999,6 +1000,127 @@ def create_app(config: Config,
         antwort.headers["Cache-Control"] = "no-store"
         return antwort
 
+    def _sender_zu_kennung(kenn: str):
+        """Welcher Sender steckt hinter dieser Kennung?
+
+        Von aussen kommt nur ein Kuerzel, nie eine Adresse. Wer die
+        Route aufruft, kann also kein Ziel vorgeben - umgeleitet wird
+        ausschliesslich, was in der eigenen Senderliste steht.
+        """
+        if not umleiter_modul.KENNUNG_MUSTER.match(kenn or ""):
+            return None
+        for kanal in tv.store.channels:
+            if umleiter_modul.kennung(kanal.name) == kenn:
+                return kanal
+        return None
+
+    @app.get("/" + umleiter_modul.ORDNER + "/<kenn>/index.m3u8")
+    def api_umleiter_liste(kenn: str):
+        """Die Playlist eines Senders ueber den eigenen Server ausliefern.
+
+        KEIN Sitzungsdekorator, aus demselben Grund wie bei
+        /entflochten/: hls.js holt laufend nach, und eine abgelaufene
+        Sitzung mitten im Film waere ein schwarzes Bild statt einer
+        Meldung. Geschuetzt wird der WEG - die Kennung muss zu einem
+        Sender der eigenen Liste gehoeren.
+        """
+        kanal = _sender_zu_kennung(kenn)
+        if kanal is None:
+            flask.abort(404)
+
+        ziel, _status = umleiter_modul.endgueltige_adresse(kanal.url)
+        status, roh, _typ = umleiter_modul.holen(ziel, verweis=ziel)
+        if status != 200 or not roh:
+            log.info("Umleiter: %s lieferte HTTP %s", kanal.name, status)
+            flask.abort(502)
+        if not umleiter_modul.ist_playlist(roh):
+            log.info("Umleiter: %s lieferte keine Playlist", kanal.name)
+            flask.abort(502)
+
+        # Die ENDGUELTIGE Adresse merken: relative Verweise in der
+        # Playlist beziehen sich auf sie, nicht auf die erste. Und nur
+        # von diesem Rechner werden spaeter Segmente angenommen.
+        umleiter_modul.merken(kenn, ziel)
+        praefix = "/%s/%s/s/" % (umleiter_modul.ORDNER, kenn)
+        text, wirte = umleiter_modul.playlist_umschreiben(
+            roh.decode("utf-8", errors="replace"), ziel, praefix)
+        # Nur Rechner freischalten, die der Anbieter selbst genannt hat.
+        umleiter_modul.wirte_erlauben(kenn, wirte)
+
+        antwort = flask.Response(
+            text, mimetype="application/vnd.apple.mpegurl")
+        antwort.headers["Cache-Control"] = "no-store"
+        return antwort
+
+    @app.get("/" + umleiter_modul.ORDNER + "/<kenn>/s/<paket>")
+    def api_umleiter_stueck(kenn: str, paket: str):
+        """Ein Segment, einen Schluessel oder eine Unter-Playlist holen.
+
+        Der zweite Riegel sitzt hier: Geliefert wird nur, was auf
+        demselben Rechner liegt wie die Playlist des Senders. Ohne
+        diese Pruefung waere die Route ein offener Umleiter - jeder im
+        Netz koennte sich beliebige Adressen ueber die Box holen lassen.
+        """
+        if _sender_zu_kennung(kenn) is None:
+            flask.abort(404)
+        adresse = umleiter_modul.auspacken(paket)
+        if not adresse:
+            flask.abort(400)
+        from urllib.parse import urlsplit as _teilen
+        wirt = _teilen(adresse).netloc
+        if not umleiter_modul.ist_erlaubt(kenn, wirt):
+            # Entweder noch keine Playlist geholt (dann weiss niemand,
+            # was erlaubt waere), oder ein Rechner, den der Anbieter nie
+            # genannt hat.
+            log.warning("Umleiter: %s wollte zu %s - abgelehnt",
+                        kenn, wirt[:40])
+            flask.abort(403)
+
+        status, roh, typ = umleiter_modul.holen(adresse, verweis=adresse)
+        if status != 200 or not roh:
+            flask.abort(502)
+
+        # Unter-Playlists muessen ebenfalls umgeschrieben werden, sonst
+        # zeigen ihre Segmente wieder nach draussen.
+        if umleiter_modul.ist_playlist(roh):
+            praefix = "/%s/%s/s/" % (umleiter_modul.ORDNER, kenn)
+            text, wirte = umleiter_modul.playlist_umschreiben(
+                roh.decode("utf-8", errors="replace"), adresse, praefix)
+            umleiter_modul.wirte_erlauben(kenn, wirte)
+            antwort = flask.Response(
+                text, mimetype="application/vnd.apple.mpegurl")
+        else:
+            antwort = flask.Response(roh, mimetype=typ or "video/mp2t")
+        antwort.headers["Cache-Control"] = "no-store"
+        return antwort
+
+    @app.post("/api/channels/umleiten")
+    @require_origin
+    @require_session
+    def api_channel_umleiten():
+        """Messen, ob ein Sender den Umleiter braucht - und es vermerken.
+
+        Entschieden wird am Kopfeintrag Access-Control-Allow-Origin,
+        nicht am Namen des Anbieters. Damit gilt dieselbe Regel fuer
+        jede Quelle, auch fuer solche, die es heute noch nicht gibt.
+        """
+        daten = flask.request.get_json(silent=True) or {}
+        name = str(daten.get("name") or "")
+        kanal = tv.store.find(name)
+        if kanal is None:
+            return flask.jsonify(ok=False, error="Sender unbekannt"), 404
+        if not str(kanal.url).startswith("http"):
+            return flask.jsonify(ok=False, error="Kein Netzsender"), 400
+
+        noetig, grund = umleiter_modul.braucht_umleiter(kanal.url)
+        tv.store.mark_umleiten(kanal.name, noetig, grund)
+        log.info("Umleiter fuer %s: %s (%s)", kanal.name,
+                 "noetig" if noetig else "nicht noetig", grund)
+        return flask.jsonify(
+            ok=True, umleiten=noetig, grund=grund,
+            url="/%s/%s/index.m3u8" % (umleiter_modul.ORDNER,
+                                       umleiter_modul.kennung(kanal.name)))
+
     @app.post("/api/channels/entflechten")
     @require_origin
     @require_session
@@ -1822,13 +1944,16 @@ def create_app(config: Config,
 
     #: Wege, an denen kein Mensch steht. Dort bleibt ein Fehler ein Fehler.
     #:
+    #: "/umleiter/" ebenso, seit Stroeme umgeleitet werden, die der
+    #: Browser nicht selbst holen darf.
     #: "/entflochten/" gehoert dazu, seit die oertliche Umwandlung
     #: existiert, und der Grund steht schon im Text unten: hls.js holt
     #: dort Playlist und Segmente. Bekaeme es statt eines 404 die
     #: Umleitung auf "/", wuerde es eine HTML-Seite als Playlist zu lesen
     #: versuchen und etwas Wirres melden statt "nicht da".
     MASCHINENWEGE = ("/api/", "/static/", "/stream", "/dvb/", "/recordings/",
-                     "/" + entflechter_modul.ORDNER + "/")
+                     "/" + entflechter_modul.ORDNER + "/",
+                     "/" + umleiter_modul.ORDNER + "/")
 
     @app.errorhandler(404)
     @app.errorhandler(405)

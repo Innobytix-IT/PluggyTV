@@ -499,6 +499,19 @@
   function play(name, url) {
     // Wer selbst einen Sender waehlt, hat Vorrang vor dem Wecklauf.
     weckLaufAbbrechen();
+
+    /* Braucht dieser Sender den Umleiter, dann gleich ueber ihn.
+     *
+     * Manche Anbieter senden keinen Access-Control-Allow-Origin. Dann
+     * verweigert der Browser die Annahme, obwohl der Server der Box
+     * problemlos an die Playlist kommt - gemessen am 12.12.2026 an
+     * BILD TV. Der Umleiter holt beides selbst und liefert es unter
+     * der eigenen Adresse aus; damit gibt es keine fremde Herkunft
+     * mehr. Siehe pluggytv/umleiter.py. */
+    const vermerk = channels.find((c) => c.name === name);
+    if (vermerk && vermerk.umleiten && vermerk.umleiter_url) {
+      url = vermerk.umleiter_url;
+    }
     $("#idle").style.display = "none";
     generation += 1;
     current = name;
@@ -585,6 +598,32 @@
     }
   }
 
+  /** Liegt es an der Herkunftsregel? Dann ueber den Umleiter.
+   *
+   * Gerufen, wenn das Laden der Playlist im Browser scheitert. Der
+   * Server misst nach, ob der Anbieter eine fremde Herkunft erlaubt;
+   * fehlt der Kopfeintrag, laeuft der Sender kuenftig ueber die eigene
+   * Adresse.
+   *
+   * Entschieden wird an der MESSUNG, nicht am Anbieter. Damit gilt
+   * dieselbe Regel fuer jede Quelle - auch fuer die, die es heute noch
+   * nicht gibt.
+   */
+  async function umleiterVersuchen(name) {
+    try {
+      const antwort = await fetch("/api/channels/umleiten", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const daten = await antwort.json();
+      if (!daten.ok || !daten.umleiten || !daten.url) return null;
+      return daten.url;
+    } catch (fehler) {
+      return null;
+    }
+  }
+
   /** Auf einen freien Sitzungsplatz warten und dann anfangen.
    *
    * "status" ist der HTTP-Code, an dem die Playlist gescheitert ist,
@@ -612,6 +651,18 @@
       toast(`${name}: Stream defekt (${status})`);
       return;
     }
+
+    // Liegt es an der Herkunftsregel? Ein Sender, den der Browser
+    // nicht holen DARF, wird durch Warten nicht frei.
+    //
+    // Erst NACH dem 404-Zweig: Eine Fehlerseite traegt auch keinen
+    // Herkunftseintrag, und ein toter Sender bekaeme sonst ein
+    // Kennzeichen, das ihn nicht rettet.
+    umleiterVersuchen(name).then((ueber) => {
+      if (meins !== generation || !ueber) return;
+      toast(`${name}: läuft jetzt über die Box`);
+      starte(name, ueber, true);
+    });
 
     overlay(name, "Sender ist belegt \u2013 warte auf einen freien Platz\u2026");
 

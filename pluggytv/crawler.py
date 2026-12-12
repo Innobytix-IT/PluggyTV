@@ -19,6 +19,7 @@ das soll so bleiben.
 """
 
 import gzip
+import html as html_modul
 import re
 import urllib.error
 import urllib.request
@@ -107,13 +108,62 @@ def sendername(adresse: str, html: str) -> str:
     return urlparse(adresse).netloc.replace("www.", "")
 
 
-def playlist_finden(html: str):
-    """Die erste .m3u8-Adresse im Quelltext, oder None."""
-    muster = r'(https?://[^"\'\s<>]+\.m3u8(?:\?[^"\'\s<>]*)?)'
-    treffer = re.findall(muster, html)
-    if not treffer:
-        return None
-    return [t.replace(r"\/", "/") for t in treffer][0]
+#: Adressen, die auf .m3u8 enden - der haeufigste Fall.
+_DIREKT = re.compile(r'(https?://[^"\'\s<>]+\.m3u8(?:\?[^"\'\s<>]*)?)')
+
+#: Eine Seite, die ihren Strom in eingebettetem JSON angibt. Der
+#: Schluessel heisst bei den gaengigen Abspielern schlicht "hls".
+_ALS_HLS_BENANNT = re.compile(
+    r'"(?:hls|hlsUrl|hls_url|m3u8)"\s*:\s*"(https?:[^"]+)"', re.I)
+
+#: Adressen, die sich selbst als HLS ausweisen, ohne auf .m3u8 zu enden.
+_SELBST_BEZEICHNET = re.compile(
+    r'(https?://[^"\'\s<>]+(?:delivery=hls|format=m3u8|type=m3u8)'
+    r'[^"\'\s<>]*)', re.I)
+
+
+def _entschaerfen(text: str) -> str:
+    """HTML- und JSON-Maskierungen aufloesen.
+
+    Eingebettetes JSON steht oft HTML-maskiert in einem script-Element
+    (&quot; statt Anfuehrungszeichen), und in JSON sind Schraegstriche
+    gern maskiert. Ohne beides findet kein Suchmuster etwas.
+    """
+    return html_modul.unescape(text).replace("\\/", "/")
+
+
+def playlist_finden(quelltext: str):
+    """Die Adresse des Stroms im Quelltext, oder None.
+
+    Drei Wege, vom Eindeutigen zum Hergeleiteten:
+
+      1. eine Adresse, die auf .m3u8 endet
+      2. eine, die die Seite selbst als "hls" bezeichnet
+      3. eine, die sich selbst als HLS ausweist (delivery=hls)
+
+    Weg 2 und 3 kamen am 12.12.2026 dazu. Anlass war BILD TV, dessen
+    Adresse auf ",delivery=hls" endet statt auf ".m3u8" - Weg 1 fand
+    dort nichts. Beschrieben ist damit aber nicht BILD, sondern WIE
+    SEITEN HLS ANGEBEN. Dieselben Regeln greifen bei jeder anderen
+    Quelle, die es genauso macht.
+
+    Die Reihenfolge ist Absicht: Weg 1 ist eine Tatsache, Weg 3 eine
+    Vermutung. Wer zuerst raet, findet schlechter.
+    """
+    entschaerft = None
+    for muster, braucht_entschaerfung in ((_DIREKT, False),
+                                          (_ALS_HLS_BENANNT, True),
+                                          (_SELBST_BEZEICHNET, True)):
+        if braucht_entschaerfung:
+            if entschaerft is None:
+                entschaerft = _entschaerfen(quelltext)
+            wo = entschaerft
+        else:
+            wo = quelltext
+        treffer = muster.findall(wo)
+        if treffer:
+            return treffer[0].replace("\\/", "/")
+    return None
 
 
 def live_rand(adresse: str, holen=None) -> str:
