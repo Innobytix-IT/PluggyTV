@@ -142,6 +142,91 @@ pruefe("nach Ablauf der Frist ist alles wieder zu",
        "sonst haelt ein altes Token ewig nach")
 
 print()
+print("Das Segmentgedaechtnis")
+#
+# Am 12.12.2026 ueber LTE gemessen, BILD TV:
+#
+#     Segment nochmal, direkt        0,53 s   der CDN hatte es noch
+#     Segment nochmal, ueber die Box 7,72 s   der Umleiter holte es neu
+#
+# Dazu aus dem Diagnoseprotokoll: stock=5, 7, 4, 5 in vier Messungen.
+# Jeder Wiederholungsversuch lud 356 KB neu bei 0,8 Mbit/s.
+u.gedaechtnis_leeren()
+_seg = b"\x47" + b"\x00" * 299999
+u.ins_gedaechtnis("https://a.test/seg-1.ts", _seg, "video/mp2t")
+pruefe("ein Segment wird behalten",
+       u.aus_gedaechtnis("https://a.test/seg-1.ts") is not None)
+pruefe("  mit seinem Inhalt und seinem Typ",
+       u.aus_gedaechtnis("https://a.test/seg-1.ts") == (_seg, "video/mp2t"))
+pruefe("  ein anderes liegt nicht da",
+       u.aus_gedaechtnis("https://a.test/seg-2.ts") is None)
+
+# Der wichtigste Satz der Datei.
+u.ins_gedaechtnis("https://a.test/live.m3u8",
+                  b"#EXTM3U\n#EXT-X-VERSION:6\n#EXTINF:2,\nseg-1.ts\n",
+                  "application/x-mpegurl")
+pruefe("eine PLAYLIST wird NICHT behalten",
+       u.aus_gedaechtnis("https://a.test/live.m3u8") is None,
+       "eine Playlist ist nach zwei Sekunden veraltet; aus dem "
+       "Gedaechtnis geliefert friert sie das Bild ein")
+
+pruefe("  und die Begruendung steht im Code",
+       "friert das Bild ein" in
+       (WURZEL / "pluggytv" / "umleiter.py").read_text(encoding="utf-8"),
+       "wer das spaeter 'optimiert', soll lesen koennen warum nicht")
+
+print()
+print("  Die Frist")
+u.gedaechtnis_leeren()
+u.ins_gedaechtnis("https://a.test/alt.ts", _seg, "video/mp2t")
+with u._segment_schloss:
+    _frist, _roh, _typ = u._segmente["https://a.test/alt.ts"]
+    u._segmente["https://a.test/alt.ts"] = (time.time() - 1, _roh, _typ)
+pruefe("abgelaufenes wird nicht geliefert",
+       u.aus_gedaechtnis("https://a.test/alt.ts") is None,
+       "sonst spielt die Box Material von vorgestern")
+pruefe("  und gleich weggeraeumt",
+       u.gedaechtnis_stand()["stuecke"] == 0)
+pruefe("  die Frist ist kurz", 0 < u.SEGMENT_FRIST <= 60,
+       "Segmente sind zwei Sekunden lang")
+
+print()
+print("  Die Haertegrenze")
+u.gedaechtnis_leeren()
+for _i in range(200):
+    u.ins_gedaechtnis("https://a.test/s%d.ts" % _i,
+                      b"\x47" + b"\x00" * 399999, "video/mp2t")
+_stand = u.gedaechtnis_stand()
+pruefe("200 Segmente sprengen den Platz nicht",
+       _stand["bytes"] <= u.SEGMENT_PLATZ,
+       "%.1f MB von %.0f MB" % (_stand["bytes"] / 1048576,
+                                u.SEGMENT_PLATZ / 1048576))
+pruefe("  und es bleibt etwas drin",
+       _stand["stuecke"] > 10,
+       "ein Gedaechtnis, das sich selbst leerraeumt, merkt sich nichts")
+pruefe("  das Neueste bleibt",
+       u.aus_gedaechtnis("https://a.test/s199.ts") is not None,
+       "der Abspieler braucht die zuletzt geholten, nicht die aeltesten")
+pruefe("  das Aelteste ist weg",
+       u.aus_gedaechtnis("https://a.test/s0.ts") is None)
+
+_riesig = b"\x47" + b"\x00" * (u.SEGMENT_PLATZ // 2)
+u.ins_gedaechtnis("https://a.test/riesig.ts", _riesig, "video/mp2t")
+pruefe("ein einzelnes Riesenstueck wird abgewiesen",
+       u.aus_gedaechtnis("https://a.test/riesig.ts") is None,
+       "sonst verdraengt eine Datei das ganze Gedaechtnis")
+u.gedaechtnis_leeren()
+
+print()
+print("  Die Route fragt zuerst das Gedaechtnis")
+pruefe("vor dem Holen",
+       st.index("aus_gedaechtnis") < st.index(
+           "status, roh, typ = umleiter_modul.holen"),
+       "sonst waere es kein Gedaechtnis, sondern ein Archiv")
+pruefe("  und behaelt nur im Nicht-Playlist-Zweig",
+       "ins_gedaechtnis" in st)
+
+print()
 print("Die Entscheidung faellt an der Messung, nicht am Anbieter")
 quelle = (WURZEL / "pluggytv" / "umleiter.py").read_text(encoding="utf-8")
 

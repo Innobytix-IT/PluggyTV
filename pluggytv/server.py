@@ -1077,6 +1077,18 @@ def create_app(config: Config,
                         kenn, wirt[:40])
             flask.abort(403)
 
+        # Erst im Gedaechtnis nachsehen. Am 12.12.2026 ueber LTE
+        # gemessen: ein zweiter Abruf desselben Segments kostete 7,72 s,
+        # und das Diagnoseprotokoll zeigte vier bis sieben Stockungen je
+        # Zwanzigsekundenfenster - hls.js wiederholt viel, wenn die
+        # Leitung schwankt. Jeder Versuch lud 356 KB neu bei 0,8 Mbit/s.
+        gemerkt = umleiter_modul.aus_gedaechtnis(adresse)
+        if gemerkt is not None:
+            roh, typ = gemerkt
+            antwort = flask.Response(roh, mimetype=typ or "video/mp2t")
+            antwort.headers["Cache-Control"] = "no-store"
+            return antwort
+
         status, roh, typ = umleiter_modul.holen(adresse, verweis=adresse)
         if status != 200 or not roh:
             flask.abort(502)
@@ -1091,6 +1103,10 @@ def create_app(config: Config,
             antwort = flask.Response(
                 text, mimetype="application/vnd.apple.mpegurl")
         else:
+            # Behalten - aber nur Segmente. ins_gedaechtnis() weist
+            # Playlists selbst ab; dieser Zweig ist ohnehin der
+            # Nicht-Playlist-Zweig.
+            umleiter_modul.ins_gedaechtnis(adresse, roh, typ)
             antwort = flask.Response(roh, mimetype=typ or "video/mp2t")
         antwort.headers["Cache-Control"] = "no-store"
         return antwort

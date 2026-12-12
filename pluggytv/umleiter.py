@@ -83,6 +83,98 @@ _gedaechtnis: dict[str, tuple[float, str, str]] = {}
 _schloss = threading.Lock()
 
 
+# --- Das Segmentgedaechtnis -------------------------------------------------
+#
+# Am 12.12.2026 gemessen, BILD TV ueber LTE:
+#
+#     Segment nochmal, direkt        0,53 s   der CDN hatte es noch
+#     Segment nochmal, ueber die Box 7,72 s   der Umleiter holte es neu
+#
+# Dazu aus dem Diagnoseprotokoll: stock=5, 7, 4, 5 in vier Messungen -
+# hls.js wiederholt viel, wenn die Leitung schwankt. Jeder dieser
+# Versuche lud 356 KB neu ueber eine Leitung mit 0,8 Mbit/s.
+#
+# Das Gedaechtnis schafft keine Bandbreite. Es hoert nur auf, die
+# knappe zu verschwenden.
+
+#: So lange wird ein Segment behalten. Segmente sind zwei Sekunden
+#: lang; wer eines nach fuenfzehn Sekunden noch braucht, ist ohnehin
+#: zu weit zurueck.
+SEGMENT_FRIST = 15.0
+
+#: Haertegrenze. Rund zwanzig Segmente - mehr braucht niemand, und die
+#: Box hat nur 4 GB.
+SEGMENT_PLATZ = 48 * 1024 * 1024
+
+_segmente: dict = {}
+_segment_schloss = threading.Lock()
+
+
+def _segmente_aufraeumen(jetzt: float) -> None:
+    """Abgelaufenes weg, und wenn es noch zu viel ist, das Aelteste.
+
+    Der Aufrufer haelt die Sperre.
+    """
+    for adresse in [a for a, (frist, _r, _t) in _segmente.items()
+                    if frist <= jetzt]:
+        del _segmente[adresse]
+    belegt = sum(len(roh) for _f, roh, _t in _segmente.values())
+    if belegt <= SEGMENT_PLATZ:
+        return
+    # Nach Frist sortiert: das am frühesten Ablaufende zuerst - das ist
+    # auch das aelteste, weil alle dieselbe Frist bekommen.
+    for adresse, _eintrag in sorted(_segmente.items(),
+                                    key=lambda e: e[1][0]):
+        belegt -= len(_segmente[adresse][1])
+        del _segmente[adresse]
+        if belegt <= SEGMENT_PLATZ:
+            break
+
+
+def aus_gedaechtnis(adresse: str):
+    """Ein Segment aus dem Gedaechtnis, oder None."""
+    jetzt = time.time()
+    with _segment_schloss:
+        eintrag = _segmente.get(adresse)
+        if eintrag is None:
+            return None
+        frist, roh, typ = eintrag
+        if frist <= jetzt:
+            del _segmente[adresse]
+            return None
+        return roh, typ
+
+
+def ins_gedaechtnis(adresse: str, roh: bytes, typ: str) -> None:
+    """Ein Segment behalten.
+
+    NUR Segmente, niemals Playlists: Eine Playlist eines laufenden
+    Senders ist nach zwei Sekunden veraltet. Wer sie aus dem
+    Gedaechtnis liefert, friert das Bild ein - der Abspieler bekaeme
+    immer dieselben Segmentnamen und wartet auf Nachschub, der nie
+    kommt. Dass hier nicht gecacht werden darf, ist der wichtigste
+    Satz dieser Datei; die Pruefung dazu steht in tests/test_umleiter.py.
+    """
+    if not roh or ist_playlist(roh) or len(roh) > SEGMENT_PLATZ // 4:
+        return
+    jetzt = time.time()
+    with _segment_schloss:
+        _segmente[adresse] = (jetzt + SEGMENT_FRIST, roh, typ or "")
+        _segmente_aufraeumen(jetzt)
+
+
+def gedaechtnis_stand() -> dict:
+    """Fuer die Fehlersuche: wie viel liegt gerade im Gedaechtnis?"""
+    with _segment_schloss:
+        return {"stuecke": len(_segmente),
+                "bytes": sum(len(roh) for _f, roh, _t in _segmente.values())}
+
+
+def gedaechtnis_leeren() -> None:
+    with _segment_schloss:
+        _segmente.clear()
+
+
 def kennung(name: str) -> str:
     """Ein kurzes, gleichbleibendes Kuerzel fuer einen Sendernamen.
 
