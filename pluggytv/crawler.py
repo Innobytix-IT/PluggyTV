@@ -491,6 +491,34 @@ RENDER_ZEITBUDGET_MS = 9000
 RENDERN_ERLAUBT = True
 
 
+#: Woran ein Zustimmungsdialog zu erkennen ist.
+#:
+#: DER ANLASS, am 12.12.2026
+#:
+#: Joyn lieferte dem Browser 25 790 Zeichen und darin keinen Strom -
+#: aber "uc-embedding-container", den Zustimmungsdialog von
+#: Usercentrics. Die Seite laedt dahinter GAR NICHTS: kein Player,
+#: keine Anmeldung, nichts. Sie wartet auf einen Klick.
+#:
+#: Gemeldet wurde "keine Playlist im Quelltext". Das stimmte und half
+#: niemandem. Wer liest, dass ein Zustimmungsdialog im Weg steht,
+#: weiss sofort, dass es nicht an seiner Liste liegt.
+_ZUSTIMMUNG = re.compile(
+    r"uc-embedding|usercentrics|onetrust|cookiebot|didomi|sp_message|"
+    r"cmpbox|borlabs|klaro|consent[-_]?manager|"
+    r"cookie[- ]?(?:banner|hinweis|zustimmung)", re.I)
+
+
+def zustimmung_im_weg(quelltext: str) -> bool:
+    """Steht ein Zustimmungsdialog vor dem Inhalt?
+
+    Nur als ERKLAERUNG gedacht, wenn sonst nichts gefunden wurde. Sehr
+    viele Seiten zeigen so einen Dialog UND geben ihren Strom trotzdem
+    preis - dort waere der Hinweis falsch.
+    """
+    return bool(_ZUSTIMMUNG.search(quelltext))
+
+
 def chrome_pfad() -> str | None:
     """Wo liegt Chrome? None, wenn keiner da ist."""
     import shutil
@@ -507,7 +535,7 @@ def chrome_pfad() -> str | None:
     return None
 
 
-def gerendert_holen(adresse: str, pfad: str | None = None) -> str | None:
+def gerendert_holen(adresse: str, pfad: str | None = None):
     """Die Seite von Chrome rendern lassen und den fertigen DOM holen.
 
     Mit --dump-dom, nicht ueber das Fernsteuerungsprotokoll: Das
@@ -515,9 +543,14 @@ def gerendert_holen(adresse: str, pfad: str | None = None) -> str | None:
     den laufenden Kiosk-Chrome der Box nicht stoeren. Eigenes
     Profilverzeichnis, damit nichts am Profil des Fernsehers haengt.
 
-    Gibt None zurueck, wenn Chrome fehlt, abbricht oder nichts
-    liefert. Ein Fehlschlag hier ist kein Fehler - es ist ein
-    Rueckfall, der nicht geholfen hat.
+    Zurueck kommt (DOM, Grund). Der Grund ist leer, wenn es geklappt
+    hat - und sonst der WIRKLICHE Grund.
+
+    Das war beim ersten Anlauf nicht so, und es fiel sofort auf die
+    Fuesse: Chrome brauchte fuer die Joyn-Seite einmal 8 und einmal
+    ueber 45 Sekunden. Im zweiten Fall lief er in die Zeitgrenze, und
+    gemeldet wurde "keine Playlist im Quelltext" - dieselbe
+    irrefuehrende Meldung wie ohne Chrome.
     """
     import shutil
     import subprocess
@@ -525,7 +558,7 @@ def gerendert_holen(adresse: str, pfad: str | None = None) -> str | None:
 
     programm = pfad or chrome_pfad()
     if not programm:
-        return None
+        return None, "kein Chrome auf diesem Geraet"
 
     ordner = tempfile.mkdtemp(prefix="pluggytv-render-")
     befehl = [
@@ -538,16 +571,22 @@ def gerendert_holen(adresse: str, pfad: str | None = None) -> str | None:
         "--virtual-time-budget=%d" % RENDER_ZEITBUDGET_MS,
         "--dump-dom", adresse,
     ]
+    grund = ""
     try:
         lauf = subprocess.run(befehl, capture_output=True, text=True,
                               timeout=RENDER_WARTEZEIT, check=False)
         roh = lauf.stdout or ""
-    except (OSError, subprocess.SubprocessError):
-        roh = ""
+    except subprocess.TimeoutExpired:
+        roh, grund = "", ("Chrome brauchte laenger als %d s"
+                          % RENDER_WARTEZEIT)
+    except (OSError, subprocess.SubprocessError) as fehler:
+        roh, grund = "", "Chrome: %s" % str(fehler)[:50]
     finally:
         shutil.rmtree(ordner, ignore_errors=True)
 
-    return roh if len(roh) > 200 else None
+    if len(roh) > 200:
+        return roh, ""
+    return None, grund or "Chrome lieferte nichts"
 
 
 def _kopf(adresse: str) -> tuple[int, str]:
@@ -736,14 +775,26 @@ def _rueckfall(ergebnis: dict, adresse: str, holen, rendern: bool,
     """
     if gerendert or not rendern or not RENDERN_ERLAUBT:
         return ergebnis
-    fertig = gerendert_holen(adresse)
+    fertig, warum = gerendert_holen(adresse)
     if not fertig:
+        # Den wirklichen Grund nennen. "keine Playlist im Quelltext"
+        # waere hier falsch - es wurde ja gar nicht erst nachgesehen.
+        if warum and "kein Chrome" not in warum:
+            ergebnis["fehler"] = warum
         return ergebnis
     zweiter = eine_seite(adresse, holen=holen, rendern=False,
                          gerendert=fertig)
     if zweiter.get("url"):
         zweiter["gerendert"] = True
         return zweiter
+
+    # Auch Chrome fand nichts. Wenn die gerenderte Seite aber einen
+    # Zustimmungsdialog zeigt, ist das die Erklaerung - und eine
+    # bessere als "keine Playlist im Quelltext".
+    if zustimmung_im_weg(fertig):
+        ergebnis["fehler"] = ("Zustimmungsdialog im Weg - die Seite "
+                              "laedt dahinter nichts")
+        ergebnis["zustimmung"] = True
     return ergebnis
 
 

@@ -86,8 +86,9 @@ pfad = crawler.chrome_pfad()
 if not pfad:
     print("  Kein Chrome gefunden - der Rueckfall ist dann einfach aus.")
     print("  Geprueft wird nur, dass er dann NICHTS tut.")
-    pruefe("ohne Chrome liefert gerendert_holen nichts",
-           crawler.gerendert_holen("http://127.0.0.1:1/x") is None)
+    _dom, _grund = crawler.gerendert_holen("http://127.0.0.1:1/x")
+    pruefe("ohne Chrome liefert gerendert_holen nichts", _dom is None)
+    pruefe("  und sagt warum", "kein Chrome" in _grund, repr(_grund))
     print("%sNichts zu pruefen ohne Chrome - und das ist kein Fehler."
           % chr(10))
     sys.exit(0)
@@ -165,6 +166,55 @@ with socketserver.TCPServer(("127.0.0.1", 0), Dienst) as server:
            "if gerendert or not rendern or not RENDERN_ERLAUBT" in
            (WURZEL / "pluggytv" / "crawler.py").read_text(encoding="utf-8"),
            "sonst startete Chrome sich endlos selbst")
+
+    print()
+    print("Eine Zeitueberschreitung heisst nicht 'nichts gefunden'")
+    #
+    # Chrome brauchte fuer die Joyn-Seite einmal 8 und einmal ueber 45
+    # Sekunden. Im zweiten Fall lief er in die Zeitgrenze - gemeldet
+    # wurde aber "keine Playlist im Quelltext", also dieselbe Meldung
+    # wie ohne Chrome. Wer das liest, sucht an der falschen Stelle.
+    _alt = crawler.RENDER_WARTEZEIT
+    crawler.RENDER_WARTEZEIT = 0.001        # garantiert zu kurz
+    try:
+        _dom, _grund = crawler.gerendert_holen(U)
+        pruefe("kein DOM", _dom is None)
+        pruefe("  und der Grund nennt die Zeit",
+               "laenger als" in _grund, repr(_grund))
+        _e = crawler.eine_seite(U)
+        pruefe("  die Meldung sagt es auch",
+               "laenger als" in (_e["fehler"] or ""), repr(_e["fehler"]))
+    finally:
+        crawler.RENDER_WARTEZEIT = _alt
+
+    print()
+    print("Ein Zustimmungsdialog wird benannt")
+    #
+    # DER ANLASS, am 12.12.2026
+    #
+    # Joyn lieferte dem gerenderten Browser 25 790 Zeichen und darin
+    # keinen Strom - aber "uc-embedding-container", den
+    # Zustimmungsdialog von Usercentrics. Die Seite laedt dahinter GAR
+    # NICHTS: kein Player, keine Anmeldung, nichts.
+    #
+    # Gemeldet wurde "keine Playlist im Quelltext". Das stimmte und
+    # half niemandem.
+    for _roh, _erwartet, _was in [
+        ('<div class="uc-embedding-container">', True,
+         "Usercentrics - der Fall von Joyn"),
+        ('<div id="onetrust-banner-sdk">', True, "OneTrust"),
+        ('<script src="//consent.cookiebot.com/uc.js">', True, "Cookiebot"),
+        ('<div class="sp_message_container">', True, "Sourcepoint"),
+        ('<html><body><video src="x.m3u8"></body></html>', False,
+         "eine gewoehnliche Seite"),
+    ]:
+        pruefe("  %s" % _was, crawler.zustimmung_im_weg(_roh) is _erwartet)
+
+    pruefe("der Hinweis gilt NUR, wenn sonst nichts gefunden wurde",
+           "Nur als ERKLAERUNG gedacht" in
+           (WURZEL / "pluggytv" / "crawler.py").read_text(encoding="utf-8"),
+           "sehr viele Seiten zeigen so einen Dialog UND geben ihren "
+           "Strom trotzdem preis")
 
     print()
     print("Und wenn auch Chrome nichts findet")
