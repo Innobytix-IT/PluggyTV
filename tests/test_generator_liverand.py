@@ -64,16 +64,18 @@ class Antwort:
         self.text = text
 
 
-class Werkzeug:
-    """Gerade genug vom Generator, um _live_rand zu pruefen."""
-
-    def __init__(self):
-        self.protokoll: list[str] = []
-
-    def _log(self, text):
-        self.protokoll.append(text)
-
-    _live_rand = generator.StreamCrawlerGUI._live_rand
+# Hier stand bis zum 12.12.2026 eine Huelle um die Methode
+# _live_rand des Werkzeugs. Geprueft wurde ueber sie, weil das
+# Werkzeug den Tausch auch MELDEN sollte - "seine eigene Zutat".
+#
+# Nur rief diese Methode niemand mehr auf. Sie war ein Rest des
+# Umbaus, der die Suchlogik ins Modul verlegte, und die Meldung
+# erschien nie. Der Test prueefte damit toten Code - und haette
+# weiter gruen gemeldet, auch wenn die Regel im Modul kaputt
+# gegangen waere.
+#
+# Geprueft wird jetzt crawler.live_rand() selbst. Dort sitzt die
+# Regel, und dort benutzen sie Box und Werkzeug gemeinsam.
 
 
 gefragt: list[str] = []
@@ -89,9 +91,9 @@ def antwortet(code=200, text="#EXTM3U\n#EXT-X-STREAM-INF:X\nv.m3u8\n"):
 
 
 # Seit dem 11.12.2026 steht die Regel in pluggytv/crawler.py, damit die
-# Box und das Werkzeug dieselbe benutzen. Geprueft wird hier weiter
-# ueber das Werkzeug: Es soll den Tausch naemlich auch MELDEN, und das
-# ist seine eigene Zutat.
+# Box und das Werkzeug dieselbe benutzen. Geprueft wird sie seit dem
+# 12.12.2026 auch dort, direkt - nicht mehr ueber eine Methode des
+# Werkzeugs, die niemand aufrief.
 
 
 REWIND = "https://beispiel.invalid/RTL0/rewind-600.m3u8"
@@ -101,32 +103,29 @@ INDEX = "https://beispiel.invalid/RTL0/index.m3u8"
 # --- 1. Der Fall vom 08.12.2026 -----------------------------------------
 print("--- Neben der versetzten Adresse liegt der Live-Rand ---")
 gefragt.clear()
-w = Werkzeug()
 crawler._holen = antwortet()
-ergebnis = w._live_rand(REWIND)
+ergebnis = crawler.live_rand(REWIND)
 
 pruefe("index.m3u8 im selben Pfad wird angefragt", gefragt == [INDEX],
        repr(gefragt))
 pruefe("und zurueckgegeben", ergebnis == INDEX, repr(ergebnis))
-pruefe("der Fund steht im Protokoll",
-       any("Live-Rand" in z for z in w.protokoll), repr(w.protokoll))
+# Die Pruefung "der Fund steht im Protokoll" ist entfallen: Sie
+# betraf die Meldung der entfernten Werkzeug-Methode.
 
 
 # --- 2. Gibt es ihn nicht, bleibt alles wie es war -----------------------
 print()
 print("--- Kein Live-Rand vorhanden ---")
 gefragt.clear()
-w = Werkzeug()
 crawler._holen = antwortet(code=404, text="Not Found")
-ergebnis = w._live_rand(REWIND)
+ergebnis = crawler.live_rand(REWIND)
 pruefe("bei 404 bleibt die gefundene Adresse", ergebnis == REWIND,
        repr(ergebnis))
-pruefe("und nichts wird gemeldet", not w.protokoll, repr(w.protokoll))
+
 
 gefragt.clear()
-w = Werkzeug()
 crawler._holen = antwortet(code=200, text="<html>Fehlerseite</html>")
-pruefe("HTTP 200 ohne Playlist zaehlt nicht", w._live_rand(REWIND) == REWIND)
+pruefe("HTTP 200 ohne Playlist zaehlt nicht", crawler.live_rand(REWIND) == REWIND)
 
 
 # --- 3. Ein Netzfehler darf den Lauf nicht abbrechen ---------------------
@@ -139,9 +138,8 @@ def wirft(url, **_k):
 
 
 crawler._holen = wirft
-w = Werkzeug()
 pruefe("ein Netzfehler laesst die Adresse stehen",
-       w._live_rand(REWIND) == REWIND)
+       crawler.live_rand(REWIND) == REWIND)
 
 
 # --- 4. Wer schon am Live-Rand ist, wird nicht gefragt -------------------
@@ -149,8 +147,7 @@ print()
 print("--- Die Adresse endet bereits auf index.m3u8 ---")
 gefragt.clear()
 crawler._holen = antwortet()
-w = Werkzeug()
-ergebnis = w._live_rand(INDEX)
+ergebnis = crawler.live_rand(INDEX)
 pruefe("sie bleibt unveraendert", ergebnis == INDEX, repr(ergebnis))
 pruefe("und es wird GAR NICHT angefragt", gefragt == [], repr(gefragt))
 
@@ -158,7 +155,7 @@ pruefe("und es wird GAR NICHT angefragt", gefragt == [], repr(gefragt))
 gefragt.clear()
 mitfrage = INDEX + "?token=abc"
 pruefe("auch mit Abfrageteil dahinter",
-       w._live_rand(mitfrage) == mitfrage and gefragt == [], repr(gefragt))
+       crawler.live_rand(mitfrage) == mitfrage and gefragt == [], repr(gefragt))
 
 
 # --- 5. Der Pfad wird richtig gebildet -----------------------------------
@@ -172,7 +169,7 @@ for quelle, erwartet in [
 ]:
     gefragt.clear()
     crawler._holen = antwortet()
-    Werkzeug()._live_rand(quelle)
+    crawler.live_rand(quelle)
     pruefe("aus %s" % quelle.rsplit("/", 1)[-1],
            gefragt == [erwartet], repr(gefragt))
 
