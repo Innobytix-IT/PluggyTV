@@ -122,6 +122,32 @@ _SELBST_BEZEICHNET = re.compile(
     r'[^"\'\s<>]*)', re.I)
 
 
+#: Woran ein Strom zu erkennen ist, der ABSICHTLICH hinterherlaeuft.
+#:
+#: Am 12.12.2026 tauschte die Quellensuche bei DMAX eine
+#: funktionierende Live-Adresse gegen "rewind-600.m3u8" - weil die im
+#: Quelltext zuerst stand. Gemessen an den Segmentnummern:
+#:
+#:     index.m3u8        Sequenz 29958   33 s hinter der Uhr
+#:     rewind-600.m3u8   Sequenz 29863   10 min 3 s hinter der Uhr
+#:
+#: Beide liefern HTTP 200. Der Unterschied ist von aussen unsichtbar -
+#: der Zuschauer merkt nur, dass das Fussballspiel schon vorbei ist,
+#: wenn die Nachrichten es melden.
+_NACHLAUF = re.compile(
+    r'(?:rewind|time-?shift|dvr|catch-?up|replay|start-?over)', re.I)
+
+
+def _bestes(treffer: list) -> str:
+    """Von mehreren Funden den, der am Live-Rand liegt.
+
+    Nur wenn ES einen gibt: Bietet eine Seite ausschliesslich
+    Rueckspul-Adressen an, ist eine davon besser als keine.
+    """
+    live = [a for a in treffer if not _NACHLAUF.search(a)]
+    return (live or treffer)[0]
+
+
 def _entschaerfen(text: str) -> str:
     """HTML- und JSON-Maskierungen aufloesen.
 
@@ -149,6 +175,10 @@ def playlist_finden(quelltext: str):
 
     Die Reihenfolge ist Absicht: Weg 1 ist eine Tatsache, Weg 3 eine
     Vermutung. Wer zuerst raet, findet schlechter.
+
+    Innerhalb eines Weges gewinnt die Adresse am Live-Rand: Eine Seite
+    bietet oft auch Rueckspul-Varianten an, und die stehen manchmal
+    zuerst im Quelltext. Siehe _bestes().
     """
     entschaerft = None
     for muster, braucht_entschaerfung in ((_DIREKT, False),
@@ -162,7 +192,7 @@ def playlist_finden(quelltext: str):
             wo = quelltext
         treffer = muster.findall(wo)
         if treffer:
-            return treffer[0].replace("\\/", "/")
+            return _bestes(treffer).replace("\\/", "/")
     return None
 
 

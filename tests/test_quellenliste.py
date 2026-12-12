@@ -290,6 +290,46 @@ for _was, _roh, _erwartet in _faelle:
     pruefe(_was, crawler.playlist_finden(_roh) == _erwartet,
            repr(crawler.playlist_finden(_roh)))
 
+print()
+print("Live schlaegt Rueckspulen")
+#
+# Am 12.12.2026 tauschte die Quellensuche bei DMAX eine funktionierende
+# Live-Adresse gegen "rewind-600.m3u8" - weil die im Quelltext zuerst
+# stand. An den Segmentnummern gemessen:
+#
+#     index.m3u8        Sequenz 29958   33 s hinter der Uhr
+#     rewind-600.m3u8   Sequenz 29863   10 min 3 s hinter der Uhr
+#
+# Beide liefern HTTP 200. Kein Prueflauf haette das gefunden - der
+# Zuschauer merkt nur, dass das Spiel vorbei ist, wenn die Nachrichten
+# es melden.
+_rueckspul = [
+    ("Rueckspulen steht zuerst im Quelltext",
+     'a="https://d.test/X/rewind-600.m3u8"; b="https://d.test/X/index.m3u8"',
+     "https://d.test/X/index.m3u8"),
+    ("  timeshift ebenso",
+     '"https://d.test/timeshift/x.m3u8" "https://d.test/live/x.m3u8"',
+     "https://d.test/live/x.m3u8"),
+    ("  dvr und catch-up auch",
+     '"https://d.test/dvr/a.m3u8" "https://d.test/catch-up/b.m3u8" '
+     '"https://d.test/c.m3u8"',
+     "https://d.test/c.m3u8"),
+]
+for _was, _roh, _erwartet in _rueckspul:
+    pruefe(_was, crawler.playlist_finden(_roh) == _erwartet,
+           repr(crawler.playlist_finden(_roh)))
+
+pruefe("bietet die Seite NUR Rueckspulen, ist das besser als nichts",
+       crawler.playlist_finden('"https://d.test/X/rewind-600.m3u8"')
+       == "https://d.test/X/rewind-600.m3u8",
+       "ein verspaetetes Bild schlaegt ein schwarzes")
+
+pruefe("sonst bleibt es beim ersten Fund",
+       crawler.playlist_finden(
+           '"https://d.test/1.m3u8" "https://d.test/2.m3u8"')
+       == "https://d.test/1.m3u8",
+       "die Regel greift nur, wo sie etwas zu entscheiden hat")
+
 pruefe("eine echte .m3u8 schlaegt die Vermutung",
        crawler.playlist_finden(
            '{"hls":"https://b.test/x,delivery=hls"} und '
