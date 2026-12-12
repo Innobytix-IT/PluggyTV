@@ -84,11 +84,22 @@
   </script>
 
   <div id="stage">
-    <!-- controls: die eingebauten Bedienelemente des Browsers. Sie waren im
-         alten Portal da und werden am Surface direkt benutzt - Pause,
-         Lautstaerke, Vollbild ohne Umweg ueber das Handy. Sie blenden sich
-         von selbst aus, wenn eine Weile nichts passiert. -->
-    <video id="player" playsinline controls></video>
+    <!-- OHNE "controls" - die eingebauten Bedienelemente des Browsers
+         schaltet das Skript erst ein, wenn jemand den Schirm beruehrt
+         oder eine Maus bewegt.
+
+         Am Surface an der Wand sind sie nuetzlich: Pause, Lautstaerke,
+         Vollbild ohne Umweg ueber das Handy. An der Box im Wohnzimmer
+         gibt es weder Maus noch Finger - dort koennen sie nur im Weg
+         stehen.
+
+         Und genau das taten sie: Chrome blendet die Leiste nach einigen
+         Sekunden Untaetigkeit aus, aber dieser Zeitgeber wird von
+         Zeigerbewegung angestossen. Wo sich nie eine Maus bewegt, fehlt
+         der Anlass, und die Leiste blieb stehen - bis der Anwender den
+         Sender neu waehlte und das Videoelement neu gebaut wurde.
+         Gemeldet am 12.12.2026. -->
+    <video id="player" playsinline></video>
 
     <!-- Das Logo, wenn gerade kein Bild da ist.
 

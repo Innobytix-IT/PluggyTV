@@ -125,6 +125,39 @@
     }
   });
 
+  /* Die eingebauten Bedienelemente des Browsers - nur, solange jemand
+     zeigt.
+     *
+     * Sie erscheinen bei Zeiger- oder Fingerbewegung und verschwinden
+     * wieder, wenn eine Weile nichts passiert. Am Surface an der Wand
+     * und im Mausmodus der Fernbedienung sind sie nuetzlich: Pause,
+     * Lautstaerke, Vollbild ohne Umweg. Steht das Bild nur da, haben
+     * sie nichts darin verloren.
+     *
+     * Das Ausblenden koennen wir Chrome nicht ueberlassen. Der Anwender
+     * hat es am 12.12.2026 gemeldet: "manchmal bleibt die einblendung
+     * der zeitlinie unten ... im bild stehen bis man den sender erneut
+     * mit OK aufruft". Erst der Neuaufbau des Videoelements wurde sie
+     * los.
+     *
+     * Die Zeit ist bewusst nicht knapp: Wer im Mausmodus auf die Leiste
+     * zielt, haelt zwischendurch inne. Klappte sie ihm dabei weg, waere
+     * die Reparatur schlimmer als der Fehler. */
+  const BEDIENLEISTE_MS = 6000;
+  let bedienTimer = null;
+
+  function bedienleisteZeigen() {
+    video.setAttribute("controls", "");
+    clearTimeout(bedienTimer);
+    bedienTimer = setTimeout(
+      () => video.removeAttribute("controls"), BEDIENLEISTE_MS);
+  }
+
+  ["pointerdown", "pointerup", "pointermove", "touchstart",
+   "click"].forEach((art) => {
+    document.addEventListener(art, bedienleisteZeigen, { passive: true });
+  });
+
   let overlayTimer = null;
   function overlay(name, sub) {
     $("#ov-name").textContent = name;
@@ -1331,8 +1364,22 @@
                  `${escape(folgt.title || "")}</div>` : "");
       feld.classList.add("show");
 
-      clearTimeout(this.blendTimer);
+      // Den laufenden Ausblendzeitgeber NICHT anfassen, wenn nur
+      // aufgefrischt wird.
+      //
+      // Bis zum 12.12.2026 stand das clearTimeout vor dieser Abfrage.
+      // Fiel die Auffrischung der Programmdaten in die sechs Sekunden,
+      // in denen die Einblendung gerade sichtbar war, loeschte sie den
+      // Zeitgeber - und setzte keinen neuen. Die Einblendung blieb
+      // dann stehen, bis etwas anderes sie wegnahm.
+      //
+      // Der Anwender hat es so beschrieben: "manchmal bleibt die
+      // einblendung der zeitlinie unten und/oder die einblendung mit
+      // der programminfo im bild stehen bis man den sender erneut mit
+      // OK aufruft". Das "manchmal" kam daher, dass beides
+      // zusammentreffen musste.
       if (!nurAuffrischen) {
+        clearTimeout(this.blendTimer);
         this.blendTimer = setTimeout(() => this.verbergen(), EINBLENDUNG_MS);
       }
     },

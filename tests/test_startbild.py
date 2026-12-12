@@ -166,6 +166,57 @@ pruefe("  ein stehendes Bild gilt nicht als leerer Schirm",
        "sonst laege das Logo ueber dem Bild, wenn jemand anhaelt")
 
 print()
+print("Einblendungen verschwinden auch wieder")
+js_p0 = WEB / "static" / "js" / "tv.js"
+jsv = js_p0.read_text(encoding="utf-8")
+
+# Die Programminfo unten (#epgnow) traegt Titel, Zeiten und den
+# Fortschrittsbalken. Sie soll nach EINBLENDUNG_MS verschwinden - so,
+# wie es ein Fernseher macht.
+#
+# Bis zum 12.12.2026 loeschte die periodische Auffrischung der
+# Programmdaten den Ausblendzeitgeber, ohne einen neuen zu setzen.
+# Traf sie die wenigen Sekunden, in denen die Einblendung sichtbar
+# war, blieb diese stehen, bis etwas anderes sie wegnahm.
+# Bis zur DEFINITION von verbergen() schneiden, nicht bis zum ersten
+# Vorkommen des Wortes - "this.verbergen()" steht schon mitten in
+# zeigeLaufende(), und daran war mein erster Ausschnitt zu kurz.
+_bereich = jsv[jsv.find("zeigeLaufende(nurAuffrischen)"):]
+_ende = _bereich.find(chr(10) + "    verbergen() {")
+_bereich = _bereich[:_ende if _ende > 0 else len(_bereich)]
+_loeschen = _bereich.find("clearTimeout(this.blendTimer)")
+_abfrage = _bereich.find("if (!nurAuffrischen)")
+pruefe("das Ausblenden wird beim Auffrischen nicht geloescht",
+       0 < _abfrage < _loeschen,
+       "steht clearTimeout VOR der Abfrage, bleibt die Einblendung "
+       "stehen, wenn eine Auffrischung sie trifft")
+pruefe("  und der neue Zeitgeber steht daneben",
+       "setTimeout(() => this.verbergen()" in _bereich)
+
+# Die Bedienleiste des Browsers (die Zeitlinie unten, wie bei YouTube).
+# Chrome blendet sie nach Untaetigkeit aus - aber dieser Zeitgeber wird
+# von Zeigerbewegung angestossen, und sie blieb deshalb stehen, bis der
+# Sender neu gewaehlt wurde. Die Box hat einen Zeiger: den Mausmodus der
+# Fernbedienung.
+vorlage_tv = (WEB / "templates" / "tv.html").read_text(encoding="utf-8")
+pruefe("das Videoelement startet ohne Bedienelemente",
+       "playsinline></video>" in vorlage_tv,
+       "mit controls im Markup hat Chrome die Hoheit darueber")
+pruefe("  das Skript schaltet sie bei Zeigerbewegung ein",
+       "bedienleisteZeigen" in jsv and "pointermove" in jsv)
+pruefe("  und blendet sie selbst wieder aus",
+       'removeAttribute("controls")' in jsv)
+_zeit = re.search(r"BEDIENLEISTE_MS\s*=\s*(\d+)", jsv)
+pruefe("  mit genug Zeit zum Zielen",
+       _zeit is not None and int(_zeit.group(1)) >= 5000,
+       "wer im Mausmodus zielt, haelt zwischendurch inne")
+
+pruefe("die obere Einblendung macht es richtig",
+       jsv.find("clearTimeout(overlayTimer);")
+       < jsv.find("overlayTimer = setTimeout"),
+       "dort folgt das Neusetzen unmittelbar")
+
+print()
 print("Das Logo beim Ein- und Ausschalten")
 js = (WEB / "static" / "js" / "tv.js").read_text(encoding="utf-8")
 
