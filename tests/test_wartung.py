@@ -88,6 +88,34 @@ pruefe("  sie prueft beide Haelften des Weges",
        "eine .xinitrc, die niemand ruft, startet nichts")
 
 print()
+print("Der Browser wirbt nicht auf dem Fernseher")
+#
+# Am 12.12.2026 stand nach einem Neustart Chromes eigene Werbeseite auf
+# dem Fernseher - "The browser that gets more done", mit Download-Knopf.
+# Das Portal lief dahinter, aber davor lag eine Seite, die niemand
+# bestellt hatte.
+#
+# Auf einem Fernsehgeraet ist das nicht nur haesslich: Es gibt keine
+# Maus, keine Tastatur und keinen Weg, sie wegzuklicken.
+import json as _json
+rl = (WURZEL / "box" / "chrome-richtlinie" / "pluggytv.json")
+pruefe("es gibt eine Richtliniendatei fuer Chrome", rl.is_file())
+if rl.is_file():
+    r = _json.loads(rl.read_text(encoding="utf-8"))
+    pruefe("  sie ist gueltiges JSON", isinstance(r, dict))
+    for schluessel, erwartet in (
+            ("PromotionalTabsEnabled", False),
+            ("WelcomePageOnOSUpgradeEnabled", False),
+            ("DefaultBrowserSettingEnabled", False)):
+        pruefe("  %s = %s" % (schluessel, erwartet),
+               r.get(schluessel) is erwartet,
+               "steht auf " + repr(r.get(schluessel)))
+    pruefe("  und sie erklaert sich selbst",
+           "_kommentar" in r and len(r["_kommentar"]) > 3,
+           "eine Richtlinie ohne Begruendung wird beim naechsten "
+           "Aufraeumen geloescht")
+
+print()
 print("Das Stilllegen von Proxmox sperrt niemanden aus")
 #
 # Am 12.12.2026 ist genau das passiert. Auf Proxmox-Systemen ist
