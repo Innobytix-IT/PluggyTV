@@ -651,6 +651,34 @@ pruefe("  und kein eigenes Suchmuster",
 pruefe("  und keine eigene Live-Rand-Regel",
        "/index.m3u8\")" not in werkzeug)
 
+# Vom Anwender gefragt: "koennen beide crawler (intern und extern)
+# jetzt das selbe?" Dieselbe Datei zu importieren genuegt dafuer
+# nicht - es kommt darauf an, WELCHE Funktion aufgerufen wird.
+#
+# Am 12.12.2026 standen im Werkzeug drei Methoden, die sendername(),
+# playlist_finden() und live_rand() EINZELN aufriefen. Aufgerufen hat
+# sie niemand mehr, aber sie sahen aus wie die Verarbeitungskette des
+# Werkzeugs - und umgingen genau das, was eine_seite() leistet:
+# mehrere Kandidaten der Reihe nach, und jeden nachgefragt.
+_aufrufe = {z.split("crawler.")[1].split("(")[0]
+            for z in werkzeug.splitlines()
+            if "crawler." in z and not z.strip().startswith("#")}
+pruefe("beide gehen durch durchlauf()", "durchlauf" in _aufrufe,
+       repr(sorted(_aufrufe)))
+pruefe("  und das Werkzeug ruft nichts daneben auf",
+       _aufrufe <= {"durchlauf", "als_m3u"},
+       "sonst umgeht es die Nachpruefung: %s" % sorted(_aufrufe))
+
+_server = (WURZEL / "pluggytv" / "server.py").read_text(encoding="utf-8")
+_box = {z.split("crawler_modul.")[1].split("(")[0]
+        for z in _server.splitlines()
+        if "crawler_modul." in z and not z.strip().startswith("#")}
+pruefe("  die Box auch nicht", _box <= {"durchlauf", "als_m3u"},
+       repr(sorted(_box)))
+pruefe("  und beide benutzen dieselben Funktionen",
+       _aufrufe == _box or _aufrufe <= _box or _box <= _aufrufe,
+       "Werkzeug %s, Box %s" % (sorted(_aufrufe), sorted(_box)))
+
 print()
 print("Die Fernbedienung sagt, was sie gefunden hat")
 js = (WURZEL / "pluggytv" / "web" / "static" / "js" / "remote.js").read_text(

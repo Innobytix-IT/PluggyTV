@@ -154,17 +154,20 @@ class StreamCrawlerGUI:
             self.ent_output.delete(0, tk.END)
             self.ent_output.insert(0, filepath)
 
-    def _get_channel_name(self, url, html_content):
-        return crawler.sendername(url, html_content)
-
-    def _extract_m3u8(self, html_content):
-        return crawler.playlist_finden(html_content)
-
-    def _live_rand(self, url):
-        neu = crawler.live_rand(url)
-        if neu != url:
-            self._log(f"  -> Live-Rand daneben gefunden: {neu}")
-        return neu
+    # Hier standen bis zum 12.12.2026 drei Methoden, die sendername(),
+    # playlist_finden() und live_rand() einzeln aufriefen - Reste des
+    # Umbaus, der die Suchlogik ins Modul verlegte. Aufgerufen hat sie
+    # niemand mehr.
+    #
+    # Entfernt, weil sie eine Falle waren: Sie sahen aus wie die
+    # Verarbeitungskette des Werkzeugs, umgingen aber genau das, was
+    # eine_seite() leistet - mehrere Kandidaten der Reihe nach, und
+    # jeden daraufhin nachgefragt, ob er ueberhaupt etwas liefert. Wer
+    # sie wieder angeschlossen haette, waere beim Verhalten von
+    # vorgestern gelandet, und zwar unbemerkt.
+    #
+    # Gesucht wird ueber crawler.durchlauf() - dieselbe Zeile, die auch
+    # die Box aufruft.
 
     def _start_crawling_thread(self):
         if self.is_running:
