@@ -20,6 +20,7 @@ das soll so bleiben.
 
 import gzip
 import html as html_modul
+import os
 import re
 import urllib.error
 import urllib.request
@@ -201,8 +202,13 @@ _DASH = re.compile(
     r'(https?://[^"\'\s<>]+\.mpd(?:\?[^"\'\s<>]*)?)', re.I)
 
 #: Was nie ein Strom ist. Vor allem contentUrl zeigt gern auf ein Bild.
+#:
+#: .html und .htm stehen mit dabei, seit am 12.12.2026 auffiel, dass
+#: die ntv-Seite SICH SELBST als Kandidat lieferte - og:video zeigte
+#: auf die eigene Adresse. Das kostete bei jedem Durchlauf eine
+#: Nachfrage fuer eine Seite, die nie eine Playlist sein wird.
 _KEIN_STROM = re.compile(
-    r'\.(?:jpe?g|png|webp|gif|svg|ico|css|js|woff2?|ttf|pdf)'
+    r'\.(?:jpe?g|png|webp|gif|svg|ico|css|js|woff2?|ttf|pdf|html?)'
     r'(?:\?|$)', re.I)
 
 
@@ -298,6 +304,11 @@ def playlist_kandidaten(quelltext: str,
             if not a.lower().startswith(("http://", "https://")):
                 continue
             if _KEIN_STROM.search(a):
+                continue
+            # Die Seite selbst ist kein Strom. Klingt selbstverstaendlich,
+            # war es aber nicht: og:video der ntv-Seite zeigte auf die
+            # eigene Adresse.
+            if basis and a.split("#", 1)[0] == basis.split("#", 1)[0]:
                 continue
             if a not in gefunden:
                 gefunden.append(a)
@@ -439,6 +450,106 @@ def _holen(adresse: str) -> _Antwort:
     return _Antwort(status, text, typ)
 
 
+# --- Der Rueckfall: die Seite von Chrome rendern lassen ---------------------
+#
+# DAS ZIEL, vom Anwender am 12.12.2026
+#
+#     "ziel ist es das der Crawler auf jeder Seite die einen Stream
+#     zur Verfuegung stellt (voellig unabhaengig von endung und
+#     format) den stream zuverlaessig findet."
+#
+# Ein statischer Abruf sieht nur, was im Quelltext steht. Baut der
+# Player seine Adresse erst per JavaScript zusammen, findet kein
+# Suchmuster sie.
+#
+# WAS DIE MESSUNG DAZU SAGT
+#
+# Bei ntv half das Rendern nicht: gerendert 725 406 Zeichen gegen
+# statisch 716 185, und beide ergaben DIESELBEN sieben Kandidaten. Die
+# Adressen standen schon im Quelltext. Gekostet haette es 16 Sekunden.
+#
+# Darum laeuft Chrome NUR, wenn der statische Weg gescheitert ist -
+# wenn also gar kein Kandidat eine Playlist lieferte. Dann ist die
+# Seite ohnehin verloren, und 16 Sekunden sind billiger als ein
+# Sender, der fehlt.
+
+#: Namen, unter denen Chrome zu finden sein kann. Auf der Box der
+#: erste, auf einem Arbeitsrechner meist einer der letzten.
+CHROME_NAMEN = ("google-chrome", "google-chrome-stable", "chromium",
+                "chromium-browser", "chrome")
+
+#: So lange darf Chrome an einer Seite arbeiten. Gemessen: 16 s fuer
+#: die ntv-Seite auf der Box, einschliesslich Programmstart.
+RENDER_WARTEZEIT = 45
+
+#: So lange darf die Seite JavaScript ausfuehren, bevor Chrome den DOM
+#: ausgibt. Neun Sekunden reichten bei ntv; mehr kostet nur Zeit.
+RENDER_ZEITBUDGET_MS = 9000
+
+#: Lasst sich abschalten - fuer Pruefungen und fuer Leitungen, auf
+#: denen 16 Sekunden je Seite zu viel sind.
+RENDERN_ERLAUBT = True
+
+
+def chrome_pfad() -> str | None:
+    """Wo liegt Chrome? None, wenn keiner da ist."""
+    import shutil
+    for name in CHROME_NAMEN:
+        pfad = shutil.which(name)
+        if pfad:
+            return pfad
+    # Windows stellt Chrome nicht in den Pfad.
+    for ort in (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                r"C:\Program Files (x86)\Google\Chrome\Application"
+                r"\chrome.exe"):
+        if os.path.exists(ort):
+            return ort
+    return None
+
+
+def gerendert_holen(adresse: str, pfad: str | None = None) -> str | None:
+    """Die Seite von Chrome rendern lassen und den fertigen DOM holen.
+
+    Mit --dump-dom, nicht ueber das Fernsteuerungsprotokoll: Das
+    braucht keine WebSocket-Verbindung, keine Tabverwaltung und kann
+    den laufenden Kiosk-Chrome der Box nicht stoeren. Eigenes
+    Profilverzeichnis, damit nichts am Profil des Fernsehers haengt.
+
+    Gibt None zurueck, wenn Chrome fehlt, abbricht oder nichts
+    liefert. Ein Fehlschlag hier ist kein Fehler - es ist ein
+    Rueckfall, der nicht geholfen hat.
+    """
+    import shutil
+    import subprocess
+    import tempfile
+
+    programm = pfad or chrome_pfad()
+    if not programm:
+        return None
+
+    ordner = tempfile.mkdtemp(prefix="pluggytv-render-")
+    befehl = [
+        programm, "--headless", "--disable-gpu", "--no-sandbox",
+        # Kein eigenes Fenster, kein Ton, keine Erweiterungen: Diese
+        # Chrome-Sitzung soll nur lesen.
+        "--mute-audio", "--disable-extensions", "--no-first-run",
+        "--disable-background-networking",
+        "--user-data-dir=" + ordner,
+        "--virtual-time-budget=%d" % RENDER_ZEITBUDGET_MS,
+        "--dump-dom", adresse,
+    ]
+    try:
+        lauf = subprocess.run(befehl, capture_output=True, text=True,
+                              timeout=RENDER_WARTEZEIT, check=False)
+        roh = lauf.stdout or ""
+    except (OSError, subprocess.SubprocessError):
+        roh = ""
+    finally:
+        shutil.rmtree(ordner, ignore_errors=True)
+
+    return roh if len(roh) > 200 else None
+
+
 def _kopf(adresse: str) -> tuple[int, str]:
     """Nur die Kopfzeilen holen - Status und Inhaltstyp.
 
@@ -540,7 +651,8 @@ def liefert_playlist(adresse: str, holen=None) -> tuple[bool, str]:
     return True, ""
 
 
-def eine_seite(adresse: str, holen=None) -> dict:
+def eine_seite(adresse: str, holen=None, rendern: bool = True,
+               gerendert: str = "") -> dict:
     """Eine Senderseite absuchen.
 
     Liefert immer ein Ergebnis, nie eine Ausnahme: ein Fehlschlag bei
@@ -548,24 +660,33 @@ def eine_seite(adresse: str, holen=None) -> dict:
     """
     nimm = holen or _holen
     ergebnis = {"quelle": adresse, "name": None, "url": None, "fehler": None}
-    try:
-        antwort = nimm(adresse)
-        if antwort is None:
-            ergebnis["fehler"] = "keine Antwort"
+
+    if gerendert:
+        # Zweiter Anlauf: Chrome hat die Seite schon gerendert, der
+        # Abruf entfaellt. Alles danach ist identisch - deshalb steht
+        # die Suche nur einmal da.
+        html = gerendert
+    else:
+        try:
+            antwort = nimm(adresse)
+            if antwort is None:
+                ergebnis["fehler"] = "keine Antwort"
+                return ergebnis
+            if antwort.status_code != 200:
+                ergebnis["fehler"] = "HTTP %s" % antwort.status_code
+                return ergebnis
+            html = antwort.text
+        except Exception as fehler:      # Netzfehler, Zeitueberschreitung
+            ergebnis["fehler"] = str(fehler)[:120]
             return ergebnis
-        if antwort.status_code != 200:
-            ergebnis["fehler"] = "HTTP %s" % antwort.status_code
-            return ergebnis
-        html = antwort.text
-    except Exception as fehler:          # Netzfehler, Zeitueberschreitung
-        ergebnis["fehler"] = str(fehler)[:120]
-        return ergebnis
 
     ergebnis["name"] = sendername(adresse, html)
     kandidaten = playlist_kandidaten(html, basis=adresse)
     if not kandidaten:
         ergebnis["fehler"] = "keine Playlist im Quelltext"
-        return ergebnis
+        # Genau der Fall, fuer den Chrome da ist: Im Quelltext steht
+        # nichts, weil der Player seine Adresse erst baut.
+        return _rueckfall(ergebnis, adresse, holen, rendern, gerendert)
 
     # Der Reihe nach ausprobieren, bis eine Adresse eine Playlist
     # liefert. Die ntv-Seite hatte drei, und nur die dritte taugte.
@@ -595,6 +716,34 @@ def eine_seite(adresse: str, holen=None) -> dict:
                               % (len(kandidaten), ", ".join(gruende[:4])))
     ergebnis["tot"] = verworfen[0].split(" (")[0] if verworfen else None
     ergebnis["uebersprungen"] = verworfen
+
+    return _rueckfall(ergebnis, adresse, holen, rendern, gerendert)
+
+
+def _rueckfall(ergebnis: dict, adresse: str, holen, rendern: bool,
+               gerendert: str) -> dict:
+    """Letzter Versuch: die Seite von Chrome rendern lassen.
+
+    Nur nach einem Fehlschlag. Bei ntv kostete das Rendern 16 Sekunden
+    und ergab DIESELBEN sieben Kandidaten - die Adressen standen schon
+    im Quelltext. Wenn der statische Weg aber gar nichts Brauchbares
+    fand, ist die Seite ohnehin verloren, und 16 Sekunden sind
+    billiger als ein Sender, der fehlt.
+
+    Schlaegt auch das fehl, bleibt das erste Ergebnis stehen - samt
+    seiner Begruendung. Ein Rueckfall, der nicht hilft, soll die
+    Diagnose nicht verwischen.
+    """
+    if gerendert or not rendern or not RENDERN_ERLAUBT:
+        return ergebnis
+    fertig = gerendert_holen(adresse)
+    if not fertig:
+        return ergebnis
+    zweiter = eine_seite(adresse, holen=holen, rendern=False,
+                         gerendert=fertig)
+    if zweiter.get("url"):
+        zweiter["gerendert"] = True
+        return zweiter
     return ergebnis
 
 

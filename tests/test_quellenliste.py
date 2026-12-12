@@ -30,6 +30,17 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from pluggytv import crawler, quellen, stick      # noqa: E402
 
+# Chrome bleibt in den Pruefungen aus. Seit dem 12.12.2026 faellt
+# eine_seite() auf eine von Chrome gerenderte Seite zurueck, wenn im
+# Quelltext nichts Brauchbares steht - und genau das pruefen mehrere
+# Faelle hier absichtlich. Ohne diese Zeile startete jeder davon einen
+# Browser: langsam, netzabhaengig, und auf einem Rechner ohne Chrome
+# ein Fehlschlag aus dem falschen Grund.
+#
+# Der Rueckfall selbst wird in tests/test_rueckfall_chrome.py geprueft,
+# gegen einen eigenen kleinen Webserver.
+crawler.RENDERN_ERLAUBT = False
+
 WURZEL = pathlib.Path(__file__).resolve().parent.parent
 fehler = []
 

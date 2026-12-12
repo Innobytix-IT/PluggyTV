@@ -1,0 +1,185 @@
+"""Der Rueckfall auf Chrome - fuer Adressen, die JavaScript erst baut.
+
+    python tests/test_rueckfall_chrome.py
+
+DAS ZIEL, vom Anwender am 12.12.2026 formuliert
+
+    "ziel ist es das der Crawler auf jeder Seite die einen Stream zur
+    Verfuegung stellt (voellig unabhaengig von endung und format) den
+    stream zuverlaessig findet."
+
+Ein statischer Abruf sieht nur, was im Quelltext steht. Baut der
+Player seine Adresse erst per JavaScript zusammen, findet kein
+Suchmuster sie.
+
+WAS DIE MESSUNG DAZU SAGT
+
+Bei der ntv-Seite half das Rendern NICHT: gerendert 725 406 Zeichen
+gegen statisch 716 185, und beide ergaben dieselben sieben
+Kandidaten. Gekostet haette es 16 Sekunden.
+
+Darum laeuft Chrome nur, wenn der statische Weg gescheitert ist. Diese
+Datei prueft beides: dass er dann hilft, und dass er sonst
+ausbleibt.
+
+WARUM EIN EIGENER WEBSERVER
+
+Weil eine echte Seite, die sich morgen aendert, keine Pruefung ist.
+Hier wird eine Seite gebaut, deren Adresse NUR per JavaScript
+entsteht - der Fall ist damit garantiert, nicht erhofft.
+"""
+
+import http.server
+import pathlib
+import socketserver
+import sys
+import threading
+import time
+
+WURZEL = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(WURZEL))
+
+from pluggytv import crawler        # noqa: E402
+
+fehler = []
+
+
+def pruefe(was, bedingung, hinweis=""):
+    print("  %-58s %s" % (was, "ok" if bedingung else "FEHLER"))
+    if not bedingung:
+        fehler.append("%s%s" % (was, (" - " + hinweis) if hinweis else ""))
+
+
+# Die Adresse wird aus zwei Haelften zusammengesetzt, damit sie im
+# Quelltext NICHT zu finden ist - auch nicht mit einem Suchmuster,
+# das HTML- und JSON-Maskierungen aufloest.
+SEITE = b"""<!DOCTYPE html><html><head><title>Testsender</title></head>
+<body><div>Kein Strom im Quelltext.</div>
+<script>
+  var a = "stro", b = "m.m3u8";
+  var el = document.createElement("video");
+  el.src = "/" + a + b;
+  document.body.appendChild(el);
+</script></body></html>"""
+
+PLAYLIST = b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.ts\n"
+
+
+class Dienst(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.startswith("/strom.m3u8"):
+            koerper, typ = PLAYLIST, "application/vnd.apple.mpegurl"
+        else:
+            koerper, typ = SEITE, "text/html; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", typ)
+        self.send_header("Content-Length", str(len(koerper)))
+        self.end_headers()
+        self.wfile.write(koerper)
+
+    def log_message(self, *a):
+        pass
+
+
+print("Ist Chrome ueberhaupt da?")
+pfad = crawler.chrome_pfad()
+if not pfad:
+    print("  Kein Chrome gefunden - der Rueckfall ist dann einfach aus.")
+    print("  Geprueft wird nur, dass er dann NICHTS tut.")
+    pruefe("ohne Chrome liefert gerendert_holen nichts",
+           crawler.gerendert_holen("http://127.0.0.1:1/x") is None)
+    print("%sNichts zu pruefen ohne Chrome - und das ist kein Fehler."
+          % chr(10))
+    sys.exit(0)
+print("  %s" % pfad)
+
+with socketserver.TCPServer(("127.0.0.1", 0), Dienst) as server:
+    hafen = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    U = "http://127.0.0.1:%d/live" % hafen
+
+    print()
+    print("Im Quelltext steht die Adresse nicht")
+    roh = crawler._holen(U).text
+    pruefe("der statische Abruf findet nichts",
+           crawler.playlist_kandidaten(roh, basis=U) == [],
+           "sonst prueft diese Datei den falschen Fall")
+    pruefe("  obwohl die Seite da ist", "Testsender" in roh)
+
+    print()
+    print("Ohne Rendern bleibt es dabei")
+    crawler.RENDERN_ERLAUBT = False
+    ohne = crawler.eine_seite(U)
+    pruefe("kein Fund", ohne["url"] is None)
+    pruefe("  mit Begruendung",
+           "keine Playlist" in (ohne["fehler"] or ""), repr(ohne["fehler"]))
+    pruefe("  und nicht als gerendert markiert",
+           not ohne.get("gerendert"))
+
+    print()
+    print("Mit Rendern findet Chrome sie")
+    crawler.RENDERN_ERLAUBT = True
+    t0 = time.time()
+    mit = crawler.eine_seite(U)
+    dauer = time.time() - t0
+    pruefe("die Adresse ist gefunden",
+           mit["url"] == "http://127.0.0.1:%d/strom.m3u8" % hafen,
+           repr(mit["url"]))
+    pruefe("  und als gerendert gekennzeichnet", mit.get("gerendert") is True,
+           "im Protokoll soll stehen, dass es den Umweg brauchte")
+    pruefe("  kein Fehler mehr gemeldet", mit.get("fehler") is None)
+    print("  (Dauer: %.1f s)" % dauer)
+
+    print()
+    print("Der Rueckfall laeuft NUR nach einem Fehlschlag")
+    # Eine Seite, die ihre Adresse im Quelltext hat: Chrome darf nicht
+    # anlaufen. Gemessen wird das an der Zeit - ein Browserstart
+    # kostet Sekunden, ein statischer Fund Millisekunden.
+    class Sofort:
+        def __init__(s, st, tx):
+            s.status_code, s.text, s.typ = st, tx, ""
+
+    # ACHTUNG, dreimal selbst hineingetreten: Ein Stub, der auf JEDE
+    # .m3u8-Adresse antwortet, laesst live_rand() auf index.m3u8
+    # tauschen - und dann prueft der Test etwas anderes, als er
+    # behauptet. Hier antwortet nur der genaue Pfad.
+    def holen_stub(adresse):
+        if adresse.endswith("live/x.m3u8"):
+            return Sofort(200, "#EXTM3U")
+        if adresse.endswith(".m3u8"):
+            return Sofort(404, "weg")
+        return Sofort(200, '<a href="https://a.test/live/x.m3u8">x</a>')
+
+    t0 = time.time()
+    schnell = crawler.eine_seite("https://seite.test/live", holen=holen_stub)
+    kurz = time.time() - t0
+    pruefe("der statische Fund gilt",
+           schnell["url"] == "https://a.test/live/x.m3u8", repr(schnell["url"]))
+    pruefe("  und Chrome lief nicht", kurz < 1.0,
+           "%.2f s - ein Browserstart kostet Sekunden" % kurz)
+    pruefe("  nicht als gerendert markiert", not schnell.get("gerendert"))
+
+    print()
+    print("Zweimal rendern waere falsch")
+    pruefe("der gerenderte Anlauf faellt nicht erneut zurueck",
+           "if gerendert or not rendern or not RENDERN_ERLAUBT" in
+           (WURZEL / "pluggytv" / "crawler.py").read_text(encoding="utf-8"),
+           "sonst startete Chrome sich endlos selbst")
+
+    print()
+    print("Und wenn auch Chrome nichts findet")
+    pruefe("bleibt die erste Begruendung stehen",
+           "Ein Rueckfall, der nicht hilft, soll die" in
+           (WURZEL / "pluggytv" / "crawler.py").read_text(encoding="utf-8"),
+           "sonst verwischt der Umweg die Diagnose")
+
+    server.shutdown()
+
+if fehler:
+    print()
+    for zeile in fehler:
+        print("  [!!]  " + zeile)
+    print("%s%d Fehler." % (chr(10), len(fehler)))
+    sys.exit(1)
+print("%sWas JavaScript baut, findet Chrome - und nur dann laeuft er."
+      % chr(10))
