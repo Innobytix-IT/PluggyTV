@@ -465,6 +465,28 @@ def create_app(config: Config,
             return True               # unbefristet, bis sich eine meldet
         return time.time() < pin_fenster["bis"]
 
+    #: Der Knopf auf der Anmeldeseite: "PIN am Fernseher zeigen".
+    #:
+    #: Der Anwender hat die Luecke gefunden und gleich die Loesung
+    #: mitgeliefert (12.12.2026): "man koennte auf der fernbedienung
+    #: einen knopf unter dem fenster einbauen wo die pin abgefragt wird.
+    #: drueckt man diesen knopf wird am fernsher nur die pin angezeigt
+    #: selbt wenn die box ausgeschaltet ist".
+    #:
+    #: Warum das NICHTS preisgibt: Der Knopf zeigt die PIN auf dem
+    #: FERNSEHER. Wer ihn aus der Kueche drueckt, sieht nichts. Die
+    #: Vertraulichkeit bleibt genau dort, wo sie ohnehin liegt - im
+    #: Wohnzimmer. Darum braucht er auch keine Sitzung: Wer eine haette,
+    #: braeuchte ihn nicht.
+    PIN_KNOPF_FENSTER = 3 * 60
+
+    #: Fruehestens alle so viele Sekunden. Gegen das Spiel, den Fernseher
+    #: aus Langeweile immer wieder aufzuwecken - nicht gegen einen
+    #: Angreifer, denn zu sehen bekommt der nichts.
+    PIN_KNOPF_SPERRE = 20
+
+    pin_knopf = {"zuletzt": 0.0, "weckte": False}
+
     def _broadcast_all(payload: dict) -> None:
         """An Handys UND Portalseiten schicken.
 
@@ -1163,6 +1185,64 @@ def create_app(config: Config,
         if len(teile) == 1:
             return teile[0]
         return teile[0] + "/…/" + teile[-1]
+
+    @app.post("/api/pin-am-fernseher")
+    @require_origin
+    def api_pin_am_fernseher():
+        """Die PIN am Fernseher zeigen - auch aus dem Ruhezustand.
+
+        Ohne Sitzung erreichbar, und das ist der ganze Zweck: Gerufen
+        wird das von der Anmeldeseite, also genau von jemandem, der
+        keine Sitzung hat.
+
+        Ist die Box in Ruhe, wird sie geweckt und nach Ablauf des
+        Fensters wieder schlafen gelegt - es sei denn, inzwischen hat
+        sich wirklich eine Fernbedienung gemeldet. Dann ist das
+        Koppeln geglueckt und niemand will den Fernseher gleich wieder
+        dunkel haben.
+        """
+        jetzt = time.time()
+        wartet = PIN_KNOPF_SPERRE - (jetzt - pin_knopf["zuletzt"])
+        if wartet > 0:
+            return flask.jsonify(
+                ok=False, retry_in=int(wartet) + 1,
+                error="Gerade eben schon – bitte %d Sekunden warten."
+                      % (int(wartet) + 1)), 429
+        pin_knopf["zuletzt"] = jetzt
+
+        pin_fenster["offen"] = True
+        pin_fenster["bis"] = jetzt + PIN_KNOPF_FENSTER
+        pin_fenster["frist"] = None
+
+        schlief = ruhe_modul.gilt()
+        if schlief:
+            ruhe_modul.setzen(False)
+            _broadcast_all({"t": "ruhe-stand", "on": False})
+        pin_knopf["weckte"] = schlief
+
+        # Die Portalseite fragt von sich aus nur nach, solange die
+        # Anzeige offen ist - im Ruhezustand also gar nicht. Sie muss
+        # also angestossen werden.
+        tv.broadcast({"t": "pin-zeigen"})
+
+        def zurueck():
+            if not pin_knopf["weckte"]:
+                return
+            with remotes_lock:
+                jemand_da = bool(remotes)
+            if jemand_da:
+                # Das Koppeln hat geklappt. Wer gerade hereingekommen
+                # ist, soll nicht nach drei Minuten im Dunkeln sitzen.
+                return
+            ruhe_modul.setzen(True)
+            _broadcast_all({"t": "ruhe-stand", "on": True})
+            log.info("PIN-Fenster abgelaufen - zurueck in die Ruhe")
+
+        threading.Timer(PIN_KNOPF_FENSTER + 5, zurueck).start()
+        log.info("PIN am Fernseher angefordert (Box war %s)",
+                 "in Ruhe" if schlief else "wach")
+        return flask.jsonify(ok=True, seconds=PIN_KNOPF_FENSTER,
+                             woke=schlief)
 
     @app.get("/api/stick")
     @require_session

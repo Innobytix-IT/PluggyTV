@@ -721,3 +721,18 @@ body.login {
 }
 .art-sender  { background: #0b5f6b; color: #7fe9f7; }
 .art-quellen { background: #6b4a0b; color: #f7cf7f; }
+
+
+/* Der Kasten unter der PIN-Abfrage: "PIN am Fernseher zeigen".
+   Abgesetzt, aber nicht versteckt - wer ihn braucht, sucht ihn, und
+   wer ihn nicht braucht, soll nicht darueber stolpern. */
+.login-hilfe {
+  margin-top: 18px;
+  opacity: .85;
+}
+.login-hilfe button {
+  background: transparent;
+  border: 1px solid var(--border, #444);
+  color: var(--text, #eee);
+}
+.login-hilfe .footnote { min-height: 2.6em; }

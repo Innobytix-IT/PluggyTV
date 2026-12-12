@@ -19,10 +19,62 @@
            {% if locked %}disabled{% endif %}>
     <button type="submit" {% if locked %}disabled{% endif %}>Verbinden</button>
 
-    <p class="footnote">
-      Die PIN steht im Konsolenfenster des Servers.<br>
-      Sie liegt in <code>config.json</code> und l&auml;sst sich dort &auml;ndern.
-    </p>
   </form>
+
+  <!-- Der Weg aus der Aussperrung.
+
+       Die PIN steht am Fernseher - aber nur, wenn niemand verbunden
+       ist. Ist die Box dazu noch im Ruhezustand, bekommt der Fernseher
+       gar kein Signal, und dann schliesst sich ein Kreis: Zum Koppeln
+       braucht es die PIN, die PIN braucht ein Bild, das Bild braeuchte
+       den Ausschaltknopf, und der braeuchte ein gekoppeltes Handy.
+
+       Dieser Knopf oeffnet ihn. Er verraet nichts: gezeigt wird die
+       PIN auf dem FERNSEHER, also nur dem, der im Wohnzimmer steht. -->
+  <div class="login-card login-hilfe">
+    <p class="sub">Keine PIN zur Hand?</p>
+    <button type="button" id="pin-zeigen">PIN am Fernseher zeigen</button>
+    <p class="footnote" id="pin-meldung">
+      Der Fernseher zeigt sie dann drei Minuten lang &ndash; auch wenn die
+      Box gerade ausgeschaltet ist.
+    </p>
+  </div>
+
+<script>
+  (function () {
+    var knopf = document.getElementById("pin-zeigen");
+    var meldung = document.getElementById("pin-meldung");
+    if (!knopf) return;
+
+    knopf.addEventListener("click", async function () {
+      knopf.disabled = true;
+      meldung.textContent = "Einen Moment…";
+      var daten;
+      try {
+        var antwort = await fetch("/api/pin-am-fernseher", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" }, body: "{}",
+        });
+        daten = await antwort.json();
+      } catch (fehler) {
+        meldung.textContent = "Die Box antwortet nicht.";
+        knopf.disabled = false;
+        return;
+      }
+      if (!daten.ok) {
+        meldung.textContent = daten.error || "Hat nicht geklappt.";
+        // Erst wieder freigeben, wenn die Sperre abgelaufen ist -
+        // sonst tippt man dagegen an und bekommt dieselbe Absage.
+        setTimeout(function () { knopf.disabled = false; },
+                   (daten.retry_in || 20) * 1000);
+        return;
+      }
+      meldung.textContent = daten.woke
+        ? "Der Fernseher wird wach – gleich steht die PIN darauf."
+        : "Die PIN steht jetzt am Fernseher.";
+      setTimeout(function () { knopf.disabled = false; }, 20000);
+    });
+  })();
+</script>
 </body>
 </html>

@@ -46,6 +46,15 @@ from pluggytv import ruhe                                       # noqa: E402
 fehler: list[str] = []
 
 
+def _zahl(text, name):
+    """Den Wert einer Konstanten aus dem Quelltext holen."""
+    import re
+    treffer = re.search(name + r"\s*=\s*([0-9*\s]+)", text)
+    if not treffer:
+        return -1
+    return eval(treffer.group(1).strip())      # nur Zahlen und *
+
+
 def pruefe(name: str, bedingung: bool, gefunden: str = "") -> None:
     if bedingung:
         print("  [ok]  " + name)
@@ -260,6 +269,59 @@ pruefe("  und zwar BEVOR die Bildwache hinsieht",
 pruefe("  es schreibt mit, dass es das getan hat",
        "Ruhemarkierung beim Hochfahren entfernt" in start,
        "sonst sucht beim naechsten Mal jemand den Grund")
+
+print()
+print("Der Weg aus der Aussperrung")
+WURZEL = pathlib.Path(__file__).resolve().parent.parent
+srv = (WURZEL / "pluggytv" / "server.py").read_text(encoding="utf-8")
+login = (WURZEL / "pluggytv" / "web" / "templates"
+         / "login.html").read_text(encoding="utf-8")
+tvjs = (WURZEL / "pluggytv" / "web" / "static" / "js"
+        / "tv.js").read_text(encoding="utf-8")
+
+import re as _re
+block = _re.search(r'@app\.post\("/api/pin-am-fernseher"\)(.*?)\n    @app\.',
+                   srv, _re.S)
+pruefe("es gibt den Knopf-Endpunkt", block is not None)
+if block:
+    kopf = block.group(1)
+    pruefe("  er verlangt KEINE Sitzung",
+           "@require_session" not in kopf.split("def ")[0],
+           "wer eine haette, braeuchte ihn nicht - er ist fuer den "
+           "Ausgesperrten")
+    pruefe("  aber eine passende Herkunft",
+           "@require_origin" in kopf.split("def ")[0],
+           "sonst koennte eine fremde Seite den Fernseher wecken")
+    pruefe("  er weckt die Box, wenn sie schlaeft",
+           "ruhe_modul.setzen(False)" in kopf)
+    pruefe("  und legt sie danach wieder schlafen",
+           "ruhe_modul.setzen(True)" in kopf)
+    pruefe("  aber nur, wenn niemand hereingekommen ist",
+           "jemand_da" in kopf,
+           "wer gerade gekoppelt hat, soll nicht im Dunkeln sitzen")
+    pruefe("  er ist gedrosselt",
+           "PIN_KNOPF_SPERRE" in kopf and "429" in kopf)
+
+pruefe("die Drosselung ist kurz genug zum Koppeln",
+       0 < _zahl(srv, "PIN_KNOPF_SPERRE") <= 60)
+pruefe("das Fenster ist lang genug zum Ablesen",
+       _zahl(srv, "PIN_KNOPF_FENSTER") >= 60,
+       "eine Nummer vom Sofa abzulesen und einzutippen dauert")
+
+pruefe("die Anmeldeseite hat den Knopf",
+       'id="pin-zeigen"' in login and "PIN am Fernseher zeigen" in login)
+pruefe("  und er ruft den Endpunkt",
+       '"/api/pin-am-fernseher"' in login)
+pruefe("  der Hinweis nennt den Ruhezustand",
+       "ausgeschaltet" in login,
+       "genau deswegen gibt es den Knopf")
+pruefe("das Portal oeffnet die Anzeige auf Zuruf",
+       'msg.t === "pin-zeigen"' in tvjs and "zeigenWennNoetig" in tvjs)
+pruefe("  und die Funktion heisst nicht mehr nach dem Abmelden",
+       "Kopplung.nachAbmelden(" not in tvjs
+       and "async nachAbmelden(" not in tvjs,
+       "sie wird jetzt aus zwei Anlaessen gerufen - im Kommentar darf "
+       "der alte Name stehen, im Code nicht")
 
 if fehler:
     print()

@@ -2334,7 +2334,7 @@
      * Abmelden noch hereinkommt. Das war die zweite Aussperrfalle - die
      * erste war die Rechnung in noetig(), siehe dort.
      */
-    async nachAbmelden() {
+    async zeigenWennNoetig() {
       if (this.offen) return;
       const daten = await this.holen();
       if (!daten || !this.noetig(daten)) return;
@@ -2826,7 +2826,13 @@
         else if (msg.t === "dvb-scan") dvbProgress(msg);
         else if (msg.t === "channels") loadChannels();
         else if (msg.t === "paired") Kopplung.gekoppelt(msg.remotes);
-        else if (msg.t === "abgemeldet") Kopplung.nachAbmelden();
+        else if (msg.t === "abgemeldet") Kopplung.zeigenWennNoetig();
+        /* Jemand steht vor der Anmeldeseite und hat dort auf "PIN am
+           Fernseher zeigen" getippt. Derselbe Ablauf wie nach dem
+           Abmelden - nachsehen, ob die Anzeige noetig ist, und sie
+           dann oeffnen. Deshalb heisst die Funktion nicht mehr
+           nachAbmelden(): der Anlass ist ihr gleich. */
+        else if (msg.t === "pin-zeigen") Kopplung.zeigenWennNoetig();
         else if (msg.t === "volume") lautstaerkeZeigen(msg.level, msg.muted);
         else if (msg.t === "tote") { toteZeigen = Boolean(msg.on); renderChannels(); }
         /* "ruhe-stand" ist die Meldung des Servers ueber den Zustand.
