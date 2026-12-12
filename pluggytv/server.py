@@ -1122,6 +1122,55 @@ def create_app(config: Config,
             url="/%s/%s/index.m3u8" % (umleiter_modul.ORDNER,
                                        umleiter_modul.kennung(kanal.name)))
 
+    @app.post("/api/channels/entflechten-wahl")
+    @require_origin
+    @require_session
+    def api_channel_entflechten_wahl():
+        """Entflechten fuer einen Sender abschalten, erzwingen oder der
+        Messung ueberlassen.
+
+        Der Anlass, am 12.12.2026: Bibel TV wurde einmal als "151 von
+        151 Bildern verwoben" gemessen und seither entflochten. Der
+        Anwender widersprach - zu Recht, zwei spaetere Messungen ergaben
+        151 von 151 PROGRESSIVEN Bildern. Das Kennzeichen haftet aber
+        absichtlich und war nicht abzuschalten.
+
+        Auf zwei Kernen ist das keine Kleinigkeit: Die Umwandlung lief
+        mit 1,00x Echtzeit, also ohne jede Reserve, und das Bild fiel
+        regelmaessig aus. Mehr Threads half nicht - zwei waren langsamer
+        als einer.
+        """
+        from .channels import Channel
+        daten = flask.request.get_json(silent=True) or {}
+        kanal = tv.store.find(str(daten.get("name", "")))
+        if kanal is None:
+            return flask.jsonify(ok=False, error="Unbekannter Sender"), 404
+        wahl = str(daten.get("wahl", "")).strip().lower()
+        if wahl not in (Channel.WAHL_AUTO, Channel.WAHL_NIE,
+                        Channel.WAHL_IMMER):
+            return flask.jsonify(
+                ok=False, error="wahl muss auto, nie oder immer sein"), 400
+
+        tv.store.mark_entflechten_wahl(kanal.name, wahl)
+        frisch = tv.store.find(kanal.name)
+
+        # Steht die Wahl auf "nie", soll der laufende Umsetzer auch
+        # aufhoeren - sonst kodiert er weiter, bis ihn jemand ausbremst.
+        if wahl == Channel.WAHL_NIE:
+            try:
+                entflechter_modul.DER.stoppen(
+                    "Entflechten fuer %s abgeschaltet" % kanal.name)
+            except Exception as fehler:        # noqa: BLE001
+                log.debug("Entflechter nicht zu beenden: %s", fehler)
+
+        _liste_geaendert()
+        _broadcast_all({"t": "channels",
+                        "channels": tv.store.as_dict(include_hidden=True)})
+        return flask.jsonify(ok=True, wahl=wahl,
+                             entflechten=bool(frisch.entflechten),
+                             kamm_stand=frisch.kamm_stand,
+                             befund=frisch.kamm_befund)
+
     @app.post("/api/channels/entflechten")
     @require_origin
     @require_session

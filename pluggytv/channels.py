@@ -153,6 +153,32 @@ class Channel:
     #: und wer das Urteil fuer falsch haelt, soll es pruefen koennen.
     kamm_befund: str = ""
 
+    #: Was der Betreiber will - unabhaengig davon, was gemessen wurde.
+    #:
+    #: Am 12.12.2026 sagte der Anwender: "ich bin mir fast sicher das
+    #: bibel TV auch ohne entflechter auskommen wuerde. vorher brauchte
+    #: der sender auch keinen entflechter". Er hatte recht: Zwei
+    #: Messungen ergaben 151 von 151 progressiven Bildern, und der Strom
+    #: gibt seine Feldordnung als "unknown" an.
+    #:
+    #: Das Kennzeichen haftet aber absichtlich - und war damit nicht
+    #: abzuschalten. Auf einer Box mit zwei Kernen kostet ein
+    #: ueberfluessiger Entflechter das Bild: gemessen 1,00x Echtzeit
+    #: ohne jede Reserve, danach "liefert kein Bild".
+    #:
+    #: Die Messung bleibt, was sie ist: eine Messung. Die Entscheidung
+    #: gehoert dem Menschen davor.
+    entflechten_wahl: str = "auto"
+
+    #: Wurde dieser Sender JE verwoben gemessen? Haftend - das ist die
+    #: Messgeschichte, nicht die Entscheidung.
+    #:
+    #: Die Trennung kam durch einen Fehler zustande: Vorher trug
+    #: "entflechten" beides, Messung und Wille. Wer von "immer" zurueck
+    #: auf "auto" stellte, behielt das Kennzeichen, weil die Haftung
+    #: nicht unterscheiden konnte, woher es kam.
+    kamm_je_verwoben: bool = False
+
     #: Gehoert dieser Sender zur privaten Liste?
     #:
     #: Private Eintraege stehen in einer eigenen Datei und gehen weder in den
@@ -169,10 +195,26 @@ class Channel:
     checked: str = ""
     error: str = ""
 
+    #: Die Wahl des Betreibers.
+    WAHL_AUTO = "auto"       # die Messung entscheidet
+    WAHL_NIE = "nie"         # nie entflechten, egal was gemessen wird
+    WAHL_IMMER = "immer"     # immer entflechten
+
     #: Die drei Zustaende, die es beim Thema Halbbilder gibt.
     KAMM_VERWOBEN = "verwoben"
     KAMM_PROGRESSIV = "progressiv"
     KAMM_UNBEKANNT = "unbekannt"
+
+    def _soll_entflechten(self, je_verwoben: bool) -> bool:
+        """Aus Wahl und Messgeschichte folgt, ob entflochten wird.
+
+        Eine Stelle, an der das entschieden wird - nicht drei.
+        """
+        if self.entflechten_wahl == self.WAHL_NIE:
+            return False
+        if self.entflechten_wahl == self.WAHL_IMMER:
+            return True
+        return bool(je_verwoben)
 
     @property
     def kamm_stand(self) -> str:
@@ -187,6 +229,8 @@ class Channel:
         Ein Wahrheitswert kann drei Zustaende nicht tragen. Er
         behauptet Wissen, wo keines ist.
         """
+        if self.entflechten_wahl == self.WAHL_NIE:
+            return "abgeschaltet"
         if self.entflechten:
             return self.KAMM_VERWOBEN
         if self.kamm_befund:
@@ -279,6 +323,8 @@ class ChannelStore:
                 kanal.order = i
 
         kanaele.extend(self._privat_laden(kanaele))
+        for kanal in kanaele:
+            self._kamm_geschichte_nachtragen(kanal)
 
         with self._lock:
             self._channels = kanaele
@@ -695,23 +741,104 @@ class ChannelStore:
         gegenteilig aus. Ein sauberes Ergebnis beweist also nichts -
         es heisst nur "gerade nicht".
 
-        Dass das Kennzeichen haftet, kostet nichts: der Filter
+        Dass das Kennzeichen haftet, kostet den FILTER nichts: er
         entflechtet nur die Bilder, die er selbst als verwoben misst,
-        und laesst progressive unangetastet.
+        und laesst progressive unangetastet. Die Umwandlung als Ganzes
+        kostet trotzdem - das Bild wird neu kodiert, ob entflochten
+        wird oder nicht. Auf zwei Kernen ist das der Unterschied
+        zwischen Bild und "liefert kein Bild".
+
+        DIE WAHL DES BETREIBERS GEHT VOR. Steht entflechten_wahl auf
+        "nie", wird der Befund weiter aufgeschrieben - das Kennzeichen
+        aber nicht gesetzt. Die Messung bleibt eine Messung; die
+        Entscheidung gehoert dem Menschen davor.
         """
         with self._lock:
             kanal = next((k for k in self._channels
                           if k.key == name.strip().lower()), None)
             if kanal is None:
                 return False
-            neu_wert = kanal.entflechten or verwoben
-            if kanal.entflechten == neu_wert and kanal.kamm_befund == befund:
+            je = kanal.kamm_je_verwoben or verwoben
+            neu_wert = kanal._soll_entflechten(je)
+            if (kanal.entflechten == neu_wert
+                    and kanal.kamm_befund == befund
+                    and kanal.kamm_je_verwoben == je):
                 return False
+            kanal.kamm_je_verwoben = je
             kanal.entflechten = neu_wert
             kanal.kamm_befund = befund
         log.info("%s: %s - %s", name,
                  "verwoben, wird entflochten" if neu_wert else "sauber",
                  befund or "ohne Befund")
+        return self.save()
+
+    @staticmethod
+    def _kamm_geschichte_nachtragen(kanal: Channel) -> None:
+        """Alten Eintraegen ihre Messgeschichte zurueckgeben.
+
+        Das Feld kamm_je_verwoben kam am 12.12.2026 dazu. Daten, die
+        vorher geschrieben wurden, kennen es nicht - es stand also auf
+        False, obwohl der Sender nachweislich verwoben gemessen worden
+        war.
+
+        Was daraus geworden waere: Beim naechsten sauberen Messergebnis
+        haette entflechten() den Wert aus der leeren Geschichte
+        hergeleitet und das Kennzeichen still geloescht. Acht Sender
+        haetten ihre Entflechtung verloren, ohne dass jemand etwas
+        getan hat - und bei verwobenem Material waeren die Kaemme
+        zurueckgekommen.
+
+        Der Beweis liegt im Befundtext, den die Messung immer
+        mitschreibt: "N von M Bildern verwoben".
+
+        MIT DERSELBEN SCHWELLE WIE DIE MESSUNG. Beim ersten Versuch
+        genuegte mir N groesser Null - und das war falsch: "Welt" hat
+        4 von 151 verwobenen Bildern und wurde absichtlich NICHT
+        gekennzeichnet, weil die Messung erst ueber 50 Prozent
+        zuschlaegt. Mein Nachtrag haette dort einen Entflechter
+        angeworfen, den die Messung verweigert hatte - auf einer Box,
+        die keinen Kern frei hat.
+
+        Die Schwelle wird deshalb nicht abgeschrieben, sondern von
+        dort geholt, wo sie definiert ist.
+        """
+        if kanal.kamm_je_verwoben or not kanal.kamm_befund:
+            return
+        from .entflechter import KAMM_ANTEIL
+        treffer = re.match(r"\s*(\d+)\s+von\s+(\d+)", kanal.kamm_befund)
+        if treffer:
+            verwoben, gesamt = (int(x) for x in treffer.groups())
+            if gesamt and verwoben / gesamt > KAMM_ANTEIL:
+                kanal.kamm_je_verwoben = True
+        elif kanal.entflechten:
+            # Kennzeichen gesetzt, aber der Befund nicht lesbar: dann
+            # lieber die Entflechtung behalten als sie zu verlieren.
+            kanal.kamm_je_verwoben = True
+
+    def mark_entflechten_wahl(self, name: str, wahl: str) -> bool:
+        """Entflechten fuer einen Sender abschalten, erzwingen oder
+        der Messung ueberlassen.
+
+        Beim Abschalten fliegt das Kennzeichen gleich mit - sonst
+        liefe der Entflechter weiter, bis die naechste Messung kommt.
+        """
+        if wahl not in (Channel.WAHL_AUTO, Channel.WAHL_NIE,
+                        Channel.WAHL_IMMER):
+            return False
+        with self._lock:
+            kanal = next((k for k in self._channels
+                          if k.key == name.strip().lower()), None)
+            if kanal is None:
+                return False
+            if kanal.entflechten_wahl == wahl:
+                return False
+            kanal.entflechten_wahl = wahl
+            # Aus Wahl und Messgeschichte folgt das Kennzeichen - immer
+            # neu berechnet, nie weitergeschleppt. Zurueck auf "auto"
+            # heisst damit wirklich zurueck zur Messung.
+            kanal.entflechten = kanal._soll_entflechten(
+                kanal.kamm_je_verwoben)
+        log.info("%s: Entflechten steht jetzt auf %s", name, wahl)
         return self.save()
 
     def reorder(self, namen: list[str]) -> bool:
