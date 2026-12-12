@@ -732,6 +732,114 @@ def _check_knoepfe(s: Section, hole) -> None:
         s.add(OK, "Knoepfe", detail)
 
 
+def dkms_befunde(ausgabe: str, kern: str) -> list[tuple]:
+    """Was sagt "dkms status" ueber den laufenden Kern?
+
+    Herausgeloest, damit es sich pruefen laesst. Eine Pruefung, die auf
+    einer gesunden Box nur "ok" sagen kann, beweist nichts - sie koennte
+    genauso gut kaputt sein und es faellt niemandem auf. Die Faelle, auf
+    die es ankommt, lassen sich hier vorlegen:
+    tests/test_fremdteile.py tut genau das.
+
+    Eine Zeile sieht so aus:
+
+        aic8800/1.0.0, 6.8.12-43-pve, x86_64: installed
+
+    Gibt (Stufe, Titel, Text, Rat) je Modul zurueck.
+    """
+    zeilen = [z.strip() for z in ausgabe.splitlines() if z.strip()]
+    if not zeilen:
+        return [(INFO, "Keine DKMS-Module", "nichts eingetragen", "")]
+
+    nach_modul: dict[str, list[str]] = {}
+    for zeile in zeilen:
+        name = zeile.split("/", 1)[0].split(",")[0].strip()
+        nach_modul.setdefault(name, []).append(zeile)
+
+    befunde = []
+    for name, eintraege in sorted(nach_modul.items()):
+        if [z for z in eintraege if kern in z and "installed" in z]:
+            befunde.append((OK, "DKMS %s" % name,
+                            "gebaut fuer %s" % kern, ""))
+            continue
+        # Gebaut, aber fuer einen anderen Kern - das ist der stille Fall.
+        andere = [z.split(",")[1].strip() for z in eintraege
+                  if "," in z] or ["unbekannt"]
+        netz = name.startswith("aic")
+        befunde.append((
+            FAIL if netz else WARN,
+            "DKMS %s" % name,
+            "NICHT fuer den laufenden Kern gebaut",
+            "Laeuft: %s. Gebaut fuer: %s. Nach dem naechsten Neustart "
+            "fehlt dieses Modul%s Neu bauen: dkms autoinstall -k %s"
+            % (kern, ", ".join(andere),
+               " - und damit die einzige Netzverbindung der Box."
+               if netz else ".", kern)))
+    return befunde
+
+
+def check_fremdteile() -> Section:
+    """Die Teile, die keinem Paket gehoeren - und deshalb still verschwinden.
+
+    Zwei Dinge dieser Box kommen weder aus Debian noch aus einem Paket:
+
+      * die DVB-Firmware (dvb-demod-si2168-*.fw). Sie steckt heute in
+        pve-firmware; Debian paketiert sie aus Lizenzgruenden nicht.
+      * der WLAN-Treiber aic8800, ein DKMS-Modul. Der Stick ist die
+        einzige Netzverbindung der Box.
+
+    Beide koennen durch ein Update nicht geloescht werden - dpkg raeumt
+    nur weg, was es selbst installiert hat. Gefaehrlich ist etwas
+    anderes: Ein DKMS-Neubau, der nach einem Kernwechsel scheitert,
+    faellt niemandem auf. Die Box laeuft weiter, bis jemand neu
+    startet, und steht dann ohne Netz da.
+
+    Und die Tuner-Firmware wird erst beim ERSTEN ABSTIMMEN angefordert.
+    Ihr Verlust zeigt sich nicht beim Einstecken, sondern Wochen spaeter
+    bei einem Suchlauf, der nichts findet.
+
+    Darum fragt der Selbsttest danach. Siehe box/UMZUG-NACH-DEBIAN.md.
+    """
+    # Oertlich geholt, wie es diese Datei ueberall tut: Der Selbsttest
+    # laeuft auch dort, wo es weder /lib/firmware noch dkms gibt.
+    import os
+    import subprocess
+    from pathlib import Path
+
+    s = Section("Fremdteile")
+    if not sys.platform.startswith("linux"):
+        s.add(INFO, "Nur auf der Box", "diese Pruefung gilt fuer Linux")
+        return s
+
+    # --- Die Firmware des Tuners ---------------------------------------
+    firmware = Path("/lib/firmware")
+    si2168 = sorted(firmware.glob("dvb-demod-si2168-*.fw"))
+    if si2168:
+        s.add(OK, "Tuner-Firmware", "%d Dateien (si2168)" % len(si2168))
+    else:
+        s.add(WARN, "Tuner-Firmware fehlt", "kein dvb-demod-si2168-*.fw",
+              "Ohne sie findet ein Suchlauf nichts - und zwar erst beim "
+              "ersten Abstimmen, nicht beim Einstecken. Zurueckspielen: "
+              "siehe Fremdteile-Box/ neben dem Projektordner.")
+
+    # --- Der WLAN-Treiber ----------------------------------------------
+    kern = os.uname().release
+    try:
+        lauf = subprocess.run(["dkms", "status"], capture_output=True,
+                              text=True, timeout=20)
+    except FileNotFoundError:
+        s.add(INFO, "Kein DKMS", "dkms ist nicht installiert",
+              "Diese Box braucht es fuer den WLAN-Treiber aic8800.")
+        return s
+    except (subprocess.SubprocessError, OSError) as fehler:
+        s.add(WARN, "DKMS nicht abfragbar", str(fehler)[:60])
+        return s
+
+    for stufe, titel, text, rat in dkms_befunde(lauf.stdout, kern):
+        s.add(stufe, titel, text, rat)
+    return s
+
+
 def check_autostart() -> Section:
     from . import autostart
 
@@ -831,6 +939,7 @@ def run_all(config) -> list[Section]:
         _sicher("Konfiguration", lambda: check_config(config)),
         _sicher("Senderliste", check_channels),
         _sicher("Antenne und Kabel", check_dvb),
+        _sicher("Fremdteile", check_fremdteile),
         _sicher("Netzwerk", lambda: check_network(config)),
         _sicher("Oberflaeche", lambda: check_web(config)),
         _sicher("Autostart", check_autostart),
