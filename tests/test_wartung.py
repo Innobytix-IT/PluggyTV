@@ -88,6 +88,44 @@ pruefe("  sie prueft beide Haelften des Weges",
        "eine .xinitrc, die niemand ruft, startet nichts")
 
 print()
+print("Das Stilllegen von Proxmox sperrt niemanden aus")
+#
+# Am 12.12.2026 ist genau das passiert. Auf Proxmox-Systemen ist
+# /root/.ssh/authorized_keys ein Verweis nach /etc/pve/priv/ - und
+# /etc/pve stellt pve-cluster bereit. Dienst gestoppt, Verweis ins
+# Leere, kein Schluessel mehr fuer sshd. Die Box lief weiter, der
+# Fernseher zeigte Bild, nur herein kam niemand.
+#
+# Herausgeholfen hat eine Tastatur am Geraet, ein Start mit
+# init=/bin/bash und ein neues Wurzelpasswort.
+sk = (WURZEL / "box" / "proxmox-stilllegen.sh")
+pruefe("es gibt ein Skript dafuer", sk.is_file())
+s = sk.read_text(encoding="utf-8") if sk.is_file() else ""
+
+pruefe("  es rettet die Schluesseldatei", "schluessel_retten" in s)
+_rett = s.find("schluessel_retten()")
+_ruf = s.find("if ! schluessel_retten; then")
+_stop = s.find("systemctl stop")
+pruefe("  und zwar BEVOR etwas gestoppt wird",
+       0 < _ruf < _stop,
+       "danach waere der Schluessel schon unerreichbar")
+pruefe("  bricht es ab, wenn das Retten scheitert",
+       "ABGEBROCHEN" in s and "exit 1" in s,
+       "lieber nichts tun als den Zugang kappen")
+pruefe("  es gibt einen Rueckweg", "zurueckholen" in s)
+# Nach Befehlen fragen, nicht nach Woertern: Im Skript steht
+# erklaerend, warum "apt purge proxmox-ve" hier NICHT gemacht wird -
+# und ein Suchlauf ueber den ganzen Text faellt auf die eigene
+# Begruendung herein.
+_befehle = [z.strip() for z in s.splitlines()
+            if z.strip() and not z.strip().startswith("#")]
+pruefe("  und es ruehrt die Pakete nicht an",
+       not any("apt " in z or "dpkg " in z for z in _befehle),
+       "die Box startet ueber den UEFI-Eintrag proxmox und laeuft auf "
+       "einem Proxmox-Kern - ein Fehlschlag waere nur mit Tastatur am "
+       "Geraet zu beheben")
+
+print()
 print("Die Selbstpruefung sieht jede Aktion")
 pruefe("sie liest auch wartende Aktionen", "(?:async" in st,
        "sonst meldet sie gesunde Knoepfe als tot - am 12.12.2026 traf "
