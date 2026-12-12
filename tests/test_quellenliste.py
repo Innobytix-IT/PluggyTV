@@ -216,6 +216,67 @@ pruefe("  und nur mit den Fundstuecken",
        text.count("#EXTINF") == 1, repr(text.count("#EXTINF")))
 
 print()
+print("Einzelne Seiten entfernen")
+#
+# Der Anlass, am 12.12.2026: Die Suche meldete
+#
+#     Quellensuche 19/19: https://lolmt2.com/ - nichts
+#     (keine Playlist im Quelltext)
+#
+# Eine Abfrage je Durchlauf fuer nichts. Entfernen liess sich eine
+# einzelne Zeile vorher nur, indem man die ganze Liste vom Stick
+# ersetzte - fuer eine Zeile ein grober Weg.
+import tempfile as _tempfile                                 # noqa: E402
+
+_liste = ["https://www.2ix2.com/rtl-live/", "https://lolmt2.com/",
+          "https://www.bibeltv.de/livestreams/bibel-tv"]
+
+with _tempfile.TemporaryDirectory() as _ordner:
+    _pf = pathlib.Path(_ordner) / "quellen.txt"
+
+    quellen.schreiben(_pf, _liste)
+    _b = quellen.entfernen(_pf, ["https://lolmt2.com/"])
+    pruefe("die genannte Seite ist weg", _b["entfernt"] == 1)
+    pruefe("  die anderen bleiben", _b["nachher"] == 2)
+    pruefe("  und es wurde vorher gesichert", bool(_b["gesichert"]),
+           "eine Liste, die der Anwender gepflegt hat, loescht man "
+           "nicht ohne Rueckweg")
+    pruefe("  die Reihenfolge bleibt",
+           quellen.lesen(_pf) == [_liste[0], _liste[2]])
+
+    # Nachsichtig beim Vergleich - wer eine Adresse aus einem Protokoll
+    # abschreibt, bringt manchmal einen Schraegstrich zu viel mit.
+    for _form in ("lolmt2.com", "http://LOLMT2.com", "https://lolmt2.com"):
+        quellen.schreiben(_pf, _liste)
+        pruefe("  erkannt auch als %r" % _form,
+               quellen.entfernen(_pf, [_form])["entfernt"] == 1,
+               "ein Loeschbefehl, der schweigend nichts tut, ist "
+               "schlimmer als einer, der etwas findet")
+
+    quellen.schreiben(_pf, _liste)
+    _b = quellen.entfernen(_pf, ["https://gibtesnicht.test/"])
+    pruefe("eine unbekannte Adresse aendert nichts", _b["entfernt"] == 0)
+    pruefe("  sie wird aber benannt",
+           _b["nicht_gefunden"] == ["gibtesnicht.test"],
+           "sonst glaubt der Anwender, es habe geklappt")
+    pruefe("  und es wird keine Sicherung angelegt",
+           _b["gesichert"] is None,
+           "eine Sicherung ohne Aenderung kostet nur Platz")
+
+    pruefe("eine leere Angabe aendert nichts",
+           quellen.entfernen(_pf, [])["entfernt"] == 0)
+
+    # Die Liste darf beim Entfernen nicht als Ganzes verschwinden.
+    quellen.schreiben(_pf, _liste)
+    quellen.entfernen(_pf, _liste)
+    pruefe("alles zu entfernen ist erlaubt - und leer, nicht kaputt",
+           quellen.lesen(_pf) == [])
+
+pruefe("der Server hat eine Route dafuer",
+       "/api/quellen/entfernen" in
+       (WURZEL / "pluggytv" / "server.py").read_text(encoding="utf-8"))
+
+print()
 print("Suchen ohne Stick")
 #
 # Vom Anwender angestossen: "dann koennte man das interne crawlertool
@@ -289,6 +350,88 @@ _faelle = [
 for _was, _roh, _erwartet in _faelle:
     pruefe(_was, crawler.playlist_finden(_roh) == _erwartet,
            repr(crawler.playlist_finden(_roh)))
+
+print()
+print("Eine tote Adresse darf keinen laufenden Sender ueberschreiben")
+#
+# DER ANLASS, am 12.12.2026
+#
+# Der Anwender fragte, ob die offizielle ntv-Seite als Quelle taugt.
+# Der Crawler fand dort
+#
+#     https://ntvlivehls-lh.akamaihd.net/i/ntvlivehls_1@409250/master.m3u8
+#
+# und diese Adresse antwortet mit HTTP 404. Gefunden war sie trotzdem -
+# und waere in die Senderliste gewandert, wo sie den funktionierenden
+# ntv ueberschrieben haette.
+#
+# live_rand() prueft nur seinen Tauschkandidaten. Das Gefundene selbst
+# hatte nie jemand angefragt.
+
+
+class _Antwort:
+    def __init__(self, status, text):
+        self.status_code = status
+        self.text = text
+
+
+def _holen_stub(seite_html, antworten):
+    """Ein Holer, der eine Seite und feste Antworten liefert."""
+    def nimm(adresse):
+        if adresse.startswith("https://seite.test"):
+            return _Antwort(200, seite_html)
+        for muster, antwort in antworten.items():
+            if muster in adresse:
+                return antwort
+        return _Antwort(404, "<html>weg</html>")
+    return nimm
+
+
+_seite = '<html><body><a href="https://cdn.test/live/master.m3u8">x</a></body></html>'
+
+_e = crawler.eine_seite("https://seite.test/ntv",
+                        holen=_holen_stub(_seite, {}))
+pruefe("eine 404-Adresse wird NICHT uebernommen", _e["url"] is None,
+       "sonst ueberschreibt sie einen laufenden Sender")
+pruefe("  der Grund steht im Ergebnis",
+       "404" in (_e["fehler"] or ""), repr(_e["fehler"]))
+pruefe("  und die verworfene Adresse auch",
+       "cdn.test" in (_e.get("tot") or ""),
+       "sonst sucht beim naechsten Mal jemand von vorn")
+
+# HTTP 200 allein beweist nichts: Eine Fehlerseite ist auch 200, und
+# viele Anbieter liefern bei falschem Pfad eine HTML-Seite statt 404.
+_e = crawler.eine_seite(
+    "https://seite.test/ntv",
+    holen=_holen_stub(_seite,
+                      {"cdn.test": _Antwort(200, "<html>nein</html>")}))
+pruefe("eine Antwort ohne #EXTM3U wird abgewiesen", _e["url"] is None,
+       "HTTP 200 allein beweist nichts")
+pruefe("  und als solche benannt",
+       "keine Playlist" in (_e["fehler"] or ""), repr(_e["fehler"]))
+
+# Nur die gefundene Adresse antwortet - index.m3u8 nicht. Sonst
+# tauscht live_rand darauf, und der Test prueft etwas anderes als er
+# behauptet.
+_e = crawler.eine_seite(
+    "https://seite.test/ntv",
+    holen=_holen_stub(_seite,
+                      {"live/master.m3u8": _Antwort(200, "#EXTM3U")}))
+pruefe("eine echte Playlist wird uebernommen",
+       _e["url"] == "https://cdn.test/live/master.m3u8", repr(_e["url"]))
+pruefe("  und kein Fehler gemeldet", _e["fehler"] is None)
+
+# Antworten BEIDE, gewinnt der Live-Rand - die Regel vom 08.12.2026
+# gilt weiter.
+_e = crawler.eine_seite(
+    "https://seite.test/ntv",
+    holen=_holen_stub(_seite, {"cdn.test": _Antwort(200, "#EXTM3U")}))
+pruefe("  antworten beide, gewinnt index.m3u8",
+       _e["url"] == "https://cdn.test/live/index.m3u8", repr(_e["url"]))
+
+pruefe("der Server nennt die verworfene Adresse im Protokoll",
+       "verworfen: %s" in
+       (WURZEL / "pluggytv" / "server.py").read_text(encoding="utf-8"))
 
 print()
 print("Live schlaegt Rueckspulen")

@@ -148,6 +148,66 @@ def uebernehmen(pfad: Path, neue: list[str], ersetzen: bool = False,
     return bericht
 
 
+def _entfern_schluessel(adresse: str) -> str:
+    """Vergleichsform NUR fuer das Entfernen.
+
+    vergleich() vergleicht Adressen als Text, und das soll so bleiben:
+    Beim Einlesen vom Stick ist jede Abweichung eine eigene Seite, und
+    das ist die sichere Annahme.
+
+    Beim Entfernen ist Strenge falsch. Wer eine Adresse aus einem
+    Protokoll abschreibt, bringt manchmal einen Schraegstrich zu viel
+    oder zu wenig mit - und ein Loeschbefehl, der dann schweigend
+    nichts tut, ist schlimmer als einer, der etwas findet.
+    """
+    kurz = adresse.strip().rstrip("/")
+    for vorne in ("https://", "http://"):
+        if kurz.lower().startswith(vorne):
+            kurz = kurz[len(vorne):]
+            break
+    return kurz.lower().removeprefix("www.")
+
+
+def entfernen(pfad: Path, weg: list[str],
+              anlass: str = "entfernen") -> dict:
+    """Einzelne Seiten aus der Quellenliste nehmen.
+
+    Der Anlass, am 12.12.2026: Die Suche meldete
+
+        Quellensuche 19/19: https://lolmt2.com/ - nichts
+        (keine Playlist im Quelltext)
+
+    Diese Seite kostete bei jedem Durchlauf eine Abfrage und lieferte
+    nichts. Entfernen liess sie sich nur, indem man die ganze Liste
+    vom Stick ersetzte - fuer eine einzelne Zeile ein grober Weg.
+
+    Verglichen wird nach demselben Schluessel wie ueberall sonst,
+    damit "https://x.test/" und "x.test" dieselbe Seite sind.
+    """
+    alte = lesen(pfad)
+    raus = {_entfern_schluessel(a) for a in weg if a.strip()}
+    if not raus:
+        return {"entfernt": 0, "nachher": len(alte), "gesichert": None,
+                "nicht_gefunden": []}
+
+    bleibt = [a for a in alte if _entfern_schluessel(a) not in raus]
+    getroffen = {_entfern_schluessel(a) for a in alte if _entfern_schluessel(a) in raus}
+
+    bericht = {"entfernt": len(alte) - len(bleibt),
+               "nachher": len(bleibt),
+               "nicht_gefunden": sorted(raus - getroffen),
+               "gesichert": None}
+    if not bericht["entfernt"]:
+        # Nichts gefunden heisst nichts anfassen - und schon gar keine
+        # Sicherung anlegen, die nur Platz kostet.
+        return bericht
+
+    kopie = sichern(pfad, anlass)
+    schreiben(pfad, bleibt)
+    bericht["gesichert"] = kopie.name if kopie else None
+    return bericht
+
+
 def schreiben(pfad: Path, adressen: list[str]) -> None:
     """Die Liste ablegen, mit einem Kopf, der erklaert, was sie ist."""
     kopf = [

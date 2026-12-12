@@ -1618,6 +1618,40 @@ def create_app(config: Config,
                              kurz=[_kurze_adresse(a) for a in adressen],
                              running=_suche["laeuft"])
 
+    @app.post("/api/quellen/entfernen")
+    @require_origin
+    @require_session
+    def api_quellen_entfernen():
+        """Einzelne Seiten aus der Quellenliste nehmen.
+
+        Der Anlass, am 12.12.2026: Die Suche meldete lolmt2.com mit
+        "keine Playlist im Quelltext" - eine Abfrage je Durchlauf fuer
+        nichts. Entfernen liess sich eine einzelne Zeile vorher nur,
+        indem man die ganze Liste vom Stick ersetzte.
+        """
+        daten = flask.request.get_json(silent=True) or {}
+        roh = daten.get("adressen")
+        if isinstance(roh, str):
+            roh = [roh]
+        if not isinstance(roh, list) or not roh:
+            return flask.jsonify(ok=False,
+                                 error="adressen fehlt"), 400
+        weg = [str(a) for a in roh][:200]
+
+        pfad = _quellenpfad()
+        bericht = quellen_modul.entfernen(pfad, weg)
+        log.info("Quellenliste: %d Seite(n) entfernt, jetzt %d%s",
+                 bericht["entfernt"], bericht["nachher"],
+                 (" - nicht gefunden: %s"
+                  % ", ".join(bericht["nicht_gefunden"][:5]))
+                 if bericht["nicht_gefunden"] else "")
+        bericht["ok"] = True
+        bericht["quellen"] = quellen_modul.lesen(pfad)
+        bericht["kurz"] = [_kurze_adresse(a) for a in bericht["quellen"]]
+        _broadcast_all({"t": "quellen",
+                        "count": bericht["nachher"]})
+        return flask.jsonify(**bericht)
+
     @app.post("/api/quellen/suchen")
     @require_origin
     @require_session
@@ -1668,9 +1702,14 @@ def create_app(config: Config,
                     # festzustellen, welche. Wer auf dem Handy nicht
                     # mitliest, hat die Einzelheiten sonst verloren.
                     if not ergebnis["url"]:
-                        log.info("Quellensuche %d/%d: %s - nichts (%s)",
+                        # Auch die verworfene Adresse nennen: Sonst
+                        # sucht beim naechsten Mal jemand von vorn,
+                        # was auf der Seite eigentlich steht.
+                        log.info("Quellensuche %d/%d: %s - nichts (%s)%s",
                                  nummer, gesamt, ergebnis["quelle"],
-                                 ergebnis["fehler"] or "kein Strom gefunden")
+                                 ergebnis["fehler"] or "kein Strom gefunden",
+                                 (" - verworfen: %s" % ergebnis["tot"])
+                                 if ergebnis.get("tot") else "")
 
                 _broadcast_all({"t": "quellensuche", "phase": "start",
                                 "total": len(adressen)})

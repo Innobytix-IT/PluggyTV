@@ -70,6 +70,12 @@ NAME_MAPPING = {
     "disney-channel": "Disney Channel",
     "bibeltv": "Bibel TV",
     "weltderwunder": "Welt der Wunder",
+    # Die offizielle Livestream-Seite von BILD. Ohne diesen Eintrag
+    # leitet der Crawler aus dem Seitentitel "BILD" ab - und der
+    # Import legte einen ZWEITEN Sender neben dem bestehenden
+    # "BILD TV" an, mit demselben Strom. Verglichen wird ueber den
+    # Namen.
+    "bild.de/tv": "BILD TV",
 }
 
 
@@ -282,6 +288,41 @@ def _holen(adresse: str) -> _Antwort:
     return _Antwort(status, text)
 
 
+def liefert_playlist(adresse: str, holen=None) -> tuple[bool, str]:
+    """Antwortet diese Adresse mit einer Playlist?
+
+    DER ANLASS, am 12.12.2026
+
+    Der Anwender fragte, ob die offizielle ntv-Seite als Quelle
+    taugt. Der Crawler fand dort
+
+        https://ntvlivehls-lh.akamaihd.net/i/ntvlivehls_1@409250/master.m3u8
+
+    und diese Adresse antwortet mit HTTP 404. Gefunden war sie
+    trotzdem - und waere in die Senderliste gewandert, wo sie den
+    funktionierenden ntv ueberschrieben haette.
+
+    live_rand() prueft nur seinen Tauschkandidaten. Das Gefundene
+    selbst hat nie jemand angefragt. Eine Senderseite, die eine alte
+    oder von JavaScript zusammengesetzte Adresse im Quelltext
+    stehenlaesst, konnte damit einen laufenden Sender zerstoeren.
+
+    Das kostet eine Anfrage je Seite. Gemessen am Schaden, den eine
+    tote Adresse anrichtet, ist das billig.
+    """
+    try:
+        antwort = (holen or _holen)(adresse)
+    except Exception as fehler:            # Netzfehler, Zeitueberschreitung
+        return False, str(fehler)[:60]
+    if antwort is None:
+        return False, "keine Antwort"
+    if antwort.status_code != 200:
+        return False, "HTTP %s" % antwort.status_code
+    if not antwort.text.lstrip().startswith("#EXTM3U"):
+        return False, "keine Playlist"
+    return True, ""
+
+
 def eine_seite(adresse: str, holen=None) -> dict:
     """Eine Senderseite absuchen.
 
@@ -309,7 +350,18 @@ def eine_seite(adresse: str, holen=None) -> dict:
         ergebnis["fehler"] = "keine Playlist im Quelltext"
         return ergebnis
 
-    ergebnis["url"] = live_rand(gefunden, holen=nimm)
+    ziel = live_rand(gefunden, holen=nimm)
+
+    # Erst nachsehen, ob das Gefundene ueberhaupt etwas liefert. Ohne
+    # diese Pruefung konnte eine tote Adresse einen laufenden Sender
+    # ueberschreiben - siehe liefert_playlist().
+    taugt, grund = liefert_playlist(ziel, holen=nimm)
+    if not taugt:
+        ergebnis["fehler"] = "gefunden, aber %s" % grund
+        ergebnis["tot"] = ziel
+        return ergebnis
+
+    ergebnis["url"] = ziel
     return ergebnis
 
 
