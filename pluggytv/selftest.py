@@ -778,6 +778,74 @@ def dkms_befunde(ausgabe: str, kern: str) -> list[tuple]:
     return befunde
 
 
+def check_halbbilder() -> Section:
+    """Welche Sender verwobene Halbbilder liefern - und welche ungeprueft sind.
+
+    DER ANLASS
+
+    Am 12.12.2026 fragte der Anwender: "warum muss bibelTV entflochten
+    werden und bibel TV impuls nicht?" Die Antwort war, dass Impuls NIE
+    GEMESSEN worden war. Von aussen sah das genauso aus wie "gemessen
+    und in Ordnung" - bei beiden stand entflechten=False.
+
+    Ein Wahrheitswert kann drei Zustaende nicht tragen. Er behauptet
+    Wissen, wo keines ist, und schickt den Suchenden auf eine falsche
+    Spur. Deshalb nennt dieser Abschnitt alle drei getrennt.
+
+    Gemessen wird erst, wenn jemand einen Sender zwanzig Sekunden lang
+    ansieht - "unbekannt" ist also kein Fehler, sondern der
+    Normalzustand fuer alles, was noch niemand geschaut hat.
+    """
+    from .channels import Channel, ChannelStore
+
+    s = Section("Halbbilder")
+    try:
+        laden = ChannelStore()
+        laden.load()
+        kanaele = [k for k in laden.channels if not k.hidden]
+    except Exception as fehler:            # noqa: BLE001
+        s.add(WARN, "Senderliste", "nicht lesbar: %s" % fehler)
+        return s
+
+    if not kanaele:
+        s.add(INFO, "Keine Sender", "nichts zu messen")
+        return s
+
+    nach_stand = {}
+    for k in kanaele:
+        nach_stand.setdefault(k.kamm_stand, []).append(k.name)
+
+    verwoben = nach_stand.get(Channel.KAMM_VERWOBEN, [])
+    sauber = nach_stand.get(Channel.KAMM_PROGRESSIV, [])
+    offen = nach_stand.get(Channel.KAMM_UNBEKANNT, [])
+
+    def kurz(namen, wie_viele=6):
+        if len(namen) <= wie_viele:
+            return ", ".join(sorted(namen))
+        erste = sorted(namen)[:wie_viele]
+        return "%s und %d weitere" % (", ".join(erste),
+                                      len(namen) - wie_viele)
+
+    if verwoben:
+        s.add(INFO, "Werden entflochten",
+              "%d: %s" % (len(verwoben), kurz(verwoben)),
+              "Kostet Rechenzeit, solange einer davon laeuft.")
+    if sauber:
+        s.add(OK, "Gemessen, progressiv",
+              "%d: %s" % (len(sauber), kurz(sauber)))
+
+    # Der eigentliche Punkt dieses Abschnitts.
+    if offen:
+        s.add(INFO, "Noch nicht gemessen",
+              "%d von %d: %s" % (len(offen), len(kanaele), kurz(offen)),
+              "Das heisst NICHT, dass sie sauber sind - nur, dass es "
+              "niemand weiss. Gemessen wird nach 20 Sekunden Zusehen.")
+    else:
+        s.add(OK, "Alle gemessen", "%d Sender" % len(kanaele))
+
+    return s
+
+
 def check_fremdteile() -> Section:
     """Die Teile, die keinem Paket gehoeren - und deshalb still verschwinden.
 
@@ -939,6 +1007,7 @@ def run_all(config) -> list[Section]:
         _sicher("Konfiguration", lambda: check_config(config)),
         _sicher("Senderliste", check_channels),
         _sicher("Antenne und Kabel", check_dvb),
+        _sicher("Halbbilder", check_halbbilder),
         _sicher("Fremdteile", check_fremdteile),
         _sicher("Netzwerk", lambda: check_network(config)),
         _sicher("Oberflaeche", lambda: check_web(config)),

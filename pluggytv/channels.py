@@ -169,8 +169,34 @@ class Channel:
     checked: str = ""
     error: str = ""
 
+    #: Die drei Zustaende, die es beim Thema Halbbilder gibt.
+    KAMM_VERWOBEN = "verwoben"
+    KAMM_PROGRESSIV = "progressiv"
+    KAMM_UNBEKANNT = "unbekannt"
+
+    @property
+    def kamm_stand(self) -> str:
+        """Verwoben, progressiv oder unbekannt - drei Zustaende, nicht zwei.
+
+        Der Anlass, am 12.12.2026: Der Anwender fragte, warum Bibel TV
+        entflochten wird und Bibel TV Impuls nicht. Die Antwort war,
+        dass Impuls NIE GEMESSEN worden war - und das sah von aussen
+        genauso aus wie "gemessen und in Ordnung". Beides stand als
+        entflechten=False da.
+
+        Ein Wahrheitswert kann drei Zustaende nicht tragen. Er
+        behauptet Wissen, wo keines ist.
+        """
+        if self.entflechten:
+            return self.KAMM_VERWOBEN
+        if self.kamm_befund:
+            return self.KAMM_PROGRESSIV
+        return self.KAMM_UNBEKANNT
+
     def as_dict(self) -> dict:
         d = asdict(self)
+        # Eine Eigenschaft steht nicht in asdict() - sie muss dazu.
+        d["kamm_stand"] = self.kamm_stand
         if self.umleiten:
             # Die fertige Adresse mitgeben, statt den Abspieler die
             # Kennung ausrechnen zu lassen. Sie haengt an einem
