@@ -76,6 +76,10 @@ NAME_MAPPING = {
     # "BILD TV" an, mit demselben Strom. Verglichen wird ueber den
     # Namen.
     "bild.de/tv": "BILD TV",
+    # Die offizielle ntv-Seite. Ohne Eintrag leitet der Crawler aus
+    # dem Seitentitel "24 Stunden ntv Livestream" ab - und der Import
+    # legte einen zweiten Sender neben "ntv" an.
+    "n-tv.de/mediathek": "ntv",
 }
 
 
@@ -162,6 +166,60 @@ def _entschaerfen(text: str) -> str:
     gern maskiert. Ohne beides findet kein Suchmuster etwas.
     """
     return html_modul.unescape(text).replace("\\/", "/")
+
+
+#: Hoechstens so viele Adressen werden ausprobiert.
+#:
+#: Jeder Versuch kostet eine Anfrage, und auf der Box kann das ueber
+#: Mobilfunk laufen - am 12.12.2026 dauerte eine einzelne Playlist dort
+#: bis zu 25 Sekunden. Vier Kandidaten sind der Ausgleich: Die
+#: ntv-Seite hatte drei, und die brauchbare stand an dritter Stelle.
+KANDIDATEN_HOECHSTENS = 4
+
+
+def playlist_kandidaten(quelltext: str,
+                        hoechstens: int = KANDIDATEN_HOECHSTENS) -> list:
+    """Alle plausiblen Adressen der Seite, die beste zuerst.
+
+    DER ANLASS, am 12.12.2026
+
+    Der Anwender fragte nach der offiziellen ntv-Seite. Dort stehen
+    DREI HLS-Adressen:
+
+        ntvlivehls-lh.akamaihd.net/...        HTTP 404
+        pliventvuso-a.akamaihd.net/...        HTTP 400
+        p-homelive-cf.ntv-cloudfront...       HTTP 200, 4 Varianten
+
+    Die brauchbare steht an dritter Stelle. Wer nur die erste nimmt,
+    haelt die Seite fuer unbrauchbar - obwohl der offizielle Strom
+    dort steht, mit freier Herkunftsregel und ohne Umleiter.
+
+    Die Reihenfolge ist dieselbe wie bei playlist_finden(): die drei
+    Wege vom Eindeutigen zum Hergeleiteten, und innerhalb jedes Wegs
+    der Live-Rand vor dem Rueckspulen.
+    """
+    entschaerft = None
+    kandidaten = []
+    for muster, braucht_entschaerfung in ((_DIREKT, False),
+                                          (_ALS_HLS_BENANNT, True),
+                                          (_SELBST_BEZEICHNET, True)):
+        if braucht_entschaerfung:
+            if entschaerft is None:
+                entschaerft = _entschaerfen(quelltext)
+            wo = entschaerft
+        else:
+            wo = quelltext
+        treffer = [a.replace("\\/", "/") for a in muster.findall(wo)]
+        # Innerhalb eines Weges gewinnt der Live-Rand - aber die
+        # Rueckspul-Adressen fliegen nicht weg, sie kommen nur
+        # dahinter. Liefert keine andere, ist eine davon besser als
+        # kein Bild.
+        live = [a for a in treffer if not _NACHLAUF.search(a)]
+        rest = [a for a in treffer if _NACHLAUF.search(a)]
+        for a in live + rest:
+            if a not in kandidaten:
+                kandidaten.append(a)
+    return kandidaten[:hoechstens]
 
 
 def playlist_finden(quelltext: str):
@@ -345,23 +403,39 @@ def eine_seite(adresse: str, holen=None) -> dict:
         return ergebnis
 
     ergebnis["name"] = sendername(adresse, html)
-    gefunden = playlist_finden(html)
-    if not gefunden:
+    kandidaten = playlist_kandidaten(html)
+    if not kandidaten:
         ergebnis["fehler"] = "keine Playlist im Quelltext"
         return ergebnis
 
-    ziel = live_rand(gefunden, holen=nimm)
+    # Der Reihe nach ausprobieren, bis eine Adresse eine Playlist
+    # liefert. Die ntv-Seite hatte drei, und nur die dritte taugte.
+    verworfen = []
+    gruende = []
+    for kandidat in kandidaten:
+        ziel = live_rand(kandidat, holen=nimm)
+        taugt, grund = liefert_playlist(ziel, holen=nimm)
+        if taugt:
+            ergebnis["url"] = ziel
+            if verworfen:
+                # Nicht als Fehler - der Fund gilt. Aber im Protokoll
+                # soll stehen, dass die Seite auch Schrott enthaelt.
+                ergebnis["uebersprungen"] = verworfen
+            return ergebnis
+        verworfen.append("%s (%s)" % (ziel, grund))
+        gruende.append(grund)
 
-    # Erst nachsehen, ob das Gefundene ueberhaupt etwas liefert. Ohne
-    # diese Pruefung konnte eine tote Adresse einen laufenden Sender
-    # ueberschreiben - siehe liefert_playlist().
-    taugt, grund = liefert_playlist(ziel, holen=nimm)
-    if not taugt:
-        ergebnis["fehler"] = "gefunden, aber %s" % grund
-        ergebnis["tot"] = ziel
-        return ergebnis
-
-    ergebnis["url"] = ziel
+    # Bei einer einzigen Adresse gehoert ihr Grund in die Meldung -
+    # "gefunden, aber HTTP 404" sagt alles. Erst bei mehreren waere
+    # das irrefuehrend, weil jede aus einem anderen Grund ausfiel.
+    if len(gruende) == 1:
+        ergebnis["fehler"] = "gefunden, aber %s" % gruende[0]
+    else:
+        ergebnis["fehler"] = ("%d Adressen gefunden, keine lieferte eine "
+                              "Playlist (%s)"
+                              % (len(kandidaten), ", ".join(gruende[:4])))
+    ergebnis["tot"] = verworfen[0].split(" (")[0] if verworfen else None
+    ergebnis["uebersprungen"] = verworfen
     return ergebnis
 
 

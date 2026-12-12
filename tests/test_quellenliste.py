@@ -434,6 +434,72 @@ pruefe("der Server nennt die verworfene Adresse im Protokoll",
        (WURZEL / "pluggytv" / "server.py").read_text(encoding="utf-8"))
 
 print()
+print("Mehrere Adressen auf einer Seite - die brauchbare gewinnt")
+#
+# DER ANLASS, am 12.12.2026
+#
+# Auf der offiziellen ntv-Seite stehen DREI HLS-Adressen:
+#
+#     ntvlivehls-lh.akamaihd.net/...        HTTP 404
+#     pliventvuso-a.akamaihd.net/...        HTTP 400
+#     p-homelive-cf.ntv-cloudfront...       HTTP 200, 4 Varianten
+#
+# Die brauchbare steht an dritter Stelle. Wer nur die erste nimmt,
+# haelt die Seite fuer unbrauchbar - obwohl der offizielle Strom dort
+# steht, mit freier Herkunftsregel und ohne Umleiter.
+_drei = ('"https://tot.test/i/master.m3u8" '
+         '"https://auch-tot.test/live/x.isml/.m3u8" '
+         '"https://gut.test/live/ntvhome.m3u8"')
+
+_kand = crawler.playlist_kandidaten(_drei)
+pruefe("alle drei werden als Kandidaten erkannt", len(_kand) == 3,
+       repr(_kand))
+pruefe("  in der Reihenfolge des Quelltexts",
+       _kand[0].startswith("https://tot.test"))
+
+_e = crawler.eine_seite(
+    "https://seite.test/ntv",
+    holen=_holen_stub(
+        _drei,
+        # Genau dieser Pfad antwortet - nicht jeder auf gut.test.
+        # Sonst tauscht live_rand auf index.m3u8, und der Test prueft
+        # etwas anderes als er behauptet.
+        {"live/ntvhome.m3u8": _Antwort(200, "#EXTM3U"),
+         "tot.test": _Antwort(404, "weg"),
+         "auch-tot.test": _Antwort(400, "falsch")}))
+pruefe("die dritte, brauchbare wird genommen",
+       _e["url"] == "https://gut.test/live/ntvhome.m3u8", repr(_e["url"]))
+pruefe("  und kein Fehler gemeldet", _e["fehler"] is None,
+       "der Fund gilt - die Seite taugt ja")
+pruefe("  die verworfenen stehen im Ergebnis",
+       len(_e.get("uebersprungen") or []) == 2,
+       "im Protokoll soll stehen, dass die Seite auch Schrott enthaelt")
+pruefe("  mit dem Grund je Adresse",
+       any("404" in v for v in _e["uebersprungen"]),
+       repr(_e.get("uebersprungen")))
+
+# Taugt keine, ist es ein Fehlschlag - aber ein benannter.
+_e = crawler.eine_seite(
+    "https://seite.test/ntv",
+    holen=_holen_stub(_drei, {}))
+pruefe("taugt keine, gibt es keinen Fund", _e["url"] is None)
+pruefe("  und die Zahl steht in der Meldung",
+       "3 Adresse" in (_e["fehler"] or ""), repr(_e["fehler"]))
+
+pruefe("hoechstens vier werden ausprobiert",
+       len(crawler.playlist_kandidaten(
+           " ".join('"https://x%d.test/a.m3u8"' % i for i in range(9)))) == 4,
+       "jeder Versuch kostet eine Anfrage, und auf der Box kann das "
+       "ueber Mobilfunk laufen")
+
+pruefe("Rueckspul-Adressen kommen zuletzt, fliegen aber nicht weg",
+       crawler.playlist_kandidaten(
+           '"https://a.test/X/rewind-600.m3u8" "https://a.test/X/index.m3u8"')
+       == ["https://a.test/X/index.m3u8",
+           "https://a.test/X/rewind-600.m3u8"],
+       "liefert keine andere, ist ein verspaetetes Bild besser als keines")
+
+print()
 print("Live schlaegt Rueckspulen")
 #
 # Am 12.12.2026 tauschte die Quellensuche bei DMAX eine funktionierende
