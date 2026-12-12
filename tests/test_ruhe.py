@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import os
 import re
+import pathlib
 import sys
 import tempfile
 import time
@@ -243,6 +244,22 @@ pruefe("und sonst nichts - sie raeumt sie nicht mehr weg",
 
 ruhe.subprocess.run = echt_run
 ruhe.shutil.which = echt_which
+
+print()
+print("Die Ruhe ueberlebt keinen Neustart")
+start = (pathlib.Path(__file__).resolve().parent.parent
+         / "box" / "pluggytv-start.sh").read_text(encoding="utf-8")
+pruefe("das Startskript entfernt die Markierung",
+       'rm -f "$HOME/.pluggytv-ruhe"' in start,
+       "sonst faehrt eine Box, die man im Ruhezustand vom Strom nimmt, "
+       "fuer immer dunkel hoch")
+pruefe("  und zwar BEVOR die Bildwache hinsieht",
+       start.find('rm -f "$HOME/.pluggytv-ruhe"')
+       < start.find('pluggytv-bildwache.sh" --einmal'),
+       "danach waere der Schirm schon aus")
+pruefe("  es schreibt mit, dass es das getan hat",
+       "Ruhemarkierung beim Hochfahren entfernt" in start,
+       "sonst sucht beim naechsten Mal jemand den Grund")
 
 if fehler:
     print()

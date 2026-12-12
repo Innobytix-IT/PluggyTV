@@ -41,6 +41,31 @@ PROFIL="$HOME/.pluggytv-chrome"
 # Neustart der Sitzung austauschen laesst - die Begruendung steht dort.
 # Erst ein Durchgang, damit das Bild steht, bevor der Browser kommt; dann
 # als Wache im Hintergrund.
+# --- Die Ruhe endet mit dem Neustart --------------------------------------
+#
+# Sonst faehrt eine Box, die man im Ruhezustand vom Strom genommen hat,
+# dunkel wieder hoch - fuer immer. Die Markierung liegt auf der Platte,
+# nicht im Arbeitsspeicher, und seit dem 11.12.2026 verfaellt sie nicht
+# mehr (auf Wunsch des Anwenders: "die Ruhe bleibt, bis jemand sie
+# beendet").
+#
+# Dann schnappt eine Falle zu, die der Anwender am 12.12.2026 selbst
+# gefunden hat: "wenn die box aus ist, wird am fernseher keine pin
+# angezeigt". Wer sein Handy verliert, braucht zum Koppeln die PIN; die
+# PIN steht am Fernseher; der Fernseher bekommt kein Signal; das Signal
+# kaeme nur zurueck, wenn jemand den Ausschaltknopf druecken koennte -
+# und dafuer braeuchte er ein gekoppeltes Handy. Auch der Stecker half
+# nicht.
+#
+# Die Ruhe ist ein Zustand im Betrieb, keine Einstellung. Wer die Box
+# einschaltet, steht davor und will etwas sehen. Also hier loeschen,
+# bevor die Bildwache das erste Mal hinsieht - und nicht wieder einen
+# Verfall einbauen, der im laufenden Betrieb zaehlt.
+if [ -e "$HOME/.pluggytv-ruhe" ]; then
+  rm -f "$HOME/.pluggytv-ruhe"
+  echo "Ruhemarkierung beim Hochfahren entfernt" >> "$HOME/bildschirm.log"
+fi
+
 "$HOME/pluggytv-bildwache.sh" --einmal
 "$HOME/pluggytv-bildwache.sh" &
 
