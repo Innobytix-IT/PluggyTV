@@ -1596,6 +1596,15 @@ def create_app(config: Config,
                         "gefunden": bool(ergebnis["url"]),
                         "fehler": ergebnis["fehler"],
                     })
+                    # Auch ins Protokoll, nicht nur ueber die Funk-
+                    # verbindung: Am 12.12.2026 lieferten zwei von 19
+                    # Seiten nichts, und hinterher war nicht mehr
+                    # festzustellen, welche. Wer auf dem Handy nicht
+                    # mitliest, hat die Einzelheiten sonst verloren.
+                    if not ergebnis["url"]:
+                        log.info("Quellensuche %d/%d: %s - nichts (%s)",
+                                 nummer, gesamt, ergebnis["quelle"],
+                                 ergebnis["fehler"] or "kein Strom gefunden")
 
                 _broadcast_all({"t": "quellensuche", "phase": "start",
                                 "total": len(adressen)})
