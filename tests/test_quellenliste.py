@@ -434,6 +434,97 @@ pruefe("der Server nennt die verworfene Adresse im Protokoll",
        (WURZEL / "pluggytv" / "server.py").read_text(encoding="utf-8"))
 
 print()
+print("Jeder Fundort, aber sortiert nach der FORM")
+#
+# DAS ZIEL, vom Anwender am 12.12.2026 formuliert
+#
+#     "ziel ist es das der Crawler auf jeder Seite die einen Stream
+#     zur Verfuegung stellt (voellig unabhaengig von endung und
+#     format) den stream zuverlaessig findet."
+#
+# Dazu seine Frage, die einen Fehler aufdeckte:
+#
+#     "gibt es ueberhaupt livestrems im mp4 format?"
+#
+# Praktisch nein. MP4 ist ein Dateibehaelter mit festem Ende; ein
+# laufender Strom braucht Segmente. Was auf einer Senderseite als .mp4
+# liegt, ist fast immer ein Vorschauvideo, ein Beitrag oder Werbung -
+# und die Pruefung laesst es durch, weil HTTP 200 und video/mp4
+# einwandfrei aussehen.
+#
+# Darum wird nach der FORM der Adresse sortiert, nicht nach ihrem
+# Fundort. Die erste Fassung sortierte nach Fundort und haette auf
+# einer Seite mit og:video-Trailer und Live-Strom den Trailer genommen.
+_gemischt = ('<meta property="og:video" content="https://a.test/trailer.mp4">'
+             '<video src="https://b.test/vorschau.mp4"></video>'
+             '{"contentUrl":"https://c.test/beitrag.mp4"}'
+             '<a href="https://d.test/live/strom,delivery=hls">live</a>'
+             '<a href="https://e.test/live/index.m3u8">auch live</a>'
+             '<a href="https://f.test/live/alles.mpd">dash</a>')
+_r = crawler.playlist_kandidaten(_gemischt, hoechstens=9)
+pruefe("eine echte .m3u8 steht vorn",
+       _r[0] == "https://e.test/live/index.m3u8", repr(_r[:2]))
+pruefe("  dann die selbst bezeichnete HLS-Adresse",
+       _r[1] == "https://d.test/live/strom,delivery=hls")
+pruefe("  die MP4-Dateien erst danach",
+       all(".mp4" in a for a in _r[2:5]), repr(_r[2:5]))
+pruefe("  und DASH zuletzt",
+       _r[-1] == "https://f.test/live/alles.mpd",
+       "die Box hat kein dash.js - am Geraet gefragt")
+
+print()
+print("  Die Fundorte, die eine Seite benutzen kann")
+for _roh, _was, _erwartet in [
+    ('<video src="/live/stream.m3u8"></video>', "video-Marke, relativ",
+     "https://seite.test/live/stream.m3u8"),
+    ('<source src="https://a.test/x.m3u8" type="application/x-mpegURL">',
+     "source-Marke", "https://a.test/x.m3u8"),
+    ('{"@type":"VideoObject","contentUrl":"https://b.test/v.m3u8"}',
+     "schema.org contentUrl", "https://b.test/v.m3u8"),
+    ('<meta property="og:video" content="https://c.test/og.m3u8">',
+     "og:video", "https://c.test/og.m3u8"),
+    ('<meta content="https://d.test/t.m3u8" name="twitter:player:stream">',
+     "Attribute in anderer Reihenfolge", "https://d.test/t.m3u8"),
+]:
+    _k = crawler.playlist_kandidaten(_roh, basis="https://seite.test/live/")
+    pruefe("    %s" % _was, _k == [_erwartet], repr(_k))
+
+pruefe("  ein Vorschaubild ist kein Strom",
+       crawler.playlist_kandidaten(
+           '{"contentUrl":"https://e.test/bild.jpg"}') == [],
+       "contentUrl zeigt gern auf ein Bild")
+
+print()
+print("  Je Format die richtige Frage")
+
+
+def _kopf_stub(status, typ):
+    return lambda adresse: (status, typ)
+
+
+for _adresse, _stub, _erwartet, _was in [
+    ("https://a.test/x.m3u8", {"holen": lambda u: _Antwort(200, "#EXTM3U")},
+     True, "HLS mit #EXTM3U"),
+    ("https://a.test/x.m3u8", {"holen": lambda u: _Antwort(200, "<html>")},
+     False, "HLS ohne #EXTM3U"),
+    ("https://a.test/v.mp4", {"kopf": _kopf_stub(200, "video/mp4")},
+     True, "MP4 mit passendem Typ"),
+    ("https://a.test/v.mp4", {"kopf": _kopf_stub(200, "text/html")},
+     False, "MP4, aber HTML dahinter"),
+    ("https://a.test/s.mpd", {}, False, "DASH - unspielbar"),
+    ("https://a.test/x,delivery=hls",
+     {"holen": lambda u: _Antwort(200, "#EXTM3U")}, True, "ohne Endung"),
+]:
+    _ok, _grund = crawler.liefert_strom(_adresse, **_stub)
+    pruefe("    %s" % _was, _ok is _erwartet, _grund)
+
+pruefe("  eine MP4-Datei wird NICHT heruntergeladen",
+       "method=\"HEAD\"" in
+       (WURZEL / "pluggytv" / "crawler.py").read_text(encoding="utf-8"),
+       "4 MB bei 0,8 Mbit/s sind vierzig Sekunden fuer eine Frage, "
+       "die der Kopf in einer beantwortet")
+
+print()
 print("Mehrere Adressen auf einer Seite - die brauchbare gewinnt")
 #
 # DER ANLASS, am 12.12.2026

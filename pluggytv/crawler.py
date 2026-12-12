@@ -23,7 +23,7 @@ import html as html_modul
 import re
 import urllib.error
 import urllib.request
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 # Standard-Browser-Header gegen simple Bot-Filter
 HEADERS = {
@@ -168,6 +168,44 @@ def _entschaerfen(text: str) -> str:
     return html_modul.unescape(text).replace("\\/", "/")
 
 
+#: Was ein <video> oder <source> als Quelle angibt. Der Normalfall
+#: fuer Seiten, die ohne Player-Bibliothek auskommen.
+_VIDEO_MARKE = re.compile(
+    r'<(?:video|source)\b[^>]*\bsrc\s*=\s*["\']([^"\'>]+)["\']', re.I)
+
+#: schema.org/VideoObject. Sehr verbreitet, weil Suchmaschinen es
+#: lesen - und darum oft gepflegt, wenn sonst nichts stimmt.
+_JSONLD = re.compile(r'"contentUrl"\s*:\s*"(https?:[^"]+)"', re.I)
+
+#: Open Graph und Twitter. Zwei Muster, weil die Reihenfolge der
+#: Attribute nicht festgelegt ist - content kann vor property stehen.
+_META_A = re.compile(
+    r'<meta\b[^>]*(?:property|name)\s*=\s*["\']'
+    r'(?:og:video(?::url|:secure_url)?|twitter:player:stream)["\']'
+    r'[^>]*content\s*=\s*["\']([^"\'>]+)["\']', re.I)
+_META_B = re.compile(
+    r'<meta\b[^>]*content\s*=\s*["\']([^"\'>]+)["\']'
+    r'[^>]*(?:property|name)\s*=\s*["\']'
+    r'(?:og:video(?::url|:secure_url)?|twitter:player:stream)["\']', re.I)
+
+#: Dateien, die der Browser von sich aus spielt. Am 12.12.2026 am
+#: Geraet gefragt: MP4 "probably", WebM "probably", HLS ueber hls.js.
+_DATEI = re.compile(
+    r'(https?://[^"\'\s<>]+\.(?:mp4|webm|m4v)(?:\?[^"\'\s<>]*)?)', re.I)
+
+#: MPEG-DASH. Wird GEFUNDEN, aber zuletzt - und nur, wenn sonst nichts
+#: da ist. Die Box hat kein dash.js; am Geraet gefragt antwortet
+#: canPlayType("application/dash+xml") mit "nein". Ein Fund waere also
+#: kein Fortschritt, sondern eine Enttaeuschung mit Umweg.
+_DASH = re.compile(
+    r'(https?://[^"\'\s<>]+\.mpd(?:\?[^"\'\s<>]*)?)', re.I)
+
+#: Was nie ein Strom ist. Vor allem contentUrl zeigt gern auf ein Bild.
+_KEIN_STROM = re.compile(
+    r'\.(?:jpe?g|png|webp|gif|svg|ico|css|js|woff2?|ttf|pdf)'
+    r'(?:\?|$)', re.I)
+
+
 #: Hoechstens so viele Adressen werden ausprobiert.
 #:
 #: Jeder Versuch kostet eine Anfrage, und auf der Box kann das ueber
@@ -177,8 +215,45 @@ def _entschaerfen(text: str) -> str:
 KANDIDATEN_HOECHSTENS = 4
 
 
+def _rang(adresse: str) -> int:
+    """Wie wahrscheinlich ist das ein LAUFENDER Strom? Kleiner ist besser.
+
+    DER ANLASS, am 12.12.2026
+
+    Der Anwender fragte: "gibt es ueberhaupt livestrems im mp4
+    format?" Die Antwort ist praktisch nein - MP4 ist ein
+    Dateibehaelter mit festem Ende, ein laufender Strom braucht
+    Segmente. Fragmentiertes MP4 kommt vor, aber INNERHALB von HLS
+    als Segmentformat, nicht als Adresse.
+
+    Was auf einer Senderseite als .mp4 herumliegt, ist darum fast
+    immer etwas anderes: ein Vorschauvideo, ein Mediathek-Beitrag, ein
+    Werbespot. Und die Pruefung laesst es durch - HTTP 200,
+    video/mp4, sieht einwandfrei aus.
+
+    Deshalb wird nach der FORM der Adresse sortiert, nicht nach ihrem
+    Fundort. Sonst nimmt der Crawler auf einer Seite mit og:video-
+    Trailer und einem Live-Strom unter delivery=hls den Trailer.
+    """
+    klein = adresse.lower()
+    pfad = klein.split("?", 1)[0]
+    nachlauf = 1 if _NACHLAUF.search(klein) else 0
+
+    if pfad.endswith(".m3u8"):
+        return 0 + nachlauf               # HLS, eindeutig
+    if "delivery=hls" in klein or "format=m3u8" in klein \
+            or "type=m3u8" in klein:
+        return 2 + nachlauf               # HLS, selbst bezeichnet
+    if pfad.endswith(".mpd"):
+        return 8                          # DASH: laufend, aber unspielbar
+    if pfad.endswith((".mp4", ".webm", ".m4v")):
+        return 6 + nachlauf               # fast sicher kein Livestrom
+    return 4 + nachlauf                   # ohne Endung - koennte HLS sein
+
+
 def playlist_kandidaten(quelltext: str,
-                        hoechstens: int = KANDIDATEN_HOECHSTENS) -> list:
+                        hoechstens: int = KANDIDATEN_HOECHSTENS,
+                        basis: str = "") -> list:
     """Alle plausiblen Adressen der Seite, die beste zuerst.
 
     DER ANLASS, am 12.12.2026
@@ -198,28 +273,40 @@ def playlist_kandidaten(quelltext: str,
     Wege vom Eindeutigen zum Hergeleiteten, und innerhalb jedes Wegs
     der Live-Rand vor dem Rueckspulen.
     """
-    entschaerft = None
-    kandidaten = []
-    for muster, braucht_entschaerfung in ((_DIREKT, False),
-                                          (_ALS_HLS_BENANNT, True),
-                                          (_SELBST_BEZEICHNET, True)):
-        if braucht_entschaerfung:
-            if entschaerft is None:
-                entschaerft = _entschaerfen(quelltext)
-            wo = entschaerft
-        else:
-            wo = quelltext
-        treffer = [a.replace("\\/", "/") for a in muster.findall(wo)]
-        # Innerhalb eines Weges gewinnt der Live-Rand - aber die
-        # Rueckspul-Adressen fliegen nicht weg, sie kommen nur
-        # dahinter. Liefert keine andere, ist eine davon besser als
-        # kein Bild.
-        live = [a for a in treffer if not _NACHLAUF.search(a)]
-        rest = [a for a in treffer if _NACHLAUF.search(a)]
-        for a in live + rest:
-            if a not in kandidaten:
-                kandidaten.append(a)
-    return kandidaten[:hoechstens]
+    entschaerft = _entschaerfen(quelltext)
+
+    #: Die Fundorte. Jeder ist ein Ort, an dem eine Seite ihren Strom
+    #: angeben KANN - keine Eigenheit eines Anbieters. Wer einen neuen
+    #: Ort kennt, haengt ihn hier an.
+    #:
+    #: Die Reihenfolge dieser Liste entscheidet NICHTS. Sortiert wird
+    #: danach, wie die gefundene Adresse AUSSIEHT - siehe _rang().
+    gefunden = []
+    for muster in (_DIREKT,             # endet auf .m3u8
+                   _ALS_HLS_BENANNT,    # JSON-Schluessel "hls"
+                   _VIDEO_MARKE,        # <video src> / <source src>
+                   _JSONLD,             # schema.org, "contentUrl"
+                   _META_A, _META_B,    # og:video, twitter:player:stream
+                   _SELBST_BEZEICHNET,  # ...delivery=hls
+                   _DATEI,              # .mp4, .webm, .m4v
+                   _DASH):              # .mpd
+        for a in muster.findall(entschaerft):
+            a = a.replace("\\/", "/")
+            # Relative Angaben kommen vor allem aus <source src="...">.
+            if basis:
+                a = urljoin(basis, a)
+            if not a.lower().startswith(("http://", "https://")):
+                continue
+            if _KEIN_STROM.search(a):
+                continue
+            if a not in gefunden:
+                gefunden.append(a)
+
+    # Stabil sortieren: gleicher Rang behaelt die Reihenfolge des
+    # Quelltexts. Das ist wichtig, weil bei ntv drei HLS-Adressen
+    # nebeneinander stehen und nur die dritte taugt - ausprobiert wird
+    # dann von oben nach unten.
+    return sorted(gefunden, key=_rang)[:hoechstens]
 
 
 def playlist_finden(quelltext: str):
@@ -296,11 +383,16 @@ def live_rand(adresse: str, holen=None) -> str:
 class _Antwort:
     """So viel von einer HTTP-Antwort, wie hier gebraucht wird."""
 
-    __slots__ = ("status_code", "text")
+    __slots__ = ("status_code", "text", "typ")
 
-    def __init__(self, status_code: int, text: str):
+    def __init__(self, status_code: int, text: str, typ: str = ""):
         self.status_code = status_code
         self.text = text
+        #: Der Inhaltstyp, soweit bekannt. Gebraucht fuer Formate, die
+        #: man nicht am Text erkennt - eine MP4-Datei faengt nicht mit
+        #: "#EXTM3U" an. Vorgabe leer, damit Prueflinge mit zwei
+        #: Angaben weiter funktionieren.
+        self.typ = typ
 
 
 def _holen(adresse: str) -> _Antwort:
@@ -321,6 +413,7 @@ def _holen(adresse: str) -> _Antwort:
             roh = antwort.read(HOECHSTGROESSE)
             kopf = antwort.headers
             status = antwort.status
+            typ = (kopf.get("Content-Type") or "").split(";")[0].strip()
     except urllib.error.HTTPError as fehler:
         # 404 und 403 sind Antworten, keine Ausnahmen: der Aufrufer
         # soll sie als Zahl sehen und nicht als Text deuten muessen.
@@ -343,7 +436,73 @@ def _holen(adresse: str) -> _Antwort:
         text = roh.decode(zeichensatz, errors="replace")
     except LookupError:
         text = roh.decode("utf-8", errors="replace")
-    return _Antwort(status, text)
+    return _Antwort(status, text, typ)
+
+
+def _kopf(adresse: str) -> tuple[int, str]:
+    """Nur die Kopfzeilen holen - Status und Inhaltstyp.
+
+    Fuer Mediendateien. Eine MP4-Datei mit GET zu pruefen wuerde bis
+    zu HOECHSTGROESSE herunterladen; ueber Mobilfunk mit 0,8 Mbit/s
+    sind das vierzig Sekunden fuer eine Frage, die der Kopf in einer
+    beantwortet.
+    """
+    anfrage = urllib.request.Request(adresse, headers=dict(HEADERS),
+                                     method="HEAD")
+    try:
+        with urllib.request.urlopen(anfrage, timeout=WARTEZEIT) as antwort:
+            typ = (antwort.headers.get("Content-Type") or "").split(";")[0]
+            return antwort.status, typ.strip().lower()
+    except urllib.error.HTTPError as fehler:
+        return fehler.code, ""
+
+
+#: Inhaltstypen, die der Browser von sich aus spielt. Am 12.12.2026 am
+#: Geraet gefragt: MP4 "probably", WebM "probably", DASH "nein".
+SPIELBARE_TYPEN = ("video/mp4", "video/webm", "video/x-m4v",
+                   "application/octet-stream")
+
+
+def liefert_strom(adresse: str, holen=None, kopf=None) -> tuple[bool, str]:
+    """Antwortet diese Adresse mit etwas, das die Box spielen kann?
+
+    DAS ZIEL, vom Anwender am 12.12.2026 formuliert
+
+        "ziel ist es das der Crawler auf jeder Seite die einen Stream
+        zur Verfuegung stellt (voellig unabhaengig von endung und
+        format) den stream zuverlaessig findet."
+
+    Unabhaengig vom Format heisst nicht: alles annehmen. Es heisst,
+    je Format die richtige Frage stellen - und ehrlich sagen, was die
+    Box nicht spielen kann.
+
+    Am Geraet gefragt, was dieser Abspieler leistet:
+
+        HLS  (.m3u8)   ueber hls.js      ja
+        MP4            nativ             ja
+        WebM           nativ             ja
+        DASH (.mpd)    kein dash.js      NEIN
+
+    Eine .mpd-Adresse zu melden waere darum kein Fortschritt, sondern
+    eine Enttaeuschung mit Umweg. Sie wird gefunden, aber als
+    unspielbar benannt.
+    """
+    pfad = adresse.split("?", 1)[0].lower()
+
+    if pfad.endswith(".mpd"):
+        return False, "MPEG-DASH - dieser Abspieler kann es nicht"
+
+    if pfad.endswith((".mp4", ".webm", ".m4v")):
+        status, typ = (kopf or _kopf)(adresse)
+        if status != 200:
+            return False, "HTTP %s" % status
+        if typ and not typ.startswith(SPIELBARE_TYPEN):
+            return False, "Inhaltstyp %s" % typ[:30]
+        return True, ""
+
+    # Alles andere wird als Playlist erwartet - das ist der Normalfall
+    # und schliesst Adressen ohne Endung ein (",delivery=hls").
+    return liefert_playlist(adresse, holen=holen)
 
 
 def liefert_playlist(adresse: str, holen=None) -> tuple[bool, str]:
@@ -403,7 +562,7 @@ def eine_seite(adresse: str, holen=None) -> dict:
         return ergebnis
 
     ergebnis["name"] = sendername(adresse, html)
-    kandidaten = playlist_kandidaten(html)
+    kandidaten = playlist_kandidaten(html, basis=adresse)
     if not kandidaten:
         ergebnis["fehler"] = "keine Playlist im Quelltext"
         return ergebnis
@@ -414,7 +573,7 @@ def eine_seite(adresse: str, holen=None) -> dict:
     gruende = []
     for kandidat in kandidaten:
         ziel = live_rand(kandidat, holen=nimm)
-        taugt, grund = liefert_playlist(ziel, holen=nimm)
+        taugt, grund = liefert_strom(ziel, holen=nimm)
         if taugt:
             ergebnis["url"] = ziel
             if verworfen:
