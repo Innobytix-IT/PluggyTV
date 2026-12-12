@@ -43,6 +43,7 @@ from . import ruhe as ruhe_modul
 from . import quellen as quellen_modul
 from . import umleiter as umleiter_modul
 from . import crawler as crawler_modul
+from . import diagnose as diagnose_modul
 from .capture import ScreenCapture
 from .config import (Config, app_dir, tuner_gesehen_lesen,
                      tuner_gesehen_schreiben)
@@ -2097,6 +2098,13 @@ def _handle_display_message(tv: TvService, display, message: str) -> None:
         name = str(data.get("name", ""))
         display.channel = name
         tv.remember(name)
+    elif data.get("t") == "zustand":
+        # Eine Zeile ins rollende Diagnoseprotokoll. Die Portalseite
+        # meldet den SCHLECHTESTEN Wert ihres Zeitraums, nicht den
+        # letzten - ein Aussetzer von zwei Sekunden wuerde zwischen
+        # zwei Meldungen sonst verschwinden.
+        if isinstance(data, dict):
+            diagnose_modul.schreiben(data)
     elif data.get("t") == "hello":
         koennen = data.get("actions")
         if isinstance(koennen, list):

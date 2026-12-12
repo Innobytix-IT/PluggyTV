@@ -34,3 +34,25 @@
     copytruncate
     su pluggy pluggy
 }
+
+# Das Diagnoseprotokoll getrennt behandelt: TAEGLICH, drei Tage
+# aufbewahrt.
+#
+# Vom Anwender so verlangt: "koennen wir nicht eine log einfuegen
+# welches immer die letzten 3 Tage protokolliert?" - Mit "weekly" wie
+# bei den anderen Protokollen waere die Aufbewahrung nicht in Tagen
+# ausgedrueckt, sondern in Wochen oder in Megabyte. Nach einem
+# arbeitsreichen Tag koennte die Groessengrenze greifen und der
+# gestrige Tag waere weg.
+#
+# Nicht komprimiert: Wer in einem drei Tage alten Protokoll sucht,
+# will grep darauf laufen lassen, nicht erst entpacken.
+/home/pluggy/diagnose.log {
+    daily
+    rotate 3
+    nocompress
+    missingok
+    notifempty
+    copytruncate
+    su pluggy pluggy
+}

@@ -461,6 +461,84 @@
   // zuverlaessig, wenn die Dekodierung in der Grafikkarte sitzt.
   setInterval(bildzustandPruefen, 250);
 
+  /* --- Das rollende Diagnoseprotokoll ------------------------------------
+   *
+   * Vom Anwender angestossen: "koennen wir nicht eine log einfuegen
+   * welches immer die letzten 3 Tage protokolliert? das wuerde bei
+   * debuggen helfen."
+   *
+   * Gemeldet wird der SCHLECHTESTE Wert im Zeitraum, nicht der letzte.
+   * Ein Aussetzer dauert zwei Sekunden - zwischen zwei Meldungen im
+   * Zwanzigsekundentakt waere er unsichtbar, weil davor und danach
+   * alles einwandfrei laeuft. Gesucht wird nicht, wie es im Schnitt
+   * lief, sondern ob es irgendwann stand.
+   */
+  const Diagnose = {
+    TAKT_MS: 2000,          // so oft wird hingesehen
+    MELDE_MS: 20000,        // so oft geht eine Zeile an den Server
+
+    bereit: null,           // der niedrigste Bereitschaftsgrad
+    puffer: null,           // der kleinste Puffer
+    stockungen: 0,          // wie oft es nicht weiterlief
+
+    messen() {
+      const v = video;
+      if (!v) return;
+      if (this.bereit === null || v.readyState < this.bereit) {
+        this.bereit = v.readyState;
+      }
+      let rest = null;
+      if (v.buffered.length) {
+        rest = v.buffered.end(v.buffered.length - 1) - v.currentTime;
+        if (this.puffer === null || rest < this.puffer) this.puffer = rest;
+      }
+      // readyState unter 3 heisst: nicht genug Daten, um weiterzuspielen.
+      // Zusammen mit einem leeren Puffer ist das eine Stockung - auch
+      // wenn das Videoelement sich nicht als "paused" meldet.
+      const schlaeft = document.body.classList.contains("ruhe");
+      if (!schlaeft && !v.paused
+          && (v.readyState < 3 || (rest !== null && rest <= 0))) {
+        this.stockungen += 1;
+      }
+    },
+
+    melden() {
+      const v = video;
+      if (!v) return;
+      const q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : {};
+      const name = (($("#overlay") || {}).textContent
+                    || "").replace(/\s+/g, " ").trim().slice(0, 24);
+      const gesamt = q.totalVideoFrames || 0;
+      const vermerk = channels.find((c) => c.name === current) || {};
+      Link.send({
+        t: "zustand",
+        sender: current || name || "-",
+        bereit: this.bereit === null ? v.readyState : this.bereit,
+        puffer: this.puffer === null ? null : +this.puffer.toFixed(1),
+        stockungen: this.stockungen,
+        bilder: gesamt,
+        verworfen: q.droppedVideoFrames || 0,
+        anteil: gesamt ? +(100 * (q.droppedVideoFrames || 0) / gesamt)
+                          .toFixed(2) : null,
+        aufloesung: v.videoWidth ? (v.videoWidth + "x" + v.videoHeight) : null,
+        tempo: +v.playbackRate.toFixed(2),
+        ruhe: document.body.classList.contains("ruhe"),
+        kein_bild: document.body.classList.contains("kein-bild"),
+        umleiter: Boolean(vermerk.umleiten),
+      });
+      // Zuruecksetzen: Jede Zeile beschreibt ihren eigenen Zeitraum.
+      this.bereit = null;
+      this.puffer = null;
+      this.stockungen = 0;
+    },
+
+    start() {
+      setInterval(() => this.messen(), this.TAKT_MS);
+      setInterval(() => this.melden(), this.MELDE_MS);
+    },
+  };
+  Diagnose.start();
+
   function bildAnhalten() {
     generation += 1;            // spaete Antworten laufen ins Leere
     if (hls) { hls.destroy(); hls = null; }
