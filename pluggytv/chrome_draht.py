@@ -162,13 +162,43 @@ class Draht:
                 except json.JSONDecodeError:
                     continue
 
-    def antwort_auf(self, nummer: int, frist: float = 30.0) -> dict:
-        """Auf die Antwort zu einer Nummer warten, Ereignisse verwerfen."""
+    def antwort_auf(self, nummer: int, frist: float = 30.0,
+                    mitlesen=None) -> dict:
+        """Auf die Antwort zu einer Nummer warten, Ereignisse verwerfen.
+
+        Ein Zeitablauf des Sockels beendet das Warten NICHT. Der
+        Aufrufer stellt die Sockelfrist oft kurz, um zwischendurch
+        Ereignisse abzuholen; ohne diese Unterscheidung platzte die
+        kurze Frist in die lange hinein, und ein Durchlauf endete nach
+        38 Sekunden mit "timed out", noch bevor ein Sender geklickt
+        war.
+
+        Was zaehlt, ist die eigene Frist - und nur die.
+
+        MITLESEN NICHT VERGESSEN. Ohne den Rueckruf wirft diese
+        Schleife jedes Ereignis weg, das nicht die erwartete Antwort
+        ist - und genau dann fliegen die interessanten vorbei. Am
+        13.12.2026 kostete das den ganzen Zweck: Nach einem Klick auf
+        einen Sender holt die Seite sofort ihren Player, und diese
+        Anfragen verschwanden im Warten auf die Bestaetigung des
+        Klicks. Gezaehlt wurden null, obwohl der Rahmen nachweislich
+        gefuellt wurde.
+        """
         ende = time.time() + frist
         while time.time() < ende:
-            nachricht = self.empfangen()
+            try:
+                nachricht = self.empfangen()
+            except socket.timeout:
+                continue
+            except OSError as fehler:
+                raise DrahtFehler(str(fehler)[:60]) from fehler
             if nachricht.get("id") == nummer:
                 return nachricht
+            if mitlesen:
+                try:
+                    mitlesen(nachricht)
+                except Exception:          # noqa: BLE001
+                    pass
         raise DrahtFehler("Keine Antwort auf Befehl %d" % nummer)
 
     def schliessen(self) -> None:
@@ -189,12 +219,60 @@ class Draht:
 #: nicht tut.
 ZUSEHEN_SEKUNDEN = 25
 
+#: So lange darf eine Seite hoechstens brauchen, bis sie fertig
+#: gemeldet ist. Gemessen: lolmt2.com 3,8 s, Joyn auch nach 70 s
+#: nicht.
+LADEN_HOECHSTENS = 30
+
 #: Hoechstens so lange insgesamt, Programmstart eingerechnet.
 GESAMT_SEKUNDEN = 60
 
 #: So viele Adressen werden hoechstens gemerkt. Eine Seite mit Werbung
 #: holt leicht tausend Dinge; interessant sind davon eine Handvoll.
 HOECHSTENS_ADRESSEN = 400
+
+
+def _chrome_befehl(programm: str, ordner: str) -> list:
+    """Wie Chrome gestartet wird - einmal, fuer beide Betriebsarten.
+
+    Eigener Profilordner und ein Port, den Chrome sich selbst sucht:
+    Auf der Box laeuft der Kiosk-Browser auf 9222, und eine feste Zahl
+    haette ihn frueher oder spaeter getroffen.
+    """
+    return [
+        programm, "--headless", "--disable-gpu", "--no-sandbox",
+        "--mute-audio", "--disable-extensions", "--no-first-run",
+        "--disable-background-networking",
+        # Ohne das startet kein Player von selbst - und wo nichts
+        # abgespielt wird, wird auch nichts geholt.
+        "--autoplay-policy=no-user-gesture-required",
+        "--remote-debugging-port=0",
+        "--user-data-dir=" + ordner,
+        "about:blank",
+    ]
+
+
+def browser_draht(hafen: int, wartezeit: float = 120.0) -> "Draht":
+    """Eine Verbindung zum BROWSER, nicht zu einer einzelnen Seite.
+
+    DER ANLASS, am 13.12.2026
+
+    Auf einer Portalseite oeffnete ein Klick auf einen Sender ein
+    NEUES FENSTER - auf einer ganz anderen Adresse, mit dem Player
+    darin. Ein Draht zur Ausgangsseite sieht davon nichts: Jedes
+    Fenster ist ein eigenes Ziel.
+
+    Am Browser haengend bekommt man sie alle, sobald
+    Target.setAutoAttach gesetzt ist - auch die, die es beim
+    Verbinden noch gar nicht gab.
+    """
+    with urllib.request.urlopen(
+            "http://127.0.0.1:%d/json/version" % hafen, timeout=10) as a:
+        angaben = json.load(a)
+    url = angaben.get("webSocketDebuggerUrl")
+    if not url:
+        raise DrahtFehler("Browser nannte keine Fernsteueradresse")
+    return Draht(url, wartezeit=wartezeit)
 
 
 def _hafen_lesen(ordner: str, frist: float) -> int | None:
@@ -219,6 +297,186 @@ def _hafen_lesen(ordner: str, frist: float) -> int | None:
     return None
 
 
+def _abspielen_js() -> str:
+    """Das Anstoss-Skript, aus der Datei daneben."""
+    from pathlib import Path
+    return (Path(__file__).with_name("abspielen.js")
+            .read_text(encoding="utf-8"))
+
+
+def _finder_js() -> str:
+    """Das Suchskript, aus der Datei daneben.
+
+    Als eigene Datei, nicht als Zeichenkette im Python: Es ist
+    JavaScript und soll auch so gelesen und bearbeitet werden
+    koennen.
+    """
+    from pathlib import Path
+    return (Path(__file__).with_name("kanalfinder.js")
+            .read_text(encoding="utf-8"))
+
+
+def kanaele_durchklicken(adresse: str, programm: str,
+                         hoechstens: int = 60,
+                         je_sender: float = 8.0,
+                         melder=None):
+    """Eine Portalseite absuchen: jeden Sender anklicken und zusehen.
+
+    DER ANLASS, am 13.12.2026
+
+    Der Anwender wollte lolmt2.com aufnehmen. Dort laeuft beim Aufruf
+    nichts - es gibt keine Adresse je Sender, nur ein Raster
+    anklickbarer Logos. Kein Suchmuster und auch kein Zusehen beim
+    blossen Aufruf findet dort etwas, weil nichts geholt wird, bevor
+    jemand einen Sender waehlt.
+
+    Zurueck kommt [(Name, [Adressen]), ...] - was nach jedem Klick an
+    Stroemen angefordert wurde. Geprueft wird das hier nicht; das tut
+    der Aufrufer mit liefert_strom().
+
+    melder(nummer, gesamt, name, anzahl) wird nach jedem Sender
+    gerufen, damit die Fernbedienung zusehen kann. Bei 56 Sendern und
+    acht Sekunden dauert ein Durchlauf ueber sieben Minuten - ohne
+    Rueckmeldung sieht das aus, als sei nichts passiert.
+    """
+    import shutil
+    import tempfile
+
+    ordner = tempfile.mkdtemp(prefix="pluggytv-sender-")
+    prozess = None
+    draht = None
+    ergebnis = []
+    try:
+        prozess = subprocess.Popen(
+            _chrome_befehl(programm, ordner),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        hafen = _hafen_lesen(ordner, 20.0)
+        if not hafen:
+            return [], "Chrome meldete keinen Port"
+        with urllib.request.urlopen(
+                "http://127.0.0.1:%d/json/list" % hafen, timeout=10) as a:
+            seiten = [e for e in json.load(a) if e.get("type") == "page"]
+        if not seiten:
+            return [], "Chrome oeffnete kein Fenster"
+
+        draht = Draht(seiten[0]["webSocketDebuggerUrl"], wartezeit=120)
+        draht.senden("Network.enable")
+        draht.senden("Page.enable")
+        draht.senden("Target.setAutoAttach", autoAttach=True,
+                     waitForDebuggerOnStart=False, flatten=True)
+        draht.senden("Page.navigate", url=adresse)
+
+        gesammelt: list[str] = []
+        fertig = {"ja": False}
+
+        def horchen(dauer: float, bis_geladen: bool = False) -> None:
+            """Eine Weile zuhoeren und Anfragen aufschreiben.
+
+            Mit bis_geladen bricht es ab, sobald die Seite fertig
+            ist. Eine feste Wartezeit war hier zu wenig UND zu viel:
+            Chrome laesst eine Auswertung nicht durch, solange noch
+            geladen wird - am 13.12.2026 kam auf die Frage nach der
+            Senderliste 30 Sekunden lang keine Antwort, und der
+            Durchlauf endete, bevor ein Sender geklickt war.
+            """
+            draht.s.settimeout(1.0)
+            schluss = time.time() + dauer
+            while time.time() < schluss:
+                if bis_geladen and fertig["ja"]:
+                    return
+                try:
+                    m = draht.empfangen()
+                except (socket.timeout, OSError):
+                    continue
+                except DrahtFehler:
+                    break
+                verarbeiten(m)
+
+        def verarbeiten(m: dict) -> None:
+            """Eine Nachricht auswerten - egal, wer sie gelesen hat.
+
+            Dieselbe Stelle fuer beide Wege: fuer das ruhige Zuhoeren
+            und fuer das Warten auf eine Bestaetigung. Sonst gaebe es
+            zwei Auswertungen, und eine davon wuerde irgendwann etwas
+            uebersehen.
+            """
+            art = m.get("method")
+            if art == "Page.loadEventFired":
+                fertig["ja"] = True
+            elif art == "Target.attachedToTarget":
+                s = m.get("params", {}).get("sessionId", "")
+                if s:
+                    try:
+                        draht.senden("Network.enable", sitzung=s)
+                    except (DrahtFehler, OSError):
+                        pass
+            elif art == "Network.requestWillBeSent":
+                u = (m.get("params", {}).get("request", {})
+                     .get("url", ""))
+                if u.startswith(("http://", "https://")):
+                    gesammelt.append(u)
+
+        # Warten, bis die Seite fertig ist - nicht eine feste Zahl
+        # von Sekunden. Gemessen: lolmt2.com meldete nach 3,8 s
+        # fertig, Joyn nach 70 s noch nicht.
+        horchen(LADEN_HOECHSTENS, bis_geladen=True)
+        if not fertig["ja"]:
+            return [], "Seite wurde in %d s nicht fertig" % LADEN_HOECHSTENS
+        time.sleep(1.5)                    # Nachzuegler aus dem Skript
+
+        draht.s.settimeout(30.0)
+        nummer = draht.senden("Runtime.evaluate", expression=_finder_js(),
+                              returnByValue=True)
+        antwort = draht.antwort_auf(nummer, frist=30.0)
+        roh = (antwort.get("result", {}).get("result", {}).get("value")
+               or "[]")
+        namen = json.loads(roh)
+        if not namen:
+            return [], "keine Senderauswahl auf der Seite gefunden"
+
+        namen = namen[:hoechstens]
+        for i, name in enumerate(namen):
+            gesammelt.clear()
+            draht.s.settimeout(30.0)
+            try:
+                nr = draht.senden(
+                    "Runtime.evaluate",
+                    expression=("window.__pluggy_kanaele[%d]"
+                                " && window.__pluggy_kanaele[%d].click()"
+                                % (i, i)),
+                    returnByValue=True)
+                # Mitlesen: Nach dem Klick holt die Seite sofort ihren
+                # Player, und ohne den Rueckruf verschwaenden genau
+                # diese Anfragen im Warten auf die Bestaetigung.
+                draht.antwort_auf(nr, frist=20.0, mitlesen=verarbeiten)
+            except (DrahtFehler, socket.timeout, OSError):
+                break
+            horchen(je_sender)
+            ergebnis.append((name, list(dict.fromkeys(gesammelt))))
+            if melder:
+                try:
+                    melder(i + 1, len(namen), name, len(gesammelt))
+                except Exception:          # noqa: BLE001
+                    pass
+        return ergebnis, ""
+
+    except (OSError, ValueError, json.JSONDecodeError, DrahtFehler) as f:
+        return ergebnis, str(f)[:70]
+    finally:
+        if draht:
+            draht.schliessen()
+        if prozess:
+            try:
+                prozess.terminate()
+                prozess.wait(timeout=8)
+            except (OSError, subprocess.TimeoutExpired):
+                try:
+                    prozess.kill()
+                except OSError:
+                    pass
+        shutil.rmtree(ordner, ignore_errors=True)
+
+
 def beobachten(adresse: str, programm: str,
                zusehen: float = ZUSEHEN_SEKUNDEN):
     """Die Seite laden und aufschreiben, welche Adressen sie holt.
@@ -234,17 +492,7 @@ def beobachten(adresse: str, programm: str,
     import tempfile
 
     ordner = tempfile.mkdtemp(prefix="pluggytv-zusehen-")
-    befehl = [
-        programm, "--headless", "--disable-gpu", "--no-sandbox",
-        "--mute-audio", "--disable-extensions", "--no-first-run",
-        "--disable-background-networking",
-        # Ohne das startet kein Player von selbst - und wo nichts
-        # abgespielt wird, wird auch nichts geholt.
-        "--autoplay-policy=no-user-gesture-required",
-        "--remote-debugging-port=0",
-        "--user-data-dir=" + ordner,
-        "about:blank",
-    ]
+    befehl = _chrome_befehl(programm, ordner)
     prozess = None
     draht = None
     adressen: list[str] = []
@@ -283,6 +531,24 @@ def beobachten(adresse: str, programm: str,
                      waitForDebuggerOnStart=False, flatten=True)
         draht.senden("Page.navigate", url=adresse)
 
+        def _merken(nachricht: dict) -> None:
+            """Eine Nachricht auswerten - fuer beide Leser dieselbe."""
+            art = nachricht.get("method")
+            if art == "Target.attachedToTarget":
+                s = nachricht.get("params", {}).get("sessionId", "")
+                if s:
+                    try:
+                        draht.senden("Network.enable", sitzung=s)
+                        draht.senden("Runtime.runIfWaitingForDebugger",
+                                     sitzung=s)
+                    except (DrahtFehler, OSError):
+                        pass
+            elif art == "Network.requestWillBeSent":
+                u = (nachricht.get("params", {})
+                     .get("request", {}).get("url", ""))
+                if u.startswith(("http://", "https://")):
+                    adressen.append(u)
+
         # Zusehen: jede Anfrage aufschreiben, bis die Zeit um ist.
         schluss = min(time.time() + zusehen, ende)
         draht.s.settimeout(2.0)
@@ -293,24 +559,29 @@ def beobachten(adresse: str, programm: str,
                 continue
             except DrahtFehler:
                 break
-            art = nachricht.get("method")
-            if art == "Target.attachedToTarget":
-                # Ein neuer Rahmen (oder ein Arbeiter). Auch dort
-                # zusehen - sonst war das Dazunehmen umsonst.
-                sitzung = nachricht.get("params", {}).get("sessionId", "")
-                if sitzung:
-                    try:
-                        draht.senden("Network.enable", sitzung=sitzung)
-                        draht.senden("Runtime.runIfWaitingForDebugger",
-                                     sitzung=sitzung)
-                    except (DrahtFehler, OSError):
-                        pass
-                continue
-            if art == "Network.requestWillBeSent":
-                url = (nachricht.get("params", {})
-                       .get("request", {}).get("url", ""))
-                if url.startswith(("http://", "https://")):
-                    adressen.append(url)
+            _merken(nachricht)
+
+        # Die Wiedergabe anstossen und noch einmal zusehen. Viele
+        # Seiten holen erst dann etwas - am 13.12.2026 lagen auf
+        # einer Spielerseite 29 beobachtete Anfragen und kein Strom,
+        # weil ein Abspielknopf wartete.
+        try:
+            draht.s.settimeout(20.0)
+            nr = draht.senden("Runtime.evaluate",
+                              expression=_abspielen_js(),
+                              returnByValue=True)
+            draht.antwort_auf(nr, frist=20.0, mitlesen=_merken)
+            draht.s.settimeout(2.0)
+            schluss2 = time.time() + min(zusehen, 12.0)
+            while time.time() < schluss2:
+                try:
+                    _merken(draht.empfangen())
+                except (socket.timeout, OSError):
+                    continue
+                except DrahtFehler:
+                    break
+        except (DrahtFehler, socket.timeout, OSError):
+            pass
 
         # Und zum Schluss den fertigen Quelltext - denselben, den
         # --dump-dom geliefert haette. Zwei Ausbeuten, ein Lauf.
