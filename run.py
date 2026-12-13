@@ -1,7 +1,7 @@
 """Startdatei fuer PyInstaller.
 
 PluggyTV - Fernsehen fuer Bildschirme, deren Hersteller aufgegeben hat.
-Copyright (C) 2026 Innobytix-IT
+Copyright (C) 2026 Manuel Person by Innobytix-IT
 
 Dieses Programm ist freie Software: Sie koennen es weitergeben und
 veraendern unter den Bedingungen der GNU General Public License, Version 3
