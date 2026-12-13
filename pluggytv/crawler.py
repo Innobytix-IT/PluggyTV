@@ -503,10 +503,23 @@ RENDERN_ERLAUBT = True
 #: Gemeldet wurde "keine Playlist im Quelltext". Das stimmte und half
 #: niemandem. Wer liest, dass ein Zustimmungsdialog im Weg steht,
 #: weiss sofort, dass es nicht an seiner Liste liegt.
+#: Zwei Arten von Hinweis, und beide braucht es.
+#:
+#: Die Anbieternamen sind genau - wer "uc-embedding" findet, hat einen
+#: Usercentrics-Dialog. Sie reichen aber nicht: ZDF baut seinen
+#: eigenen, und am 13.12.2026 meldete die Erkennung dort "nein",
+#: obwohl im Text 28-mal "Zustimmung" stand.
+#:
+#: Deshalb zusaetzlich der Wortlaut, den solche Dialoge benutzen -
+#: zurueckhaltend gewaehlt, weil der Hinweis sonst auf jeder Seite
+#: erscheint, die irgendwo das Wort "Cookie" stehen hat.
 _ZUSTIMMUNG = re.compile(
     r"uc-embedding|usercentrics|onetrust|cookiebot|didomi|sp_message|"
     r"cmpbox|borlabs|klaro|consent[-_]?manager|"
-    r"cookie[- ]?(?:banner|hinweis|zustimmung)", re.I)
+    r"cookie[- ]?(?:banner|hinweis|zustimmung)|"
+    r"zustimmungspflichtig|mit deiner zustimmung|"
+    r"mit ihrer einwilligung|alle akzeptieren|alles akzeptieren|"
+    r"accept all cookies|reject all cookies", re.I)
 
 
 def zustimmung_im_weg(quelltext: str) -> bool:

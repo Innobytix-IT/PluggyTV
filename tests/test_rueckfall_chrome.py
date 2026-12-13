@@ -210,6 +210,32 @@ with socketserver.TCPServer(("127.0.0.1", 0), Dienst) as server:
     ]:
         pruefe("  %s" % _was, crawler.zustimmung_im_weg(_roh) is _erwartet)
 
+    # Am 13.12.2026 nachgemessen: Die Anbieternamen allein reichen
+    # nicht. ZDF baut seinen eigenen Dialog, und die Erkennung meldete
+    # dort "nein" - obwohl im gerenderten Text 28-mal "Zustimmung"
+    # stand.
+    for _roh, _erwartet, _was in [
+        ("Zustimmungspflichtige Datenverarbeitung", True,
+         "ZDFs eigener Wortlaut"),
+        ("Mit deiner Zustimmung duerfen wir", True, "dasselbe, anders"),
+        ("Alle akzeptieren", True, "der uebliche Knopf"),
+        ("Accept all cookies", True, "englisch"),
+    ]:
+        pruefe("  %s" % _was, crawler.zustimmung_im_weg(_roh) is _erwartet)
+
+    # Die Gegenprobe ist die wichtigere: Ein Hinweis, der ueberall
+    # erscheint, sagt nichts. Am 13.12.2026 gegen die echten Seiten
+    # von ARD, Bibel TV und Welt der Wunder geprueft - alle drei
+    # liefern ihren Strom und zeigen den Hinweis NICHT.
+    for _roh, _was in [
+        ("<html><body>Wir verwenden Cookies. <video src='x.m3u8'>"
+         "</video></body></html>", "eine Seite, die nur Cookies erwaehnt"),
+        ("<p>Datenschutz und Einwilligung sind uns wichtig.</p>",
+         "eine Seite, die nur davon spricht"),
+    ]:
+        pruefe("  kein Fehlalarm: %s" % _was,
+               crawler.zustimmung_im_weg(_roh) is False)
+
     pruefe("der Hinweis gilt NUR, wenn sonst nichts gefunden wurde",
            "Nur als ERKLAERUNG gedacht" in
            (WURZEL / "pluggytv" / "crawler.py").read_text(encoding="utf-8"),
