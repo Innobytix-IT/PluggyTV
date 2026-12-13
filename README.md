@@ -527,3 +527,20 @@ nur Windows zur Verfügung. Zu prüfen wäre dort:
   Unter Linux hängt das vom Desktop ab, unter macOS von der Systemversion.
 - Liefert `mss` die richtige Auflösung auf Bildschirmen mit hoher Punktdichte?
 - Greift die Fensterfreigabe unter macOS wie erwartet?
+## Lizenz
+
+PluggyTV steht unter der **GNU General Public License, Version 3 oder
+spaeter** (GPLv3+). Der volle Text liegt in [LICENSE](LICENSE).
+
+Was das bedeutet: Jeder darf PluggyTV benutzen, untersuchen, veraendern
+und weitergeben. Wer eine veraenderte Fassung weitergibt - auch auf
+verkaufter Hardware -, gibt den Quelltext dieser Fassung unter denselben
+Bedingungen mit weiter. Der Code bleibt also offen, auch wenn jemand
+Geraete damit verkauft.
+
+Das ist Absicht und passt zum Vorhaben hinter dem Projekt: Die Software
+ist frei, das Geld wird mit Hardware und Betreuung verdient. Niemand soll
+PluggyTV still abzweigen und daraus eine geschlossene Box machen koennen -
+genau die Abhaengigkeit, gegen die PluggyTV ueberhaupt angetreten ist.
+
+Mitgelieferter fremder Code und seine Lizenz: [NOTICE](NOTICE).

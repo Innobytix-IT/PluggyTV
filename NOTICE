@@ -1,0 +1,27 @@
+PluggyTV
+Copyright (C) 2026 Innobytix-IT
+
+Dieses Programm steht unter der GNU General Public License, Version 3
+oder spaeter. Der volle Lizenztext liegt in der Datei LICENSE.
+
+
+Fremde Bestandteile
+===================
+
+PluggyTV liefert eine fremde Bibliothek mit aus. Sie steht unter einer
+eigenen Lizenz, die von der GPLv3 unberuehrt bleibt:
+
+  hls.js 1.5.17
+  pluggytv/web/static/vendor/hls.min.js
+  Apache License 2.0
+  https://github.com/video-dev/hls.js
+
+  Hinweis: Die mitgelieferte Fassung ist verkleinert ("minified") und
+  traegt deshalb keinen eigenen Lizenzkopf mehr. Apache 2.0 verlangt, dass
+  der Hinweis erhalten bleibt - diese Datei erfuellt das. Wer die Datei
+  austauscht, prueft die Version hier nach.
+
+Alles Weitere, was PluggyTV braucht, wird nicht mitgeliefert, sondern vom
+Betriebssystem bezogen und bleibt dort unter seiner eigenen Lizenz:
+Debian, X11, Openbox, Chrome/Chromium, ffmpeg, PulseAudio, Flask,
+Pillow, pynput, mss, websockets, qrcode.
