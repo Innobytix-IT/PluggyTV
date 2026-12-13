@@ -110,10 +110,18 @@ class Draht:
 
     # --- Aussen -------------------------------------------------------
 
-    def senden(self, befehl: str, **felder) -> int:
+    def senden(self, befehl: str, sitzung: str = "", **felder) -> int:
+        """Einen Befehl schicken - wahlweise an eine Untersitzung.
+
+        Fremde Rahmen fuehrt Chrome als eigene Ziele mit eigener
+        Sitzung. Ohne sitzung= geht der Befehl an die Hauptseite, und
+        was im Rahmen passiert, bleibt unsichtbar.
+        """
         self.nummer += 1
-        nutzlast = json.dumps(
-            {"id": self.nummer, "method": befehl, "params": felder}).encode()
+        inhalt = {"id": self.nummer, "method": befehl, "params": felder}
+        if sitzung:
+            inhalt["sessionId"] = sitzung
+        nutzlast = json.dumps(inhalt).encode()
         laenge = len(nutzlast)
         if laenge < 126:
             kopf = struct.pack("!BB", 0x81, 0x80 | laenge)
@@ -260,6 +268,19 @@ def beobachten(adresse: str, programm: str,
                       wartezeit=GESAMT_SEKUNDEN)
         draht.senden("Network.enable")
         draht.senden("Page.enable")
+
+        # FREMDE RAHMEN DAZUNEHMEN.
+        #
+        # Am 13.12.2026 an einer Seite des Anwenders gemessen: Der
+        # Player sass in einem iframe auf einem anderen Rechner.
+        # Gesehen wurde nur, wie der Rahmen geladen wird - was darin
+        # geholt wird, blieb unsichtbar, weil Chrome solche Rahmen als
+        # eigene Ziele fuehrt.
+        #
+        # Mit flatten kommen ihre Ereignisse ueber dieselbe
+        # Verbindung, nur mit einer Sitzungskennung daran.
+        draht.senden("Target.setAutoAttach", autoAttach=True,
+                     waitForDebuggerOnStart=False, flatten=True)
         draht.senden("Page.navigate", url=adresse)
 
         # Zusehen: jede Anfrage aufschreiben, bis die Zeit um ist.
@@ -272,7 +293,20 @@ def beobachten(adresse: str, programm: str,
                 continue
             except DrahtFehler:
                 break
-            if nachricht.get("method") == "Network.requestWillBeSent":
+            art = nachricht.get("method")
+            if art == "Target.attachedToTarget":
+                # Ein neuer Rahmen (oder ein Arbeiter). Auch dort
+                # zusehen - sonst war das Dazunehmen umsonst.
+                sitzung = nachricht.get("params", {}).get("sessionId", "")
+                if sitzung:
+                    try:
+                        draht.senden("Network.enable", sitzung=sitzung)
+                        draht.senden("Runtime.runIfWaitingForDebugger",
+                                     sitzung=sitzung)
+                    except (DrahtFehler, OSError):
+                        pass
+                continue
+            if art == "Network.requestWillBeSent":
                 url = (nachricht.get("params", {})
                        .get("request", {}).get("url", ""))
                 if url.startswith(("http://", "https://")):

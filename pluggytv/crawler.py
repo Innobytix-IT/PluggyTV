@@ -81,6 +81,9 @@ NAME_MAPPING = {
     # dem Seitentitel "24 Stunden ntv Livestream" ab - und der Import
     # legte einen zweiten Sender neben "ntv" an.
     "n-tv.de/mediathek": "ntv",
+    # Die ZDF-Livestreamseite. Aus dem Seitentitel wuerde "Live & TV",
+    # und der Import legte einen Sender dieses Namens neben "ZDF" an.
+    "zdf.de/live-tv": "ZDF",
 }
 
 
@@ -111,7 +114,10 @@ def sendername(adresse: str, html: str) -> str:
     treffer = re.search(r"<title[^>]*>(.*?)</title>", html,
                         re.IGNORECASE | re.DOTALL)
     if treffer:
-        titel = treffer.group(1).strip()
+        # Maskierung aufloesen: Am 13.12.2026 lieferte die ZDF-Seite
+        # den Titel "Live &amp; TV" - und so haette der Sender auch
+        # geheissen, mit "&amp;" mitten im Namen.
+        titel = html_modul.unescape(treffer.group(1)).strip()
         gekuerzt = re.split(r"[|\-\u2013\u2014:]", titel)[0].strip()
         if gekuerzt:
             return gekuerzt
@@ -120,7 +126,12 @@ def sendername(adresse: str, html: str) -> str:
 
 
 #: Adressen, die auf .m3u8 enden - der haeufigste Fall.
-_DIREKT = re.compile(r'(https?://[^"\'\s<>]+\.m3u8(?:\?[^"\'\s<>]*)?)')
+# Die Endung muss ZU ENDE sein, nicht nur vorkommen. Ohne den
+# Riegel dahinter schnitt das Muster am 13.12.2026 aus
+# "chunks.m3u81a.doc" ein "chunks.m3u8" heraus - eine Adresse, die es
+# gar nicht gibt, und eine verschwendete Anfrage dazu.
+_DIREKT = re.compile(
+    r'(https?://[^"\'\s<>]+\.m3u8(?![\w.\-])(?:\?[^"\'\s<>]*)?)')
 
 #: Eine Seite, die ihren Strom in eingebettetem JSON angibt. Der
 #: Schluessel heisst bei den gaengigen Abspielern schlicht "hls".
@@ -192,14 +203,15 @@ _META_B = re.compile(
 #: Dateien, die der Browser von sich aus spielt. Am 12.12.2026 am
 #: Geraet gefragt: MP4 "probably", WebM "probably", HLS ueber hls.js.
 _DATEI = re.compile(
-    r'(https?://[^"\'\s<>]+\.(?:mp4|webm|m4v)(?:\?[^"\'\s<>]*)?)', re.I)
+    r'(https?://[^"\'\s<>]+\.(?:mp4|webm|m4v)(?![\w.\-])'
+    r'(?:\?[^"\'\s<>]*)?)', re.I)
 
 #: MPEG-DASH. Wird GEFUNDEN, aber zuletzt - und nur, wenn sonst nichts
 #: da ist. Die Box hat kein dash.js; am Geraet gefragt antwortet
 #: canPlayType("application/dash+xml") mit "nein". Ein Fund waere also
 #: kein Fortschritt, sondern eine Enttaeuschung mit Umweg.
 _DASH = re.compile(
-    r'(https?://[^"\'\s<>]+\.mpd(?:\?[^"\'\s<>]*)?)', re.I)
+    r'(https?://[^"\'\s<>]+\.mpd(?![\w.\-])(?:\?[^"\'\s<>]*)?)', re.I)
 
 #: Was nie ein Strom ist. Vor allem contentUrl zeigt gern auf ein Bild.
 #:
@@ -340,8 +352,30 @@ def adressen_sieben(adressen: list, basis: str = "",
 
     Dieselben Regeln wie im Quelltext - nur dass die Adressen hier
     nicht gelesen, sondern gesehen wurden.
+
+    NICHT DER NAME ENTSCHEIDET, SONDERN DER INHALT
+
+    Am 13.12.2026 zeigte der Anwender, woran eine Seite scheiterte:
+    Ihre Segmente hiessen
+
+        mysqlcrypt-backup-182006-5026.tsl.csv
+        chunks.m3u81a.doc
+
+    Eine Playlist, die sich .doc nennt, faellt durch jedes Raster, das
+    nach Endungen sucht. Statt eine Liste solcher Verkleidungen zu
+    pflegen - die nie vollstaendig waere und bei jeder neuen Erfindung
+    nachzutragen -, wird der Name nur noch zum SORTIEREN benutzt.
+
+    Was eindeutig aussieht, kommt zuerst. Hat davon nichts getaugt,
+    werden auch die uebrigen Adressen angefragt, und liefert_strom()
+    entscheidet am Inhalt: #EXTM3U ist eine Playlist, egal wie die
+    Datei heisst.
+
+    Das ist streng genommen die ehrlichere Regel, auch ohne Anlass:
+    Eine Endung ist eine Behauptung, kein Beweis.
     """
-    brauchbar = []
+    eindeutig = []
+    uebrige = []
     for a in adressen:
         if not a.lower().startswith(("http://", "https://")):
             continue
@@ -349,16 +383,48 @@ def adressen_sieben(adressen: list, basis: str = "",
             continue
         if basis and a.split("#", 1)[0] == basis.split("#", 1)[0]:
             continue
-        pfad = a.split("?", 1)[0].lower()
-        # Nur, was aussieht wie ein Strom. Eine Seite holt leicht
-        # hundert Dinge; Schriften und Messpixel gehoeren nicht dazu.
-        if not (pfad.endswith((".m3u8", ".mpd", ".mp4", ".webm", ".m4v"))
-                or "delivery=hls" in a.lower()
-                or "format=m3u8" in a.lower()):
-            continue
-        if a not in brauchbar:
-            brauchbar.append(a)
-    return ordnen(brauchbar, hoechstens)
+        klein = a.lower()
+        pfad = klein.split("?", 1)[0]
+        if (pfad.endswith((".m3u8", ".mpd", ".mp4", ".webm", ".m4v"))
+                or "delivery=hls" in klein or "format=m3u8" in klein):
+            if a not in eindeutig:
+                eindeutig.append(a)
+        elif a not in uebrige:
+            uebrige.append(a)
+
+    # Die Uebrigen sind ein letzter Versuch, kein Freibrief. Eine
+    # Seite holt leicht hundert Dinge; jede davon anzufragen waere auf
+    # einer Mobilfunkleitung unbezahlbar.
+    rest = [a for a in uebrige if _koennte_strom_sein(a)]
+    return ordnen(eindeutig, hoechstens) + ordnen(rest, UNBEKANNTE_HOECHSTENS)
+
+
+#: So viele Adressen ohne erkennbare Endung werden hoechstens
+#: nachgefragt. Jede kostet eine Anfrage, und auf der Box laeuft das
+#: ueber Mobilfunk.
+UNBEKANNTE_HOECHSTENS = 6
+
+#: Was gar nicht erst nachgefragt wird. Messpixel, Werbung und
+#: Schnittstellen fuer Zustimmung holt jede Seite zu Dutzenden, und
+#: keine davon war je ein Strom.
+_SICHER_KEIN_STROM = re.compile(
+    r"google|doubleclick|googletagmanager|facebook|analytics|"
+    r"inmobi|usercentrics|onetrust|cookiebot|didomi|sourcepoint|"
+    r"/pixel|/beacon|/collect|/track|sentry|bugsnag|jsdelivr|"
+    r"gstatic|/favicon|/ads?[/.]|adservice", re.I)
+
+
+def _koennte_strom_sein(adresse: str) -> bool:
+    """Lohnt es, diese Adresse auf gut Glueck anzufragen?
+
+    Sehr nachsichtig - sie soll Verkleidungen nicht ausschliessen.
+    Draussen bleibt nur, was nachweislich nie ein Strom ist.
+    """
+    if _SICHER_KEIN_STROM.search(adresse):
+        return False
+    # Eine Adresse ohne jeden Pfad ist eine Startseite, kein Strom.
+    pfad = adresse.split("?", 1)[0].split("://", 1)[-1]
+    return "/" in pfad and len(pfad.split("/", 1)[1]) > 2
 
 
 def playlist_finden(quelltext: str):
