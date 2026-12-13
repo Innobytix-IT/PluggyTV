@@ -313,11 +313,52 @@ def playlist_kandidaten(quelltext: str,
             if a not in gefunden:
                 gefunden.append(a)
 
-    # Stabil sortieren: gleicher Rang behaelt die Reihenfolge des
-    # Quelltexts. Das ist wichtig, weil bei ntv drei HLS-Adressen
-    # nebeneinander stehen und nur die dritte taugt - ausprobiert wird
-    # dann von oben nach unten.
-    return sorted(gefunden, key=_rang)[:hoechstens]
+    return ordnen(gefunden, hoechstens)
+
+
+def ordnen(adressen: list, hoechstens: int = KANDIDATEN_HOECHSTENS) -> list:
+    """Adressen nach ihrer Form sortieren, die beste zuerst.
+
+    Stabil: gleicher Rang behaelt die urspruengliche Reihenfolge. Das
+    ist an zwei Stellen wichtig.
+
+    Im Quelltext, weil bei ntv drei HLS-Adressen nebeneinander stehen
+    und nur die dritte taugt - ausprobiert wird dann von oben nach
+    unten.
+
+    In der Anfrageliste, weil ein Player erst die Master-Playlist holt
+    und danach ihre Varianten. Die Reihenfolge der Anfragen sagt also
+    von selbst, welche die uebergeordnete ist - bei ZDF am 13.12.2026
+    nachgemessen: master.m3u8 zuerst, dann 3.m3u8, 4.m3u8, 7.m3u8.
+    """
+    return sorted(adressen, key=_rang)[:hoechstens]
+
+
+def adressen_sieben(adressen: list, basis: str = "",
+                    hoechstens: int = KANDIDATEN_HOECHSTENS) -> list:
+    """Aus beobachteten Anfragen die machen, die ein Strom sein koennten.
+
+    Dieselben Regeln wie im Quelltext - nur dass die Adressen hier
+    nicht gelesen, sondern gesehen wurden.
+    """
+    brauchbar = []
+    for a in adressen:
+        if not a.lower().startswith(("http://", "https://")):
+            continue
+        if _KEIN_STROM.search(a):
+            continue
+        if basis and a.split("#", 1)[0] == basis.split("#", 1)[0]:
+            continue
+        pfad = a.split("?", 1)[0].lower()
+        # Nur, was aussieht wie ein Strom. Eine Seite holt leicht
+        # hundert Dinge; Schriften und Messpixel gehoeren nicht dazu.
+        if not (pfad.endswith((".m3u8", ".mpd", ".mp4", ".webm", ".m4v"))
+                or "delivery=hls" in a.lower()
+                or "format=m3u8" in a.lower()):
+            continue
+        if a not in brauchbar:
+            brauchbar.append(a)
+    return ordnen(brauchbar, hoechstens)
 
 
 def playlist_finden(quelltext: str):
@@ -788,26 +829,57 @@ def _rueckfall(ergebnis: dict, adresse: str, holen, rendern: bool,
     """
     if gerendert or not rendern or not RENDERN_ERLAUBT:
         return ergebnis
-    fertig, warum = gerendert_holen(adresse)
-    if not fertig:
-        # Den wirklichen Grund nennen. "keine Playlist im Quelltext"
-        # waere hier falsch - es wurde ja gar nicht erst nachgesehen.
-        if warum and "kein Chrome" not in warum:
-            ergebnis["fehler"] = warum
+    programm = chrome_pfad()
+    if not programm:
         return ergebnis
-    zweiter = eine_seite(adresse, holen=holen, rendern=False,
-                         gerendert=fertig)
-    if zweiter.get("url"):
-        zweiter["gerendert"] = True
-        return zweiter
 
-    # Auch Chrome fand nichts. Wenn die gerenderte Seite aber einen
-    # Zustimmungsdialog zeigt, ist das die Erklaerung - und eine
-    # bessere als "keine Playlist im Quelltext".
-    if zustimmung_im_weg(fertig):
-        ergebnis["fehler"] = ("Zustimmungsdialog im Weg - die Seite "
-                              "laedt dahinter nichts")
-        ergebnis["zustimmung"] = True
+    from . import chrome_draht
+    dom, gesehen, warum = chrome_draht.beobachten(adresse, programm)
+    nimm = holen or _holen
+
+    # 1. ZUERST, WAS DER PLAYER WIRKLICH GEHOLT HAT.
+    #
+    # Eine beobachtete Adresse ist staerkeres Zeugnis als eine
+    # gelesene: Sie steht nicht irgendwo im Quelltext herum, sondern
+    # wurde gebraucht. Bei ZDF stand die Playlist in keiner Zeile der
+    # Seite - der Player bezog sie von einer Schnittstelle, und zu
+    # sehen war sie trotzdem.
+    for ziel in adressen_sieben(gesehen, basis=adresse):
+        taugt, grund = liefert_strom(ziel, holen=nimm)
+        if taugt:
+            gefunden = dict(ergebnis)
+            gefunden["url"] = ziel
+            gefunden["fehler"] = None
+            gefunden["beobachtet"] = True
+            if dom:
+                gefunden["name"] = sendername(adresse, dom)
+            return gefunden
+
+    # 2. Dann der Quelltext aus demselben Lauf - der fertig
+    #    gerenderte, den --dump-dom geliefert haette. Zwei Ausbeuten,
+    #    ein Chrome-Start.
+    if dom:
+        zweiter = eine_seite(adresse, holen=holen, rendern=False,
+                             gerendert=dom)
+        if zweiter.get("url"):
+            zweiter["gerendert"] = True
+            return zweiter
+        # Nichts gefunden - aber vielleicht steht ein
+        # Zustimmungsdialog davor. Das ist eine bessere Erklaerung als
+        # "keine Playlist im Quelltext".
+        if zustimmung_im_weg(dom):
+            ergebnis["fehler"] = ("Zustimmungsdialog im Weg - die Seite "
+                                  "laedt dahinter nichts")
+            ergebnis["zustimmung"] = True
+            return ergebnis
+        if gesehen:
+            ergebnis["fehler"] = ("%d Anfragen beobachtet, keine war ein "
+                                  "spielbarer Strom" % len(gesehen))
+        return ergebnis
+
+    # 3. Chrome kam gar nicht erst durch.
+    if warum:
+        ergebnis["fehler"] = warum
     return ergebnis
 
 

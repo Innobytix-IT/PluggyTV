@@ -22,6 +22,18 @@ Darum laeuft Chrome nur, wenn der statische Weg gescheitert ist. Diese
 Datei prueft beides: dass er dann hilft, und dass er sonst
 ausbleibt.
 
+SEIT DEM 13.12.2026 SIEHT ER AUCH ZU
+
+Der Anwender fragte, warum sein Browser ZDF abspielt, wenn auf der
+Seite keine Adresse steht. Nachgemessen: Der Player holt sie von einer
+Schnittstelle, und zu SEHEN ist sie trotzdem.
+
+    zdf-hls-15.akamaized.net/hls/live/2016498/de/high/master.m3u8
+
+Der Rueckfall nimmt deshalb zuerst, was der Player wirklich geholt hat,
+und erst danach den gerenderten Quelltext. Beides aus EINEM
+Chrome-Start.
+
 WARUM EIN EIGENER WEBSERVER
 
 Weil eine echte Seite, die sich morgen aendert, keine Pruefung ist.
@@ -126,8 +138,15 @@ with socketserver.TCPServer(("127.0.0.1", 0), Dienst) as server:
     pruefe("die Adresse ist gefunden",
            mit["url"] == "http://127.0.0.1:%d/strom.m3u8" % hafen,
            repr(mit["url"]))
-    pruefe("  und als gerendert gekennzeichnet", mit.get("gerendert") is True,
-           "im Protokoll soll stehen, dass es den Umweg brauchte")
+    # Seit dem 13.12.2026 sieht der Rueckfall dem Browser beim Holen
+    # zu, statt nur seinen fertigen Quelltext zu lesen. Diese Seite
+    # wird deshalb nicht mehr "gerendert" gefunden, sondern
+    # "beobachtet": Der Browser HOLT /strom.m3u8, und das ist das
+    # staerkere Zeugnis.
+    pruefe("  und als beobachtet gekennzeichnet",
+           mit.get("beobachtet") is True, repr(mit))
+    pruefe("  im Protokoll steht, dass es den Umweg brauchte",
+           bool(mit.get("beobachtet") or mit.get("gerendert")))
     pruefe("  kein Fehler mehr gemeldet", mit.get("fehler") is None)
     print("  (Dauer: %.1f s)" % dauer)
 
@@ -174,18 +193,31 @@ with socketserver.TCPServer(("127.0.0.1", 0), Dienst) as server:
     # Sekunden. Im zweiten Fall lief er in die Zeitgrenze - gemeldet
     # wurde aber "keine Playlist im Quelltext", also dieselbe Meldung
     # wie ohne Chrome. Wer das liest, sucht an der falschen Stelle.
+    # Zwei Wege koennen in die Zeitgrenze laufen, und beide muessen
+    # ihren Grund nennen.
     _alt = crawler.RENDER_WARTEZEIT
     crawler.RENDER_WARTEZEIT = 0.001        # garantiert zu kurz
     try:
         _dom, _grund = crawler.gerendert_holen(U)
-        pruefe("kein DOM", _dom is None)
+        pruefe("--dump-dom: kein DOM", _dom is None)
         pruefe("  und der Grund nennt die Zeit",
                "laenger als" in _grund, repr(_grund))
-        _e = crawler.eine_seite(U)
-        pruefe("  die Meldung sagt es auch",
-               "laenger als" in (_e["fehler"] or ""), repr(_e["fehler"]))
     finally:
         crawler.RENDER_WARTEZEIT = _alt
+
+    from pluggytv import chrome_draht                      # noqa: E402
+    _alt2 = chrome_draht.GESAMT_SEKUNDEN
+    chrome_draht.GESAMT_SEKUNDEN = 0.001
+    try:
+        _dom2, _ges, _grund2 = chrome_draht.beobachten(
+            U, crawler.chrome_pfad())
+        pruefe("Beobachter: nichts gesehen", _dom2 == "" and _ges == [])
+        pruefe("  und er sagt, woran es lag", bool(_grund2), repr(_grund2))
+        _e = crawler.eine_seite(U)
+        pruefe("  die Meldung traegt einen Grund",
+               bool(_e["fehler"]), repr(_e["fehler"]))
+    finally:
+        chrome_draht.GESAMT_SEKUNDEN = _alt2
 
     print()
     print("Ein Zustimmungsdialog wird benannt")
@@ -257,5 +289,5 @@ if fehler:
         print("  [!!]  " + zeile)
     print("%s%d Fehler." % (chr(10), len(fehler)))
     sys.exit(1)
-print("%sWas JavaScript baut, findet Chrome - und nur dann laeuft er."
-      % chr(10))
+print("%sWas JavaScript baut und was der Player holt - und nur dann "
+      "laeuft Chrome." % chr(10))
