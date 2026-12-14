@@ -1,0 +1,416 @@
+#!/bin/bash
+# PluggyTV auf einer leeren Box einrichten.
+#
+#     sudo box/einrichten.sh --trocken     nur sagen, was geschaehe
+#     sudo box/einrichten.sh               wirklich tun
+#
+# Aufzurufen aus dem ausgecheckten Projektordner heraus, denn das Skript
+# legt die Dateien aus box/ ab und braucht sie zur Hand.
+#
+# WAS ES NICHT TUT, UND WARUM NICHT
+#
+#   * Die Tuner-Firmware mitliefern. Fuer dvb-demod-si2168-* und
+#     dvb-demod-mn88472-* gibt es keine dokumentierte
+#     Weitergabeerlaubnis - linux-firmware nimmt nur auf, was
+#     nachweislich frei weitergegeben werden darf, und keine der beiden
+#     steht dort. Das Skript sagt am Ende, welche Datei die vorhandene
+#     Hardware verlangt; hinlegen muss sie der Anwender.
+#   * WLAN einrichten. Zugangsdaten gehoeren niemandem ausser dem
+#     Anwender; nmtui oder nmcli erledigen das in einer Minute.
+#   * Das BIOS umstellen. Geht von aussen nicht. Siehe NEUE-BOX.md.
+#
+# Das Skript ist wiederholbar: Jeder Schritt prueft erst, ob er schon
+# getan ist. Was es ueberschreiben wuerde, sichert es vorher.
+
+set -u
+export LC_ALL=C
+
+TROCKEN=0
+NUR=""
+for a in "$@"; do
+  case "$a" in
+    --trocken|-n) TROCKEN=1 ;;
+    --schritt=*)  NUR="${a#*=}" ;;
+    -h|--help)    sed -n '2,30p' "$0" | sed 's/^# \?//'; exit 0 ;;
+    *) echo "Unbekannt: $a  (--trocken, --schritt=N, --help)" >&2; exit 2 ;;
+  esac
+done
+
+HIER="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ZIEL=/home/pluggy/pluggytv
+NUTZER=pluggy
+GETAN=0
+OFFEN=()
+
+sagen()  { printf '  %s\n' "$*"; }
+titel()  { printf '\n=== %s ===\n' "$*"; }
+offen()  { OFFEN+=("$*"); }
+
+tun() {
+  if [ "$TROCKEN" = 1 ]; then
+    printf '  [waere]  %s\n' "$*"
+    return 0
+  fi
+  if "$@"; then GETAN=$((GETAN+1)); return 0; fi
+  printf '  [FEHLER] %s\n' "$*" >&2
+  return 1
+}
+
+sichern() {
+  local z="$1"
+  [ -e "$z" ] || return 0
+  cmp -s "$z" "$2" 2>/dev/null && return 1      # schon gleich - nichts tun
+  tun cp -a "$z" "$z.vor-einrichten"
+  return 0
+}
+
+ablegen() {           # ablegen <quelle> <ziel> [besitzer] [rechte]
+  local q="$HIER/$1" z="$2" b="${3:-root:root}" r="${4:-644}"
+  [ -f "$q" ] || { sagen "FEHLT im Projekt: $1"; return 1; }
+  if cmp -s "$q" "$z" 2>/dev/null; then
+    sagen "schon aktuell: $z"
+    return 0
+  fi
+  sichern "$z" "$q"
+  tun install -D -o "${b%%:*}" -g "${b##*:}" -m "$r" "$q" "$z"
+}
+
+lauf() { [ -z "$NUR" ] || [ "$NUR" = "$1" ]; }
+
+# --------------------------------------------------------------------
+titel "0. Taugt dieses System ueberhaupt?"
+
+[ "$(id -u)" = 0 ] || { echo "  Als root aufrufen (sudo)." >&2; exit 1; }
+
+. /etc/os-release 2>/dev/null || true
+sagen "System:  ${PRETTY_NAME:-unbekannt}"
+case "${ID:-}" in
+  debian|raspbian) ;;
+  ubuntu) sagen "Ubuntu ist ungeprueft - es sollte gehen, weiss ich aber nicht." ;;
+  *) echo "  Nur fuer Debian und Abkoemmlinge." >&2; exit 1 ;;
+esac
+
+sagen "Kern:    $(uname -r)"
+sagen "Platz:   $(df -h / | tail -1 | awk '{print $4}') frei auf /"
+[ -d /sys/firmware/efi ] && sagen "Start:   UEFI" || sagen "Start:   klassisches BIOS"
+
+# Schon eingerichtet? Dann nicht blind druebergehen.
+if [ -d "$ZIEL/.venv" ] && id "$NUTZER" >/dev/null 2>&1; then
+  sagen ""
+  sagen "ACHTUNG: Diese Box ist offenbar schon eingerichtet"
+  sagen "         ($ZIEL/.venv und Benutzer $NUTZER sind da)."
+  if [ "$TROCKEN" != 1 ]; then
+    sagen "         Jeder Schritt prueft zwar selbst, ob er noetig ist -"
+    sagen "         aber lauf das erst mit --trocken, wenn du unsicher bist."
+    printf '  Trotzdem weiter? [tippe JA] '
+    read -r antwort < /dev/tty || antwort=""
+    [ "$antwort" = "JA" ] || { echo "  Abgebrochen."; exit 0; }
+  fi
+fi
+
+# --------------------------------------------------------------------
+if lauf 1; then
+titel "1. Paketquellen: non-free-firmware"
+# Ohne diese Komponente fehlt firmware-amd-graphics, und ohne die
+# bleibt der Fernseher schwarz. Das ist keine Kleinigkeit.
+if grep -qE "^deb .*non-free-firmware" /etc/apt/sources.list \
+     /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null; then
+  sagen "non-free-firmware ist schon in den Quellen"
+else
+  sichern /etc/apt/sources.list /dev/null
+  tun sed -i -E 's|^(deb .*(bookworm|trixie|bullseye)([ -][a-z]+)? +main.*)$|\1 non-free-firmware|' \
+      /etc/apt/sources.list
+  sagen "ergaenzt - Zeilen jetzt:"
+  grep -E "^deb " /etc/apt/sources.list 2>/dev/null | sed 's/^/    /'
+fi
+tun apt-get update -qq
+fi
+
+# --------------------------------------------------------------------
+if lauf 2; then
+titel "2. Pakete"
+# Hergeleitet aus dem Quelltext, nicht aufgezaehlt: jedes externe
+# Programm, das pluggytv/*.py und box/*.sh aufrufen, und das Paket, das
+# es liefert (auf der Prototyp-Box mit dpkg -S nachgeschlagen).
+PAKETE=(
+  # Grundlage
+  python3 python3-venv git ca-certificates curl
+  # Bild: X11 ohne Anmeldebildschirm
+  xserver-xorg xserver-xorg-core xinit openbox unclutter
+  x11-xserver-utils xdotool wmctrl xdg-utils
+  # Bild: AMD-Grafik dieser Geraeteklasse, plus Hardware-Dekodierung
+  xserver-xorg-video-radeon xserver-xorg-video-amdgpu
+  mesa-va-drivers va-driver-all vainfo
+  firmware-amd-graphics firmware-misc-nonfree firmware-realtek
+  # Ton
+  pulseaudio pulseaudio-utils alsa-utils
+  # Umwandeln, Aufnehmen, Entflechten
+  ffmpeg
+  # Antenne und Kabel
+  dvb-tools dtv-scan-tables
+  # Netz, auch per WLAN-Stick
+  network-manager iw wireless-regdb usb-modeswitch usb-modeswitch-data
+  # Selbstgebaute Kernmodule (WLAN-Stick AIC8800)
+  dkms
+)
+fehlend=()
+for p in "${PAKETE[@]}"; do
+  dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" \
+    || fehlend+=("$p")
+done
+if [ ${#fehlend[@]} -eq 0 ]; then
+  sagen "alle ${#PAKETE[@]} Pakete sind da"
+else
+  sagen "fehlen (${#fehlend[@]} von ${#PAKETE[@]}): ${fehlend[*]}"
+  tun apt-get install -y --no-install-recommends "${fehlend[@]}"
+fi
+fi
+
+# --------------------------------------------------------------------
+if lauf 3; then
+titel "3. Browser"
+# Chrome statt Chromium, weil nur Chrome die Richtliniendateien unter
+# /etc/opt/chrome auswertet - damit laesst sich der Kioskbetrieb ohne
+# Kommandozeilenbasteleien festnageln.
+if command -v google-chrome >/dev/null 2>&1; then
+  sagen "google-chrome ist da: $(google-chrome --version 2>/dev/null)"
+else
+  sagen "Chrome fehlt. Fremdquelle von Google einrichten:"
+  tun install -d -m 755 /etc/apt/keyrings
+  if [ "$TROCKEN" = 1 ]; then
+    sagen "  [waere] Schluessel von dl.google.com holen und Quelle eintragen"
+  else
+    curl -fsSL https://dl.google.com/linux/linux_signing_key.pub \
+      | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg \
+      && printf 'deb [arch=amd64 signed-by=/etc/apt/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main\n' \
+         > /etc/apt/sources.list.d/google-chrome.list \
+      && apt-get update -qq \
+      && apt-get install -y google-chrome-stable \
+      && GETAN=$((GETAN+1))
+  fi
+fi
+ablegen box/chrome-richtlinie/pluggytv.json /etc/opt/chrome/policies/managed/pluggytv.json
+fi
+
+# --------------------------------------------------------------------
+if lauf 4; then
+titel "4. Benutzer $NUTZER"
+# Unprivilegiert, mit genau vier Zusatzgruppen - mehr braucht der
+# Dienst nicht, und mehr soll er nicht haben. Kein Eintrag in sudoers.
+if id "$NUTZER" >/dev/null 2>&1; then
+  sagen "$NUTZER gibt es schon (uid $(id -u $NUTZER))"
+else
+  tun adduser --disabled-password --gecos "PluggyTV" "$NUTZER"
+fi
+for g in audio video input render cdrom; do
+  if id -nG "$NUTZER" | tr ' ' '\n' | grep -qx "$g"; then
+    sagen "schon in Gruppe $g"
+  else
+    tun adduser "$NUTZER" "$g"
+  fi
+done
+sagen "sudo-Rechte: keine, und das ist Absicht"
+fi
+
+# --------------------------------------------------------------------
+if lauf 5; then
+titel "5. Anmeldung ohne Tastatur"
+# Im echten Leben haengt an der Box keine Tastatur. Darum: Autologin
+# auf tty1, von dort startx, von dort die Startkette.
+D=/etc/systemd/system/getty@tty1.service.d
+if grep -rqs -- "--autologin $NUTZER" "$D" 2>/dev/null; then
+  sagen "Autologin auf tty1 steht"
+else
+  tun install -d -m 755 "$D"
+  if [ "$TROCKEN" = 1 ]; then
+    sagen "  [waere] $D/autologin.conf schreiben"
+  else
+    cat > "$D/autologin.conf" <<EOF
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin $NUTZER --noclear %I \$TERM
+EOF
+    GETAN=$((GETAN+1))
+  fi
+  tun systemctl daemon-reload
+fi
+
+P=/home/$NUTZER/.bash_profile
+if grep -qs "exec startx" "$P" 2>/dev/null; then
+  sagen ".bash_profile startet X schon"
+else
+  if [ "$TROCKEN" = 1 ]; then
+    sagen "  [waere] startx-Zeile an $P anhaengen"
+  else
+    cat >> "$P" <<'EOF'
+
+# Grafik nur auf tty1 - ueber SSH soll keine Sitzung aufgehen.
+if [ "$(tty)" = "/dev/tty1" ] && [ -z "$DISPLAY" ]; then
+  exec startx
+fi
+EOF
+    chown "$NUTZER:$NUTZER" "$P"
+    GETAN=$((GETAN+1))
+  fi
+fi
+tun systemctl set-default graphical.target
+fi
+
+# --------------------------------------------------------------------
+if lauf 6; then
+titel "6. Die Dateien aus box/"
+ablegen box/xinitrc                   "/home/$NUTZER/.xinitrc"                       "$NUTZER:$NUTZER" 755
+# ACHTUNG, hier stand beim ersten Entwurf ein schlichtes "ablegen" -
+# und das haette openbox zerstoert. box/openbox-medientasten.xml ist ein
+# SCHNIPSEL von 577 Bytes, das vor </keyboard> eingesetzt gehoert; die
+# rc.xml der Box ist die vollstaendige Konfiguration von rund 25 KB.
+# Aufgefallen ist es nur, weil der Trockenlauf "wuerde ersetzen" sagte,
+# wo "schon aktuell" haette stehen muessen.
+RC="/home/$NUTZER/.config/openbox/rc.xml"
+if [ ! -f "$RC" ]; then
+  if [ -f /etc/xdg/openbox/rc.xml ]; then
+    tun install -D -o "$NUTZER" -g "$NUTZER" -m 644 /etc/xdg/openbox/rc.xml "$RC"
+  else
+    offen "openbox-Vorlage /etc/xdg/openbox/rc.xml fehlt - rc.xml von Hand anlegen"
+  fi
+fi
+if [ -f "$RC" ] && grep -q "lautstaerke.sh" "$RC" 2>/dev/null; then
+  sagen "Medientasten stehen schon in rc.xml"
+elif [ -f "$RC" ]; then
+  if [ "$TROCKEN" = 1 ]; then
+    sagen "[waere]  Medientasten in $RC vor </keyboard> einsetzen"
+  else
+    sichern "$RC" /dev/null
+    if python3 - "$RC" "$HIER/box/openbox-medientasten.xml" <<'PY'
+import pathlib, sys
+rc = pathlib.Path(sys.argv[1])
+schnipsel = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8").rstrip()
+text = rc.read_text(encoding="utf-8")
+stelle = text.rfind("</keyboard>")
+if stelle < 0:
+    sys.exit("kein </keyboard> in %s" % rc)
+rc.write_text(text[:stelle] + schnipsel + "\n" + text[stelle:], encoding="utf-8")
+PY
+    then
+      chown "$NUTZER:$NUTZER" "$RC"
+      sagen "Medientasten eingesetzt"
+      GETAN=$((GETAN+1))
+    else
+      offen "Medientasten von Hand in $RC einsetzen (siehe box/README.md)"
+    fi
+  fi
+fi
+ablegen box/pluggytv-start.sh         "/home/$NUTZER/pluggytv-start.sh"               "$NUTZER:$NUTZER" 755
+ablegen box/pluggytv-bildwache.sh     "/home/$NUTZER/pluggytv-bildwache.sh"           "$NUTZER:$NUTZER" 755
+ablegen box/lautstaerke.sh            "/home/$NUTZER/lautstaerke.sh"                  "$NUTZER:$NUTZER" 755
+ablegen box/99-pluggytv-stick.rules   /etc/udev/rules.d/99-pluggytv-stick.rules
+ablegen box/pluggytv-stick@.service   /etc/systemd/system/pluggytv-stick@.service
+ablegen box/pluggytv-stick.sh         /usr/local/sbin/pluggytv-stick.sh              root:root 755
+ablegen box/99-pluggytv-netz.conf     /etc/sysctl.d/99-pluggytv-netz.conf
+ablegen box/journald/pluggytv.conf    /etc/systemd/journald.conf.d/pluggytv.conf
+ablegen box/logrotate-pluggytv        /etc/logrotate.d/pluggytv
+# Das Startbild liegt auf der Box unter ~/pluggytv-start/ - genau dort
+# sucht pluggytv-start.sh es: STARTBILD="$HOME/pluggytv-start/index.html".
+# Der Ordner im Projekt heisst box/startbild/; die beiden Namen sind
+# verschieden, und das ist beim ersten Entwurf dieses Skripts prompt
+# schiefgegangen.
+if [ -d "$HIER/box/startbild" ]; then
+  tun install -d -o "$NUTZER" -g "$NUTZER" -m 755 "/home/$NUTZER/pluggytv-start"
+  for b in "$HIER"/box/startbild/*; do
+    [ -f "$b" ] || continue
+    ablegen "box/startbild/$(basename "$b")" \
+            "/home/$NUTZER/pluggytv-start/$(basename "$b")" "$NUTZER:$NUTZER" 644
+  done
+fi
+tun install -d -o "$NUTZER" -g "$NUTZER" -m 755 /media/pluggytv
+tun udevadm control --reload-rules
+tun systemctl daemon-reload
+tun sysctl --system -q
+fi
+
+# --------------------------------------------------------------------
+if lauf 7; then
+titel "7. Das Projekt und seine Python-Umgebung"
+if [ "$HIER" = "$ZIEL" ]; then
+  sagen "laeuft schon aus $ZIEL heraus"
+else
+  # Der erste Entwurf fragte hier nach $ZIEL/.git - und haette damit eine
+  # laufende Installation ueberschrieben, denn die Box traegt nur das
+  # Anwendungspaket, keinen Git-Baum. Gefragt wird jetzt, ob da ueberhaupt
+  # etwas liegt.
+  if [ -e "$ZIEL/pluggytv" ] || [ -e "$ZIEL/.venv" ]; then
+    sagen "$ZIEL ist belegt - ich fasse es NICHT an."
+    offen "Projekt in $ZIEL von Hand aktualisieren (git pull, oder von Hand kopieren)"
+  else
+    tun install -d -o "$NUTZER" -g "$NUTZER" -m 755 "$ZIEL"
+    tun cp -a "$HIER/." "$ZIEL/"
+    tun chown -R "$NUTZER:$NUTZER" "$ZIEL"
+  fi
+fi
+
+if [ -x "$ZIEL/.venv/bin/python" ]; then
+  sagen "venv ist da: $("$ZIEL/.venv/bin/python" --version 2>&1)"
+else
+  tun sudo -u "$NUTZER" python3 -m venv "$ZIEL/.venv"
+fi
+if [ -f "$ZIEL/requirements.txt" ]; then
+  tun sudo -u "$NUTZER" "$ZIEL/.venv/bin/pip" install -q --upgrade pip
+  tun sudo -u "$NUTZER" "$ZIEL/.venv/bin/pip" install -q -r "$ZIEL/requirements.txt"
+  sagen "Python-Pakete: $(sudo -u "$NUTZER" "$ZIEL/.venv/bin/pip" list --format=freeze 2>/dev/null | wc -l)"
+else
+  offen "requirements.txt fehlt in $ZIEL"
+fi
+fi
+
+# --------------------------------------------------------------------
+if lauf 8; then
+titel "8. Firmware: was die Hardware verlangt"
+# Nur SAGEN, nicht mitliefern. Fuer die Demodulator-Blobs gibt es keine
+# dokumentierte Weitergabeerlaubnis - siehe Kopf dieser Datei.
+if [ -x "$ZIEL/.venv/bin/python" ] && [ -d "$ZIEL/pluggytv" ]; then
+  (cd "$ZIEL" && sudo -u "$NUTZER" .venv/bin/python - <<'PY'
+import sys
+sys.path.insert(0, ".")
+try:
+    from pluggytv import firmware as fw
+except Exception as e:                                   # noqa: BLE001
+    print("  (Pruefung nicht moeglich: %s)" % e); raise SystemExit(0)
+# nur_dvb=True, weil der WLAN-Treiber Varianten erklaert, die er nicht
+# braucht: rwnx_settings.ini, fmacfw.ihex und ldpcram.bin fehlen auf
+# dieser Box und das WLAN laeuft trotzdem. Er haengt an seinem eigenen
+# DKMS-Befund, nicht an dieser Liste.
+luecken = fw.luecken_der_hardware(nur_dvb=True)
+if not luecken:
+    print("  Jeder gebundene Treiber hat seine Firmware.")
+else:
+    print("  Diese Dateien verlangt die vorhandene Hardware und findet sie nicht:")
+    for treiber, datei in luecken:
+        print("    %-18s braucht %s" % (treiber, datei))
+    print()
+    print("  Fuer dvb-demod-* gibt es keine dokumentierte Weitergabeerlaubnis;")
+    print("  darum liefert dieses Projekt sie nicht mit. Sie liegen nach")
+    print("  /lib/firmware/, danach genuegt ein Neustart des Treibers.")
+PY
+  ) || true
+else
+  sagen "(venv oder Projekt noch nicht da - uebersprungen)"
+fi
+fi
+
+# --------------------------------------------------------------------
+titel "Was noch von Hand bleibt"
+offen "WLAN einrichten:  nmtui   (oder nmcli device wifi connect ...)"
+offen "Rechnername setzen: hostnamectl set-hostname pluggytv-01"
+offen "BIOS: Power Failure Recovery auf \"Always On\", Startverzug kuerzen"
+offen "Neu starten - erst danach laeuft die ganze Startkette"
+for z in "${OFFEN[@]}"; do sagen "* $z"; done
+
+titel "Zusammenfassung"
+if [ "$TROCKEN" = 1 ]; then
+  sagen "Trockenlauf - nichts veraendert."
+else
+  sagen "$GETAN Aenderungen vorgenommen."
+  sagen "Gesicherte Dateien tragen die Endung .vor-einrichten"
+fi
+sagen ""
+sagen "Danach pruefen:  cd $ZIEL && .venv/bin/python -m pluggytv check"

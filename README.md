@@ -7,6 +7,11 @@ Tastatur bedienen, Fernsehsender umschalten. Nachfolger von
 Läuft auf **Windows, macOS und Linux**. Am Handy genügt der Browser, es muss
 nichts installiert werden.
 
+> **Eine eigene Box bauen?** [box/NEUE-BOX.md](box/NEUE-BOX.md) führt von
+> leerer Hardware zu einer laufenden Box: Debian ohne Desktop, BIOS,
+> `box/einrichten.sh`, und was das Skript bewusst nicht tut. Was auf einer
+> solchen Box liegt und warum, steht in [box/README.md](box/README.md).
+
 ---
 
 ## Schnellstart
