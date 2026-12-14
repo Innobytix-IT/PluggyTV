@@ -126,6 +126,46 @@ pruefe("  und der Weg zurueck steht dabei",
        "firmware-amd-graphics" in st)
 
 print()
+print("Eingespielt, aber nicht gebaut - die stille Luecke seit dem 14.12.2026")
+# Solange "apt-mark hold" auf dem Kern lag, kam gar kein neuer. Seit der
+# Halt gelockert ist, kann einer ankommen, ohne gestartet zu werden -
+# und ein gescheiterter Neubau bliebe unsichtbar, weil der LAUFENDE Kern
+# sein Modul ja noch hat.
+GEBAUT = "aic8800/1.0.0, %s, x86_64: installed" % LAEUFT
+
+b = dkms_befunde(GEBAUT, LAEUFT, [LAEUFT])
+pruefe("nur der laufende Kern da: keine Warnung",
+       len(b) == 1 and b[0][0] is OK, repr(b))
+
+b = dkms_befunde(GEBAUT, LAEUFT, [LAEUFT, "6.1.0-59-amd64"])
+zusatz = [x for x in b if "ohne Bau" in x[1]]
+pruefe("ein eingespielter Kern ohne Modul faellt auf", len(zusatz) == 1, repr(b))
+pruefe("  der laufende bleibt trotzdem in Ordnung",
+       [x for x in b if x[1] == "DKMS aic8800"][0][0] is OK, repr(b))
+pruefe("  die Meldung nennt den Kern beim Namen",
+       "6.1.0-59-amd64" in zusatz[0][2], repr(zusatz))
+pruefe("  und sagt, wie man ihn nachbaut",
+       "dkms autoinstall -k 6.1.0-59-amd64" in zusatz[0][3], repr(zusatz))
+pruefe("  und warum es hier besonders weh tut",
+       "ohne Netz" in zusatz[0][3], repr(zusatz))
+pruefe("  es ist eine Warnung, kein Fehler - die Box laeuft ja",
+       zusatz[0][0] is WARN, repr(zusatz))
+
+b = dkms_befunde(GEBAUT + chr(10) + "aic8800/1.0.0, 6.8.12-43-pve, x86_64: installed",
+                 LAEUFT, [LAEUFT, "6.8.12-43-pve"])
+pruefe("der Rueckweg-Kern ist gebaut und schweigt",
+       len(b) == 1 and b[0][0] is OK, repr(b))
+
+b = dkms_befunde("aic8800/1.0.0, %s, x86_64: built" % LAEUFT, LAEUFT,
+                 [LAEUFT, "6.1.0-59-amd64"])
+pruefe("\"built\" ohne \"installed\" zaehlt nicht als gebaut",
+       any("ohne Bau" in x[1] for x in b), repr(b))
+
+b = dkms_befunde(GEBAUT, LAEUFT, None)
+pruefe("ohne Kernliste verhaelt es sich wie bisher",
+       len(b) == 1 and b[0][0] is OK, repr(b))
+
+print()
 print("Wem gehoert die Datei?")
 pruefe("  dpkg -S wird gefragt", '"dpkg", "-S"' in st,
        "eine Datei ohne Paket ist nicht kaputt, sondern unsichtbar")

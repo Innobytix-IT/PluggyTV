@@ -307,13 +307,67 @@ beim nächsten Start aufgefallen.
 Gesetzt wurde außerdem `apt-mark hold` auf `linux-image-amd64`,
 `pluggytv-aic8800-dkms` und `pluggytv-firmware`.
 
-> **Zu entscheiden:** Der Halt auf dem Kern-Metapaket verhindert
-> ABI-Sprünge — also genau das, was einen DKMS-Neubau auslöst.
-> Sicherheitskorrekturen innerhalb derselben ABI kommen weiterhin an,
-> weil `linux-image-6.1.0-58-amd64` nicht gehalten wird. Auf Dauer
-> fällt die Box damit aber zurück. Seit der Selbsttest einen
-> gescheiterten Neubau *sieht*, wäre es vertretbar, den Halt auf dem
-> Kern wieder zu lösen.
+
+## Der Halt auf dem Kern ist wieder gelöst (14.12.2026)
+
+Manuels Entscheidung. Gelöst wurde **nur** `linux-image-amd64`; die
+beiden selbstgebauten Pakete bleiben gehalten, weil keine Paketquelle
+sie ersetzen kann, falls `autoremove` sie je mitnimmt.
+
+```
+vorher    linux-image-amd64  pluggytv-aic8800-dkms  pluggytv-firmware
+nachher                      pluggytv-aic8800-dkms  pluggytv-firmware
+```
+
+Vor dem Lösen geprüft — fünf Dinge, von denen jedes allein schon trägt:
+
+| Was | Befund |
+| --- | --- |
+| Kopfdateien gehalten? | **nein**, `linux-headers-amd64` war frei, gleiche Fassung `6.1.194-1` |
+| DKMS-Haken vorhanden? | alle drei: `postinst.d`, `prerm.d`, **`header_postinst.d`** |
+| Neustart von selbst? | `Automatic-Reboot` aus (Vorgabe) |
+| GRUB-Voreinstellung | fest auf die **Kennung** von 6.1.0-58 |
+| Selbsttest | meldet einen gescheiterten Neubau |
+
+Der entscheidende der drei Haken ist `header_postinst.d/dkms`: Er baut,
+sobald **neue Kopfdateien** ankommen — nicht erst beim Abbild. Hielte
+man die Kopfdateien, während das Abbild frei ist, könnte DKMS nach
+einem Wechsel nicht übersetzen, und zwar stillschweigend. Diese
+Reihenfolge war schon beim Einspielen von 6.1 die Falle.
+
+### Was dabei auffiel: `unattended-upgrades` läuft
+
+```
+Dienst:  enabled, active
+erlaubt: origin=Debian,label=Debian        ← das ganze Hauptarchiv
+         origin=Debian,label=Debian-Security
+Package-Blacklist: leer
+```
+
+Nicht nur Sicherheitskorrekturen, sondern das ganze Hauptarchiv, und
+nichts auf der Sperrliste. Ein ABI-Sprung könnte also **nachts
+ankommen, während niemand zusieht**. Das war der Grund, überhaupt
+nachzusehen, bevor der Halt fällt.
+
+Gefährlich ist das trotzdem nicht, und zwar wegen der beiden letzten
+Zeilen der Tabelle: Ein neu eingespielter Kern wird nicht von selbst
+gestartet, und selbst ein Neustart von Hand bliebe bei 6.1.0-58, weil
+`GRUB_DEFAULT` dessen Kennung beim Namen nennt. Ein 6.1.0-59 bekäme
+eine eigene Kennung. Der alte Kern mit seinem funktionierenden Modul
+bleibt also der laufende — und damit bleibt er auch liegen, denn
+`autoremove` fasst den laufenden Kern nie an.
+
+> **Die Kehrseite, und die nächste Entscheidung:** Genau diese beiden
+> Netze bedeuten, dass die Box neue Kerne *einspielt*, aber nie
+> *benutzt*. Der Halt hat das Einspielen verhindert, die GRUB-Bindung
+> verhindert das Starten. Wirklich aktuell wird die Box erst, wenn
+> `GRUB_DEFAULT` wieder auf `0` steht — und das ist der Schritt mit dem
+> echten Risiko, weil dann ein unbeaufsichtigter ABI-Sprung zusammen
+> mit einem Stromausfall einen ungeprüften Kern starten könnte.
+>
+> Der kontrollierte Weg ist eine Leiter statt eines Sprungs: Kern kommt
+> an → DKMS baut → Selbsttest bestätigt den Bau → *dann* schaltet
+> jemand GRUB bewusst um und sieht beim Start zu.
 
 Die gebauten Pakete liegen neben dem Abbild auf der Intenso. Die
 `.deb`-Dateien gehören **nicht** ins Repository — Firmware-Binärdateien

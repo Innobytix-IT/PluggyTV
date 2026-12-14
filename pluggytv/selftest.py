@@ -732,8 +732,9 @@ def _check_knoepfe(s: Section, hole) -> None:
         s.add(OK, "Knoepfe", detail)
 
 
-def dkms_befunde(ausgabe: str, kern: str) -> list[tuple]:
-    """Was sagt "dkms status" ueber den laufenden Kern?
+def dkms_befunde(ausgabe: str, kern: str,
+                 vorhanden: list[str] | None = None) -> list[tuple]:
+    """Was sagt "dkms status" ueber die Kerne dieser Box?
 
     Herausgeloest, damit es sich pruefen laesst. Eine Pruefung, die auf
     einer gesunden Box nur "ok" sagen kann, beweist nichts - sie koennte
@@ -744,6 +745,19 @@ def dkms_befunde(ausgabe: str, kern: str) -> list[tuple]:
     Eine Zeile sieht so aus:
 
         aic8800/1.0.0, 6.8.12-43-pve, x86_64: installed
+
+    "kern" ist der laufende. "vorhanden" sind alle eingespielten - also
+    die Ordner unter /lib/modules.
+
+    WARUM ZWEIERLEI
+
+    Bis zum 14.12.2026 fragte diese Pruefung nur nach dem laufenden
+    Kern. Das genuegte, solange "apt-mark hold" auf dem Kern-Metapaket
+    lag: es kam gar kein neuer. Seit der Halt gelockert ist, kann ein
+    neuer Kern ankommen, OHNE gestartet zu werden - und wenn der Neubau
+    dabei scheitert, bliebe diese Pruefung gruen, weil der laufende Kern
+    sein Modul ja noch hat. Erst beim naechsten Neustart faellt es auf,
+    und dann hat die Box kein Netz mehr, um davon zu erzaehlen.
 
     Gibt (Stufe, Titel, Text, Rat) je Modul zurueck.
     """
@@ -775,6 +789,26 @@ def dkms_befunde(ausgabe: str, kern: str) -> list[tuple]:
             % (kern, ", ".join(andere),
                " - und damit die einzige Netzverbindung der Box."
                if netz else ".", kern)))
+
+    # Eingespielt, aber nicht gebaut: der Fall, der niemandem auffaellt,
+    # weil der laufende Kern sein Modul noch hat.
+    for name, eintraege in sorted(nach_modul.items()):
+        gebaut = {z.split(",")[1].strip() for z in eintraege
+                  if "," in z and "installed" in z}
+        offen = [k for k in (vorhanden or []) if k != kern and k not in gebaut]
+        if not offen:
+            continue
+        netz = name.startswith("aic")
+        befunde.append((
+            WARN,
+            "DKMS %s: eingespielter Kern ohne Bau" % name,
+            ", ".join(sorted(offen)),
+            "Dieser Kern laeuft nicht, liegt aber bereit. Wer auf ihn "
+            "umschaltet, startet eine Box ohne dieses Modul%s "
+            "Nachbauen: %s"
+            % (" - und damit ohne Netz." if netz else ".",
+               " ".join("dkms autoinstall -k %s;" % k
+                        for k in sorted(offen)).rstrip(";"))))
     return befunde
 
 
@@ -963,7 +997,13 @@ def check_fremdteile() -> Section:
         s.add(WARN, "DKMS nicht abfragbar", str(fehler)[:60])
         return s
 
-    for stufe, titel, text, rat in dkms_befunde(lauf.stdout, kern):
+    try:
+        module = Path("/lib/modules")
+        vorhanden = sorted(o.name for o in module.iterdir() if o.is_dir())
+    except OSError:
+        vorhanden = []
+
+    for stufe, titel, text, rat in dkms_befunde(lauf.stdout, kern, vorhanden):
         s.add(stufe, titel, text, rat)
     return s
 
