@@ -127,14 +127,154 @@ Die echten Gefahren sind drei andere:
 
 1. `non-free-firmware` in die Paketquellen — **erledigt am 12.12.2026**
 2. Fremdteile sichern — **erledigt**, siehe unten
-3. Debian-Kern und Kopfdateien installieren, DKMS baut den WLAN-Treiber neu
-4. Neustart in den neuen Kern; der alte bleibt im GRUB-Menü stehen
-5. Prüfen: WLAN, Bild, Hardware-Dekodierung, DVB
-6. Erst dann die Proxmox-Pakete entfernen und die DVB-Firmware zurückspielen
+3. Debian-Kern und Kopfdateien installieren — **erledigt am 13.12.2026**
+4. Neustart in den neuen Kern — **erledigt am 13.12.2026**
+5. Prüfen: WLAN, Bild, Hardware-Dekodierung, DVB — **erledigt**
+6. Firmware umstellen und Proxmox-Pakete entfernen — **erledigt am 14.12.2026**
 
-Schritt 4 ist der Prüfstein. Er ist seit dem 12.12.2026 vertretbar:
-Die Box startet ohne Tastendruck (`POST Errors` ausgeschaltet), und
-über das GRUB-Menü kommt man an den alten Kern zurück.
+---
+
+## Was beim Umzug tatsächlich passiert ist
+
+### Der Kern (13.12.2026)
+
+Debian 12 bietet **6.1.0-58-amd64** an, sieben Nebenversionen hinter
+6.8.12-43-pve. Backports waren nicht eingerichtet.
+
+Die Kopfdateien mussten **vor** dem Kernpaket kommen. DKMS baut den
+WLAN-Treiber im `postinst`-Haken des Kerns; sind die Kopfdateien dann
+noch nicht da, kann es nicht übersetzen — und der Treiber fehlte
+**still**. Genau die Gefahr Nummer eins von oben.
+
+Die Vorprüfungen fielen besser aus als befürchtet:
+
+| Frage | Befund |
+|---|---|
+| Kennt der WLAN-Treiber alte Kerne? | 83 Versionsweichen, zurück bis 2.6.0 |
+| Welcher Grafiktreiber trägt? | `radeon`, nicht `amdgpu` — in 6.1 derselbe |
+| Darf ein selbstgebautes Modul laden? | Secure Boot aus, lockdown `[none]` |
+| Nimmt der Kernel-Einbau etwas weg? | 14 Pakete, nichts entfernt |
+
+Nach dem Neustart: **48 Sekunden bis wieder erreichbar**, WLAN mit
+433 MBit/s, Bild, Ton, VAAPI (KABINI, H264 dekodieren *und* kodieren)
+und DVB alle da.
+
+### Eine Annahme, die nicht hielt: der Einmalstart
+
+`grub-reboot` sollte 6.1 **einmal** starten, mit automatischem Rückfall.
+GRUB warnte:
+
+```
+WARNING: Detected GRUB environment block on lvm device
+... will remain the default boot entry until manually cleared
+```
+
+Die `grubenv` liegt auf LVM. GRUB kann sie dort **lesen**, aber nicht
+**schreiben** — der Einmalstart löscht sich also nicht selbst. Der
+automatische Rückfall war damit weg.
+
+Was blieb, war das Menü: diese `grub.cfg` setzt `timeout=5` mit
+`timeout_style=menu`, zeigt es also sichtbar an (nachgelesen, nicht
+vermutet — manche Fassungen setzen bei `boot_once` `timeout=0` und
+zeigen gar nichts). Fünf Sekunden wurden für die Dauer des Umzugs auf
+zwanzig gesetzt und danach zurückgenommen.
+
+`GRUB_DEFAULT` trägt jetzt die **Kennung** des 6.1-Eintrags, nicht
+seine Nummer: Nummern verschieben sich, sobald ein Kern dazukommt oder
+weggeht.
+
+### Der gefährlichste Befund: die Firmware (14.12.2026)
+
+Die Frage war nicht, *ob* `pve-firmware` ersetzt werden muss, sondern
+**was** es eigentlich liefert. Nachgesehen, welche Dateien der Kern beim
+Start anfordert und wem sie gehören:
+
+```
+dvb-usb-dib0700-1.20.fw      pve-firmware      Tuner
+radeon/mullins_ce.bin        pve-firmware      das Bild
+radeon/mullins_me.bin        pve-firmware
+radeon/mullins_mec.bin       pve-firmware
+radeon/mullins_pfp.bin       pve-firmware
+radeon/mullins_rlc.bin       pve-firmware
+radeon/mullins_sdma.bin      pve-firmware
+radeon/bonaire_uvd.bin       pve-firmware      Dekodierung
+radeon/BONAIRE_vce.bin       pve-firmware      Kodierung
+rtl_nic/rtl8168g-2.fw        pve-firmware      Kabelnetz
+regulatory.db                KEIN PAKET
+```
+
+**Jede** Firmware dieser Box kam aus `pve-firmware` — das Bild selbst
+eingeschlossen. Es ersatzlos zu entfernen hätte den Fernseher schwarz
+gemacht, und zwar erst beim nächsten Start.
+
+Vor dem Umstellen wurden die drei Debian-Pakete **heruntergeladen und
+ihr Inhalt gelesen**, nicht installiert: alle zehn Dateien sind darin.
+Hoffen hätte hier nicht gereicht.
+
+Umgestellt wurde dann in **einer** apt-Aktion — die Debian-Pakete werden
+ausgepackt, während `pve-firmware` verschwindet. Dazwischen gibt es
+keinen Augenblick ohne `radeon/mullins_*`.
+
+Die si2168-Dateien liefert Debian nicht (Lizenz). Sie wurden aus
+`pluggytv-fremdteile.tar.gz` zurückgespielt.
+
+### Proxmox hat einen eigenen Riegel
+
+Der erste Versuch brach ab:
+
+```
+W: (pve-apt-hook)   touch '/please-remove-proxmox-ve'
+E: Sub-process /usr/share/proxmox-ve/pve-apt-hook returned an error code (1)
+```
+
+Eine bewusste Rückfrage von Proxmox, ob man das System wirklich
+ent-proxmoxen will. Es war dabei **nichts verändert** worden — apt brach
+vor dem Auspacken ab.
+
+### Die Auswahl der Pakete: mein erster Versuch war gefährlich
+
+„Alles, was aus der Proxmox-Quelle stammt" fing mit ein:
+
+```
+grub-common, grub-efi-amd64, grub2-common
+libsystemd0, libsystemd-shared, libpam-systemd, libnss-systemd
+libapt-pkg6.0, libudev1, ifupdown2
+```
+
+Proxmox liefert eigene, **neuere** Fassungen ganz gewöhnlicher
+Debian-Pakete mit. Die Herkunftsfrage trifft sie mit, obwohl sie das
+System tragen. apt hat es abgelehnt:
+
+```
+apt : Depends: libapt-pkg6.0 (>= 2.6.2) but it is not going to be installed
+util-linux : PreDepends: libudev1 (>= 183) but it is not going to be installed
+```
+
+**Das war die Rettung, nicht mein Prüfcode.** Die richtige Auswahl geht
+nach Namen, die es ohne Proxmox gar nicht gäbe: `pve-*`, `proxmox-*`,
+`libpve-*`, Corosync, Ceph, ZFS, LXC, QEMU.
+
+Die überlappenden Debian-Pakete bleiben in ihrer Proxmox-Fassung liegen.
+Sie sind funktionsfähig und werden von Debian ersetzt, sobald dort eine
+höhere Version erscheint.
+
+### Endstand
+
+```
+79 Proxmox-Pakete entfernt, dazu Ceph, autoremove und Konfigreste
+990 Pakete insgesamt, 0 fehlgeschlagene Dienste, 89 GB frei
+
+noch da:  proxmox-kernel-6.8.12-43-pve-signed  (Rückweg)
+          proxmox-headers-6.8.12-43-pve
+          proxmox-kernel-helper
+
+Paketquellen: nur noch Debian
+```
+
+Der alte Kern bleibt stehen, bis 6.1 ein paar Tage getragen hat. Ein
+Rückweg kostet nur Platz, und davon sind 89 GB da.
+
+---
 
 ## Wo die Fremdteile liegen
 

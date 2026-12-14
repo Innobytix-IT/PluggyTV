@@ -851,10 +851,19 @@ def check_fremdteile() -> Section:
 
     Zwei Dinge dieser Box kommen weder aus Debian noch aus einem Paket:
 
-      * die DVB-Firmware (dvb-demod-si2168-*.fw). Sie steckt heute in
-        pve-firmware; Debian paketiert sie aus Lizenzgruenden nicht.
+      * die DVB-Firmware (dvb-demod-si2168-*.fw). Debian paketiert sie
+        aus Lizenzgruenden nicht; sie liegt von Hand da.
       * der WLAN-Treiber aic8800, ein DKMS-Modul. Der Stick ist die
         einzige Netzverbindung der Box.
+      * alles andere unter /lib/firmware, das keinem Paket gehoert.
+
+    Am 14.12.2026 kam der Grund fuer den dritten Punkt dazu. Beim Umzug
+    nach Debian zeigte sich: JEDE Firmware, die diese Box benutzt, gehoerte
+    pve-firmware - auch ``radeon/mullins_*``, also das Bild selbst, und
+    ``bonaire_uvd/vce``, also die Hardware-Dekodierung. Das Paket ersatzlos
+    zu entfernen haette den Fernseher schwarz gemacht, und zwar erst beim
+    naechsten Start. Seither liefern die Debian-Pakete sie; aber die Frage
+    "wem gehoert diese Datei eigentlich" gehoert seitdem in den Selbsttest.
 
     Beide koennen durch ein Update nicht geloescht werden - dpkg raeumt
     nur weg, was es selbst installiert hat. Gefaehrlich ist etwas
@@ -889,6 +898,57 @@ def check_fremdteile() -> Section:
               "Ohne sie findet ein Suchlauf nichts - und zwar erst beim "
               "ersten Abstimmen, nicht beim Einstecken. Zurueckspielen: "
               "siehe Fremdteile-Box/ neben dem Projektordner.")
+
+    # --- Die Firmware, ohne die es kein Bild gibt -----------------------
+    #
+    # Nicht geraten, sondern am 14.12.2026 auf der Box nachgesehen:
+    # genau diese Dateien fordert der Kern beim Start an. mullins_* ist
+    # die Grafikeinheit, bonaire_* die Video-Einheit darin (sie heisst
+    # intern anders als der Chip - deshalb stehen beide Namen hier).
+    gebraucht = [
+        ("radeon/mullins_ce.bin", "Grafik"),
+        ("radeon/mullins_me.bin", "Grafik"),
+        ("radeon/mullins_mec.bin", "Grafik"),
+        ("radeon/mullins_pfp.bin", "Grafik"),
+        ("radeon/mullins_rlc.bin", "Grafik"),
+        ("radeon/mullins_sdma.bin", "Grafik"),
+        ("radeon/bonaire_uvd.bin", "Dekodierung"),
+        ("radeon/BONAIRE_vce.bin", "Kodierung"),
+    ]
+    fehlend = [(n, w) for n, w in gebraucht if not (firmware / n).exists()]
+    if fehlend:
+        s.add(FAIL, "Grafik-Firmware fehlt",
+              "%d von %d Dateien" % (len(fehlend), len(gebraucht)),
+              "Ohne sie bleibt der Fernseher beim naechsten Start schwarz. "
+              "Nachholen mit: apt install firmware-amd-graphics")
+    else:
+        s.add(OK, "Grafik-Firmware", "%d Dateien (radeon)" % len(gebraucht))
+
+    # --- Wem gehoeren sie? ---------------------------------------------
+    #
+    # Eine Datei ohne Paket ist nicht kaputt - sie ist unsichtbar. Auf
+    # Geraet Nummer zwei weiss niemand, dass es sie gibt, und ein Abbild
+    # traegt sie mit, ohne sie zu erklaeren. Das ist der eigentliche
+    # Mangel, nicht die Gefahr eines Updates.
+    herrenlos = []
+    for name, _ in gebraucht + [(p.name, "") for p in si2168]:
+        pfad = firmware / name
+        if not pfad.exists():
+            continue
+        try:
+            lauf = subprocess.run(["dpkg", "-S", str(pfad)],
+                                  capture_output=True, text=True, timeout=20)
+        except (FileNotFoundError, subprocess.SubprocessError, OSError):
+            break                       # kein dpkg - Frage nicht stellbar
+        if lauf.returncode != 0:
+            herrenlos.append(name)
+    if herrenlos:
+        s.add(INFO, "Ohne Paket",
+              "%d Datei(en): %s" % (len(herrenlos), ", ".join(herrenlos[:3])),
+              "Kein Fehler - aber unsichtbar. Ein Update kann sie nicht "
+              "loeschen (dpkg raeumt nur Eigenes weg), ein Nachbau aber "
+              "auch nicht wiederherstellen. Gesichert in "
+              "pluggytv-fremdteile.tar.gz.")
 
     # --- Der WLAN-Treiber ----------------------------------------------
     kern = os.uname().release

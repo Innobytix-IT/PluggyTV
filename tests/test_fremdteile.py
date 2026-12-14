@@ -107,6 +107,36 @@ pruefe("  und nennt den Weg zurueck",
 pruefe("  auf Nicht-Linux haelt er den Mund",
        'sys.platform.startswith("linux")' in st)
 
+print()
+print("Die Firmware, ohne die es kein Bild gibt")
+# Am 14.12.2026 auf der Box nachgesehen: GENAU diese Dateien fordert der
+# Kern beim Start an. Sie gehoerten alle pve-firmware - das Paket
+# ersatzlos zu entfernen haette den Fernseher schwarz gemacht.
+for datei in ("radeon/mullins_ce.bin", "radeon/mullins_rlc.bin",
+              "radeon/bonaire_uvd.bin", "radeon/BONAIRE_vce.bin"):
+    pruefe("  %s wird geprueft" % datei, datei in st,
+           "fehlt sie, bleibt der Fernseher beim naechsten Start schwarz")
+pruefe("  BONAIRE_vce gross geschrieben",
+       "BONAIRE_vce.bin" in st and "bonaire_vce.bin" not in st,
+       "die Datei heisst wirklich so - Linux unterscheidet Gross und Klein")
+pruefe("  ein Fehlen ist ein Fehler, kein Hinweis",
+       '"Grafik-Firmware fehlt"' in st and st.index("FAIL, \"Grafik-Firmware fehlt") > 0,
+       "schwarzer Fernseher ist kein Hinweis")
+pruefe("  und der Weg zurueck steht dabei",
+       "firmware-amd-graphics" in st)
+
+print()
+print("Wem gehoert die Datei?")
+pruefe("  dpkg -S wird gefragt", '"dpkg", "-S"' in st,
+       "eine Datei ohne Paket ist nicht kaputt, sondern unsichtbar")
+pruefe("  fehlendes dpkg bricht nicht ab",
+       "break                       # kein dpkg" in st,
+       "auf einem Rechner ohne dpkg ist die Frage nicht stellbar, "
+       "kein Grund fuer einen Fehlbefund")
+pruefe("  Herrenloses ist ein Hinweis, kein Fehler",
+       'INFO, "Ohne Paket"' in st,
+       "die aic8800-Firmware gehoert absichtlich keinem Paket")
+
 if fehler:
     print()
     for zeile in fehler:
