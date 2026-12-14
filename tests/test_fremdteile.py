@@ -32,6 +32,7 @@ WURZEL = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(WURZEL))
 
 from pluggytv.selftest import (FAIL, INFO, OK, WARN,      # noqa: E402
+                               erklaerte_luecken, firmware_luecken,
                                dkms_befunde)
 
 fehler = []
@@ -100,9 +101,9 @@ st = (WURZEL / "pluggytv" / "selftest.py").read_text(encoding="utf-8")
 pruefe("check_fremdteile ist angemeldet",
        '_sicher("Fremdteile", check_fremdteile)' in st)
 pruefe("  er sucht nach der Tuner-Firmware",
-       "dvb-demod-si2168-*.fw" in st)
+       'glob("dvb-demod-*.fw")' in st)
 pruefe("  und nennt den Weg zurueck",
-       "Fremdteile-Box" in st,
+       "pluggytv-fremdteile.tar.gz" in st,
        "ohne Hinweis sucht der Leser die Dateien vergeblich")
 pruefe("  auf Nicht-Linux haelt er den Mund",
        'sys.platform.startswith("linux")' in st)
@@ -124,6 +125,105 @@ pruefe("  ein Fehlen ist ein Fehler, kein Hinweis",
        "schwarzer Fernseher ist kein Hinweis")
 pruefe("  und der Weg zurueck steht dabei",
        "firmware-amd-graphics" in st)
+
+print()
+print("Was der Kern selbst vermisst - der Fehler vom 14.12.2026")
+# Hier stand ein fest eingetragener Name: geprueft wurde auf
+# "dvb-demod-si2168-*.fw". In der Box steckt ein Panasonic MN88472.
+# Die Pruefung war gruen, waehrend der Tuner nicht abstimmen konnte.
+FEHLT = (
+    "[88749.3] mn88472 12-0018: firmware: failed to load "
+    "dvb-demod-mn88472-02.fw (-2)" + chr(10) +
+    "[88749.3] mn88472 12-0018: firmware file "
+    "'dvb-demod-mn88472-02.fw' not found" + chr(10) +
+    "[88755.8] mn88472 12-0018: Direct firmware load for "
+    "dvb-demod-mn88472-02.fw failed with error -2"
+)
+KAM = ("[89731.6] mn88472 12-0018: firmware: direct-loading firmware "
+       "dvb-demod-mn88472-02.fw")
+
+pruefe("eine vermisste Datei faellt auf",
+       firmware_luecken(FEHLT) == ["dvb-demod-mn88472-02.fw"],
+       repr(firmware_luecken(FEHLT)))
+pruefe("  dreimal gemeldet bleibt EIN Befund",
+       len(firmware_luecken(FEHLT)) == 1, repr(firmware_luecken(FEHLT)))
+pruefe("  spaeter geladen hebt den Fehler auf",
+       firmware_luecken(FEHLT + chr(10) + KAM) == [],
+       "dmesg vergisst nicht - sonst meldet die Pruefung nach jeder "
+       "Reparatur weiter den alten Fehler")
+pruefe("  und zwar nur in dieser Reihenfolge",
+       firmware_luecken(KAM + chr(10) + FEHLT) == ["dvb-demod-mn88472-02.fw"],
+       "erst geladen, dann vermisst = echte Luecke")
+pruefe("ein sauberes Protokoll gibt nichts her",
+       firmware_luecken("[0.0] Linux version 6.1.0-58-amd64") == [],
+       repr(firmware_luecken("[0.0] Linux version 6.1")))
+pruefe("zwei Dateien werden einzeln genannt",
+       len(firmware_luecken(
+           FEHLT + chr(10) + "[9.9] si2168 1-0064: firmware file "
+           "'dvb-demod-si2168-b40-01.fw' not found")) == 2)
+pruefe("  auch WLAN-Firmware wuerde auffallen, nicht nur DVB",
+       firmware_luecken("[1.1] aic8800_fdrv: firmware file "
+                        "'aic8800/fmacfw.bin' not found")
+       == ["aic8800/fmacfw.bin"],
+       "die Funktion kennt keine Dateinamen - sie liest, was dasteht")
+
+st = pathlib.Path("pluggytv/selftest.py").read_text(encoding="utf-8")
+pruefe("der Selbsttest fragt dmesg wirklich", '"dmesg"' in st)
+pruefe("  und meldet die Luecke als Fehler, nicht als Hinweis",
+       'FAIL, "Der Kern vermisst Firmware"' in st,
+       "ein Tuner, der nicht abstimmt, ist kein Hinweis")
+pruefe("  der feste Name si2168 ist weg",
+       'glob("dvb-demod-si2168-*.fw")' not in st,
+       "eine Liste von Namen ist eine Liste dessen, woran jemand dachte")
+pruefe("  stattdessen ein Muster ueber alle Bausteine",
+       'glob("dvb-demod-*.fw")' in st)
+pruefe("  und das Bauskript nimmt sie auch alle mit",
+       'dvb-demod-*.fw' in pathlib.Path(
+           "box/fremdteile-paketieren.sh").read_text(encoding="utf-8"),
+       "sonst fehlt im Paket genau die Datei, die diese Box braucht")
+
+print()
+print("Was die Hardware selbst erklaert - die Quelle ohne Rechte")
+# dmesg spricht erst NACH dem Abstimmen, und auf der Box gar nicht:
+# kernel.dmesg_restrict = 1, der Dienstbenutzer liest nichts. sysfs und
+# modinfo dagegen sind fuer jeden lesbar - und sprechen vorher.
+E = {"mn88472": ["dvb-demod-mn88472-02.fw"],
+     "dvb_usb_dib0700": ["dvb-usb-dib0700-1.20.fw"]}
+ALLE = {"dvb-demod-mn88472-02.fw", "dvb-usb-dib0700-1.20.fw"}
+
+pruefe("alles versorgt gibt keine Luecke", erklaerte_luecken(E, ALLE) == [])
+pruefe("GENAU der Fehler vom 14.12.2026 faellt auf",
+       erklaerte_luecken(E, {"dvb-usb-dib0700-1.20.fw"})
+       == [("mn88472", "dvb-demod-mn88472-02.fw")],
+       "der Demodulator haengt an echter Hardware und hatte keine Firmware")
+pruefe("  die Meldung nennt Treiber UND Datei",
+       len(erklaerte_luecken(E, set())[0]) == 2)
+pruefe("eine Datei im Unterordner zaehlt als vorhanden",
+       erklaerte_luecken({"aic8800_fdrv": ["fmacfw.bin"]},
+                         {"aic8800/fmacfw.bin", "fmacfw.bin"}) == [],
+       "sonst meldet die Pruefung sechs Treffer fuer einen WLAN-Stick, "
+       "der nachweislich laeuft")
+pruefe("ohne Erklaerungen bleibt es still", erklaerte_luecken({}, set()) == [])
+
+print()
+print("Und niemals schweigen, wenn die Quelle fehlt")
+# Der eigentliche Fehler vom 14.12.2026: dmesg gibt als Dienstbenutzer
+# Rueckgabe 1 und null Zeichen - und null Zeichen sahen aus wie
+# "nichts fehlt".
+pruefe("leeres dmesg gilt nicht als geprueft",
+       "lauf.returncode == 0 and lauf.stdout.strip()" in st,
+       "null Zeichen sind keine Entwarnung")
+pruefe("  und es wird gesagt, dass nicht geprueft wurde",
+       '"Kernprotokoll nicht lesbar"' in st)
+pruefe("  mit dem Weg, es doch zu sehen",
+       "dmesg | grep" in st, "als root nachsehen")
+pruefe("die Hardware wird ueber sysfs gefragt",
+       "/sys/bus/%s/devices" in st)
+pruefe("  und modinfo nach der erklaerten Firmware",
+       '"modinfo", "-F", "firmware"' in st)
+pruefe("  eine Luecke dort ist ein Fehler, kein Hinweis",
+       'FAIL, "Hardware ohne ihre Firmware"' in st,
+       "ein Tuner ohne Firmware stimmt nicht ab")
 
 print()
 print("Eingespielt, aber nicht gebaut - die stille Luecke seit dem 14.12.2026")

@@ -383,3 +383,94 @@ Projektordner, 7,2 MB, 369 Dateien, mit `WAS-IST-DAS.txt` darin.
 **Bewusst nicht im Repository:** Firmware-Binärdateien in verkaufter
 Software sind eine Lizenzfrage. Dasselbe gilt für ein Abbild, das
 verteilt wird — das muss vor der Auslieferung geklärt werden.
+
+
+## Eine Datei hat der Umzug verloren (14.12.2026)
+
+Beim Zurückspielen der Tuner-Firmware habe ich **fünf von sechs**
+Dateien eingespielt. Die sechste war die, auf die es ankommt.
+
+```
+dvb-demod-si2168-a20-01.fw     zurückgespielt
+dvb-demod-si2168-a30-01.fw     zurückgespielt
+dvb-demod-si2168-b40-01.fw     zurückgespielt
+dvb-demod-si2168-d60-01.fw     zurückgespielt
+dvb-tuner-si2157-a30-01.fw     zurückgespielt
+dvb-demod-mn88472-02.fw        VERGESSEN  ← der Baustein dieser Box
+```
+
+In der Box steckt ein **Panasonic MN88472**, kein Silicon-Labs-Si2168.
+Der Kern hat es auch gesagt, nur hat niemand hingesehen:
+
+```
+mn88472 12-0018: firmware file 'dvb-demod-mn88472-02.fw' not found
+```
+
+Zurückgespielt aus `pluggytv-fremdteile.tar.gz`, 2012 Bytes, und das
+Laden bewiesen statt angenommen:
+
+```
+[89731.621460] firmware: direct-loading firmware dvb-demod-mn88472-02.fw
+[89731.621477] downloading firmware from file 'dvb-demod-mn88472-02.fw'
+```
+
+### Warum es monatelang hätte unentdeckt bleiben können
+
+Drei Dinge mussten zusammenkommen, und jedes davon war ein Fehler für
+sich.
+
+**Erstens: eine Liste von Namen statt eines Musters.** Sowohl
+`box/fremdteile-paketieren.sh` als auch der Selbsttest nannten
+`si2168` und `si2157` beim Namen. Eine Liste von Namen ist eine Liste
+dessen, woran jemand gedacht hat. Beide arbeiten jetzt mit
+`dvb-demod-*.fw` und `dvb-tuner-*.fw`.
+
+**Zweitens: eine Prüfung, die die falsche Frage stellte.** Sie meldete
+`[ok] Tuner-Firmware — 4 Dateien (si2168)`, also Grün, während der
+Tuner gar nicht abstimmen konnte. Sie fragte nach einer Familie, nicht
+nach *dieser* Hardware.
+
+**Drittens: und dann schwieg die Reparatur auch noch.** Die erste
+Fassung der neuen Prüfung las `dmesg` — die beste Quelle, denn der Kern
+rät nicht. Aber der Dienst läuft bewusst unprivilegiert, und
+`kernel.dmesg_restrict = 1`:
+
+```
+dmesg als pluggy:  Rückgabe 1, 0 Zeichen
+firmware_luecken("") == []      ← sah aus wie "nichts fehlt"
+```
+
+Null Zeichen als Entwarnung zu lesen ist derselbe Fehler noch einmal,
+eine Ebene höher.
+
+### Was jetzt prüft, und zwar zweifach
+
+| Quelle | Stärke | Schwäche |
+| --- | --- | --- |
+| `firmware_luecken(dmesg)` | der Kern rät nicht | spricht erst nach dem Abstimmen; als Dienstbenutzer nicht lesbar |
+| `erklaerte_luecken(...)` | spricht vorher, braucht keine Rechte | ein Treiber darf Varianten erklären, die er nicht braucht |
+
+Die zweite fragt die Hardware selbst: Welcher Treiber hängt laut sysfs
+an einem echten Gerät, und welche Firmware erklärt er über
+`MODULE_FIRMWARE` zu brauchen (`modinfo -F firmware`)? Beides ist für
+jeden lesbar und steht **vor** dem ersten Abstimmen zur Verfügung.
+Genau diese Prüfung hätte den Fehler gemeldet:
+
+```
+mn88472   braucht dvb-demod-mn88472-02.fw
+```
+
+Eine Datei in einem Unterordner zählt dabei als vorhanden — ein
+Treiber nennt `fmacfw.bin`, während die Datei in `aic8800/fmacfw.bin`
+liegt. Ohne diese Regel meldete die Prüfung sechs Lücken für einen
+WLAN-Stick, der nachweislich läuft.
+
+Und ist das Kernprotokoll nicht lesbar, sagt die Prüfung das:
+
+```
+[..]  Kernprotokoll nicht lesbar   dmesg gibt nichts her
+      Nicht geprueft, nicht in Ordnung.
+```
+
+**Nicht geprüft ist nicht in Ordnung.** Das ist der eigentliche
+Merksatz aus diesem Tag.

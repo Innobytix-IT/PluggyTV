@@ -26,8 +26,15 @@ P="$BAU/firmware"
 mkdir -p "$P/DEBIAN" "$P/lib/firmware"
 
 # Nur was Debian NICHT liefert. Vorher nachgesehen, nicht geraten:
-# firmware-misc-nonfree hat kein si2168, und aic8800 kennt Debian gar nicht.
-for f in /lib/firmware/dvb-demod-si2168-*.fw /lib/firmware/dvb-tuner-si2157-*.fw; do
+# firmware-misc-nonfree hat kein dvb-demod-*, und aic8800 kennt Debian
+# gar nicht.
+#
+# ALLE dvb-demod-* und dvb-tuner-*, nicht einzeln aufgezaehlte Familien.
+# Am 14.12.2026 stand hier "si2168" und "si2157" - und genau deshalb
+# fehlte dvb-demod-mn88472-02.fw, der Baustein, der in DIESER Box
+# wirklich steckt. Eine Liste von Namen ist eine Liste dessen, woran
+# jemand gedacht hat; ein Muster ist eine Liste dessen, was da ist.
+for f in /lib/firmware/dvb-demod-*.fw /lib/firmware/dvb-tuner-*.fw; do
   [ -e "$f" ] && cp -a "$f" "$P/lib/firmware/"
 done
 [ -d /lib/firmware/aic8800D80 ] && cp -a /lib/firmware/aic8800D80 "$P/lib/firmware/"
@@ -48,10 +55,11 @@ Installed-Size: $GR
 Description: Firmware fuer die PluggyTV-Box, die Debian nicht liefert
  Zwei Sorten Firmware, die Debian aus Lizenzgruenden nicht paketiert:
  .
-  * dvb-demod-si2168-*.fw und dvb-tuner-si2157-*.fw fuer DVB-T2/C-Tuner
-    mit Silicon-Labs-Demodulator. Sie wird erst beim ERSTEN ABSTIMMEN
-    angefordert - ihr Fehlen zeigt sich nicht beim Einstecken, sondern
-    Wochen spaeter bei einem Suchlauf, der nichts findet.
+  * dvb-demod-*.fw und dvb-tuner-*.fw fuer DVB-T2/C-Tuner, darunter
+    si2168 (Silicon Labs) und mn88472 (Panasonic). Sie wird erst beim
+    ERSTEN ABSTIMMEN angefordert - ihr Fehlen zeigt sich nicht beim
+    Einstecken, sondern Wochen spaeter bei einem Suchlauf, der nichts
+    findet.
   * aic8800D80/* fuer den WLAN-Stick AICSemi AIC 8800D80. Auf einer Box
     ohne Kabel ist das die einzige Netzverbindung.
  .
