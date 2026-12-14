@@ -71,3 +71,9 @@ privat.backup-*.json
 # nicht - dafuer muessten die alten Commits umgeschrieben werden.
 werkzeuge/Senderliste*.txt
 werkzeuge/LiveTVCrawlerListe.txt
+
+# Gebaute Fremdteile-Pakete: Firmware-Binaerdateien in verkaufter
+# Software sind eine Lizenzfrage. Das Bauskript gehoert ins Repo,
+# das Ergebnis nicht.
+*.deb
+pluggytv-pakete/

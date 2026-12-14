@@ -276,6 +276,52 @@ Rückweg kostet nur Platz, und davon sind 89 GB da.
 
 ---
 
+## Die Fremdteile sind jetzt Pakete (14.12.2026)
+
+`box/fremdteile-paketieren.sh` baut zwei eigene Debian-Pakete aus dem,
+was auf der Box liegt:
+
+| Paket | Inhalt |
+|---|---|
+| `pluggytv-firmware` | 54 Dateien: `dvb-demod-si2168-*`, `dvb-tuner-si2157-*`, `aic8800D80/*` |
+| `pluggytv-aic8800-dkms` | der DKMS-Quellbaum, 251 Dateien |
+
+Damit ist die **Unsichtbarkeit** behoben — Gefahr Nummer zwei von oben.
+Vorher meldete der Selbsttest:
+
+```
+[..]  Ohne Paket   4 Datei(en): dvb-demod-si2168-a20-01.fw, …
+```
+
+Danach gehört jede Datei einem Paket, und `dpkg -S` beantwortet die
+Frage „woher kommt das".
+
+**Beide Pakete fassen den laufenden Treiber bewusst nicht an.** Die
+Dateien liegen schon genau dort mit genau diesem Inhalt; dpkg
+überschreibt sie mit sich selbst. Das `postinst` meldet den Quellbaum
+nur bei DKMS an, *falls* er noch nicht angemeldet ist — kein
+`dkms remove`, kein Neubau. Auf einer Box, deren einzige
+Netzverbindung an diesem Modul hängt, wäre ein misslungener Neubau erst
+beim nächsten Start aufgefallen.
+
+Gesetzt wurde außerdem `apt-mark hold` auf `linux-image-amd64`,
+`pluggytv-aic8800-dkms` und `pluggytv-firmware`.
+
+> **Zu entscheiden:** Der Halt auf dem Kern-Metapaket verhindert
+> ABI-Sprünge — also genau das, was einen DKMS-Neubau auslöst.
+> Sicherheitskorrekturen innerhalb derselben ABI kommen weiterhin an,
+> weil `linux-image-6.1.0-58-amd64` nicht gehalten wird. Auf Dauer
+> fällt die Box damit aber zurück. Seit der Selbsttest einen
+> gescheiterten Neubau *sieht*, wäre es vertretbar, den Halt auf dem
+> Kern wieder zu lösen.
+
+Die gebauten Pakete liegen neben dem Abbild auf der Intenso. Die
+`.deb`-Dateien gehören **nicht** ins Repository — Firmware-Binärdateien
+in verkaufter Software sind eine Lizenzfrage. Das Bauskript dagegen
+schon.
+
+---
+
 ## Wo die Fremdteile liegen
 
 `Fremdteile-Box/pluggytv-fremdteile-*.tar.gz` neben diesem
