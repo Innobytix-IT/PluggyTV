@@ -732,88 +732,9 @@ def _check_knoepfe(s: Section, hole) -> None:
         s.add(OK, "Knoepfe", detail)
 
 
-def erklaerte_luecken(erklaerungen: dict[str, list[str]],
-                      vorhanden: set[str]) -> list[tuple[str, str]]:
-    """Welche Firmware erklaert ein gebundener Treiber zu brauchen, und fehlt?
-
-    WARUM ES DIESE ZWEITE QUELLE BRAUCHT
-
-    firmware_luecken() liest, was der Kern vermisst hat - die
-    verlaesslichste Quelle, aber zwei Haken: Sie spricht erst, NACHDEM
-    jemand abgestimmt hat, und auf dieser Box ist das Kernprotokoll fuer
-    den Dienstbenutzer gar nicht lesbar (kernel.dmesg_restrict = 1).
-
-    Diese hier fragt stattdessen die Hardware selbst: Welcher Treiber
-    haengt an einem echten Geraet, und welche Firmware erklaert er zu
-    brauchen (MODULE_FIRMWARE, lesbar mit "modinfo -F firmware")? Beides
-    steht in sysfs und in /lib/modules - fuer jeden lesbar, und schon
-    VOR dem ersten Abstimmen.
-
-    "erklaerungen" ist {Treibername: [Dateinamen]}, "vorhanden" die
-    Menge der Dateien unter /lib/firmware - volle Namen UND blosse
-    Dateinamen, denn ein Treiber nennt "fmacfw.bin", waehrend die Datei
-    in "aic8800/fmacfw.bin" liegt. Ohne diese zweite Form meldete die
-    Pruefung sechs Treffer fuer einen WLAN-Stick, der nachweislich
-    laeuft.
-
-    Gibt (Treiber, Datei) je Luecke zurueck.
-    """
-    luecken = []
-    for treiber, dateien in sorted(erklaerungen.items()):
-        for datei in dateien:
-            if datei in vorhanden or datei.rsplit("/", 1)[-1] in vorhanden:
-                continue
-            luecken.append((treiber, datei))
-    return luecken
-
-
-def firmware_luecken(dmesg: str) -> list[str]:
-    """Welche Firmware hat der Kern angefordert und NICHT gefunden?
-
-    DER ANLASS
-
-    Am 14.12.2026 stand in dieser Datei ein fest eingetragener Name:
-    geprueft wurde auf "dvb-demod-si2168-*.fw". In der Box steckt aber
-    ein Panasonic MN88472. Die Pruefung meldete jahrelang
-    "Tuner-Firmware: 4 Dateien (si2168)" in Gruen, waehrend der Tuner
-    gar nicht abstimmen konnte - die Datei, die ER braucht, fehlte.
-
-    Eine Liste von Namen ist eine Liste dessen, woran jemand gedacht
-    hat. Der Kern dagegen sagt selbst, was er vermisst:
-
-        mn88472 12-0018: firmware file 'dvb-demod-mn88472-02.fw' not found
-        mn88472 12-0018: Direct firmware load for ... failed with error -2
-        mn88472 12-0018: firmware: failed to load ... (-2)
-
-    Und wenn sie spaeter da ist, sagt er auch das:
-
-        mn88472 12-0018: firmware: direct-loading firmware dvb-demod-...
-
-    Darum zaehlt die REIHENFOLGE: Eine Datei, die erst fehlte und dann
-    geladen wurde, ist keine Luecke mehr. Sonst meldete diese Pruefung
-    nach jeder Reparatur weiter den alten Fehler - dmesg vergisst nicht.
-
-    Gibt die Dateinamen zurueck, die zuletzt gefehlt haben.
-    """
-    import re
-
-    fehlt = re.compile(
-        r"firmware file '([^']+)' not found"
-        r"|Direct firmware load for (\S+) failed"
-        r"|firmware: failed to load (\S+) \(")
-    kam = re.compile(r"firmware: direct-loading firmware (\S+)")
-
-    offen: dict[str, None] = {}
-    for zeile in dmesg.splitlines():
-        t = kam.search(zeile)
-        if t:
-            offen.pop(t.group(1), None)
-            continue
-        t = fehlt.search(zeile)
-        if t:
-            name = t.group(1) or t.group(2) or t.group(3)
-            offen[name] = None
-    return sorted(offen)
+# firmware_luecken() und erklaerte_luecken() wohnen in pluggytv/firmware.py
+# - der Suchlauf in dvb.py braucht sie genauso, und zwei Kopien derselben
+# Pruefung waeren zwei Kopien desselben Fehlers.
 
 
 def dkms_befunde(ausgabe: str, kern: str,
@@ -1030,13 +951,10 @@ def check_fremdteile() -> Section:
     # die Datei kann da sein und trotzdem die falsche fuer diesen
     # Baustein. Der Kern dagegen nennt genau die, nach der er gefragt
     # hat.
-    try:
-        lauf = subprocess.run(["dmesg"], capture_output=True,
-                              text=True, timeout=20)
-        lesbar = lauf.returncode == 0 and lauf.stdout.strip() != ""
-        luecken = firmware_luecken(lauf.stdout) if lesbar else []
-    except (FileNotFoundError, subprocess.SubprocessError, OSError):
-        lesbar, luecken = False, []
+    from . import firmware as fw
+
+    lesbar, protokoll = fw.kernprotokoll()
+    luecken = fw.firmware_luecken(protokoll) if lesbar else []
 
     if luecken:
         s.add(FAIL, "Der Kern vermisst Firmware", ", ".join(luecken),
@@ -1061,35 +979,8 @@ def check_fremdteile() -> Section:
     # keine Rechte. Betrachtet werden nur Treiber am i2c-Bus
     # (Demodulatoren, Tuner) und solche mit dvb im Namen - der WLAN-Stick
     # haengt an seinem eigenen DKMS-Befund.
-    try:
-        gebunden = set()
-        for bus in ("i2c", "usb"):
-            ordner = Path("/sys/bus/%s/devices" % bus)
-            if not ordner.is_dir():
-                continue
-            for geraet in ordner.iterdir():
-                verweis = geraet / "driver"
-                if not verweis.is_symlink():
-                    continue
-                name = verweis.resolve().name
-                if bus == "i2c" or name.startswith("dvb"):
-                    gebunden.add(name)
-
-        erklaerungen = {}
-        for treiber in sorted(gebunden):
-            lauf = subprocess.run(["modinfo", "-F", "firmware", treiber],
-                                  capture_output=True, text=True, timeout=10)
-            if lauf.returncode == 0 and lauf.stdout.split():
-                erklaerungen[treiber] = lauf.stdout.split()
-
-        da = set()
-        for pfad in firmware.rglob("*"):
-            if pfad.is_file():
-                da.add(str(pfad.relative_to(firmware)).replace("\\", "/"))
-                da.add(pfad.name)
-        offen = erklaerte_luecken(erklaerungen, da)
-    except (FileNotFoundError, subprocess.SubprocessError, OSError):
-        erklaerungen, offen = {}, []
+    erklaerungen = fw.erklaerungen_lesen(fw.gebundene_treiber(nur_dvb=True))
+    offen = fw.erklaerte_luecken(erklaerungen, fw.vorhandene_dateien())
 
     if offen:
         s.add(FAIL, "Hardware ohne ihre Firmware",

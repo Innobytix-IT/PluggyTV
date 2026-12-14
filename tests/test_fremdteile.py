@@ -31,8 +31,9 @@ import sys
 WURZEL = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(WURZEL))
 
+from pluggytv.firmware import (erklaerte_luecken,          # noqa: E402
+                               firmware_luecken)
 from pluggytv.selftest import (FAIL, INFO, OK, WARN,      # noqa: E402
-                               erklaerte_luecken, firmware_luecken,
                                dkms_befunde)
 
 fehler = []
@@ -168,7 +169,8 @@ pruefe("  auch WLAN-Firmware wuerde auffallen, nicht nur DVB",
        "die Funktion kennt keine Dateinamen - sie liest, was dasteht")
 
 st = pathlib.Path("pluggytv/selftest.py").read_text(encoding="utf-8")
-pruefe("der Selbsttest fragt dmesg wirklich", '"dmesg"' in st)
+fw = pathlib.Path('pluggytv/firmware.py').read_text(encoding='utf-8')
+pruefe("der Selbsttest fragt dmesg wirklich", '"dmesg"' in fw)
 pruefe("  und meldet die Luecke als Fehler, nicht als Hinweis",
        'FAIL, "Der Kern vermisst Firmware"' in st,
        "ein Tuner, der nicht abstimmt, ist kein Hinweis")
@@ -211,16 +213,16 @@ print("Und niemals schweigen, wenn die Quelle fehlt")
 # Rueckgabe 1 und null Zeichen - und null Zeichen sahen aus wie
 # "nichts fehlt".
 pruefe("leeres dmesg gilt nicht als geprueft",
-       "lauf.returncode == 0 and lauf.stdout.strip()" in st,
+       "lauf.returncode != 0 or not (lauf.stdout" in fw,
        "null Zeichen sind keine Entwarnung")
 pruefe("  und es wird gesagt, dass nicht geprueft wurde",
        '"Kernprotokoll nicht lesbar"' in st)
 pruefe("  mit dem Weg, es doch zu sehen",
        "dmesg | grep" in st, "als root nachsehen")
 pruefe("die Hardware wird ueber sysfs gefragt",
-       "/sys/bus/%s/devices" in st)
+       "/sys/bus/%s/devices" in fw)
 pruefe("  und modinfo nach der erklaerten Firmware",
-       '"modinfo", "-F", "firmware"' in st)
+       '"modinfo", "-F", "firmware"' in fw)
 pruefe("  eine Luecke dort ist ein Fehler, kein Hinweis",
        'FAIL, "Hardware ohne ihre Firmware"' in st,
        "ein Tuner ohne Firmware stimmt nicht ab")
@@ -276,6 +278,37 @@ pruefe("  fehlendes dpkg bricht nicht ab",
 pruefe("  Herrenloses ist ein Hinweis, kein Fehler",
        'INFO, "Ohne Paket"' in st,
        "die aic8800-Firmware gehoert absichtlich keinem Paket")
+
+print()
+print("Und die Anzeige, die der Anwender sieht (dvb.py)")
+# Sie stand im Suchlauf: "Keine Frequenz liefert Empfang - ist die
+# Antenne angeschlossen?" waehrend in Wahrheit die Firmware fehlte.
+dv = pathlib.Path("pluggytv/dvb.py").read_text(encoding="utf-8")
+# Ein Textvergleich auf "lieber schweigen" taugt hier nicht: der Satz
+# steht absichtlich noch im Docstring, der den alten Fehler festhaelt.
+# Geprueft wird deshalb das Verhalten.
+import pluggytv.dvb as dvb_modul                          # noqa: E402
+try:
+    antwort = dvb_modul.firmware_fehlt()
+    lief = isinstance(antwort, str)
+except Exception as fehl:                                 # noqa: BLE001
+    antwort, lief = repr(fehl), False
+pruefe("sie laeuft auch ohne /sys und ohne dmesg durch", lief, repr(antwort))
+pruefe("  und der Docstring sagt, warum sie umgebaut wurde",
+       "14.12.2026" in (dvb_modul.firmware_fehlt.__doc__ or ""),
+       "wer sie spaeter vereinfachen will, soll den Grund finden")
+pruefe("  sie fragt zuerst die Hardware",
+       "luecken_der_hardware(nur_dvb=True)" in dv,
+       "das ist der Weg, der ohne Rechte traegt - der Server laeuft "
+       "unprivilegiert")
+pruefe("  und das Kernprotokoll nur zusaetzlich",
+       "kernprotokoll()" in dv)
+pruefe("  sie liest nicht mehr selbst dmesg",
+       'subprocess.run(["dmesg"]' not in dv,
+       "sonst gaebe es zwei Kopien desselben Fehlers")
+pruefe("der Selbsttest hat auch keine eigene Kopie mehr",
+       "def firmware_luecken(" not in st and "def erklaerte_luecken(" not in st,
+       "beide holen sie aus pluggytv/firmware.py")
 
 if fehler:
     print()

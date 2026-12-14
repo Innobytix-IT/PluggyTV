@@ -396,20 +396,45 @@ def firmware_fehlt() -> str:
 
     Der Treiber laedt sie nicht beim Anstecken, sondern beim ersten
     Abstimmen - deshalb sieht beim blossen Einstecken alles gut aus und
-    der Suchlauf scheitert spaeter wortlos. Gelesen wird deshalb das
-    Kernprotokoll, nicht der Geraetezustand.
+    der Suchlauf scheitert spaeter wortlos.
+
+    WAS HIER FRUEHER STAND, UND WARUM ES FALSCH WAR
+
+    Bis zum 14.12.2026 las diese Funktion NUR das Kernprotokoll, und bei
+    einem Fehlschlag stand hier:
+
+        except (...):
+            return ""   # ohne Protokoll keine Aussage - lieber schweigen
+
+    Der Server laeuft aber als unprivilegierter Benutzer, und
+    kernel.dmesg_restrict ist 1: dmesg gibt Rueckgabe 1 und null Zeichen
+    zurueck, wirft also gar keine Ausnahme. Null Zeichen hiessen dann
+    "nichts fehlt". An jenem Tag fehlte dvb-demod-mn88472-02.fw, der
+    Antennenempfang war tot, und der Suchlauf meldete dem Anwender
+    "Keine Frequenz liefert Empfang - ist die Antenne angeschlossen?".
+    Die wahre Ursache stand eine Zeile weiter unten im Code und kam nie
+    heraus.
+
+    Jetzt wird zuerst die HARDWARE gefragt (sysfs und modinfo, fuer
+    jeden lesbar und schon vor dem ersten Abstimmen), und das
+    Kernprotokoll nur noch zusaetzlich, falls es sich lesen laesst.
 
     Gibt den Dateinamen zurueck, oder "" wenn nichts fehlt.
     """
-    try:
-        lauf = subprocess.run(["dmesg"], capture_output=True, text=True,
-                              timeout=15)
-    except (subprocess.SubprocessError, OSError, PermissionError):
-        return ""   # ohne Protokoll keine Aussage - lieber schweigen
-    for zeile in reversed((lauf.stdout or "").splitlines()):
-        treffer = re.search(r"Direct firmware load for (\S+) failed", zeile)
-        if treffer and "dvb" in treffer.group(1):
-            return treffer.group(1)
+    from . import firmware as fw
+
+    # 1. Was die vorhandene Hardware selbst erklaert. Braucht keine
+    #    Rechte - das ist der Weg, der im Betrieb wirklich traegt.
+    for _treiber, datei in fw.luecken_der_hardware(nur_dvb=True):
+        return datei
+
+    # 2. Und falls das Kernprotokoll lesbar ist, auch das. Es raet nicht,
+    #    spricht aber erst nach dem ersten Abstimmen.
+    lesbar, text = fw.kernprotokoll()
+    if lesbar:
+        for datei in fw.firmware_luecken(text):
+            if "dvb" in datei:
+                return datei
     return ""
 
 
