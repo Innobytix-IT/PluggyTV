@@ -317,3 +317,15 @@ if fehler:
     print("%s%d Fehler." % (chr(10), len(fehler)))
     sys.exit(1)
 print("%sEin stiller Fehlschlag wird ein sichtbarer." % chr(10))
+
+# --- Die Zusage darf keine Quelle nennen, die sie nicht gelesen hat -------
+# 15.12.2026: Die Selbstpruefung meldete gleichzeitig
+#   [ok] Firmware            keine Fehlanforderung im Protokoll
+#   [..] Kernprotokoll nicht lesbar
+# Beides zusammen kann nicht stimmen. Der Befund war richtig - er kam von
+# der Hardware -, nur die Begruendung war von gestern.
+_st = (WURZEL / "pluggytv" / "selftest.py").read_text(encoding="utf-8")
+pruefe("Zusage beruft sich nicht mehr aufs Protokoll",
+       'OK, "Firmware", "keine Fehlanforderung im Protokoll"' not in _st)
+pruefe("sondern sagt schlicht, was fehlt - naemlich nichts",
+       'OK, "Firmware", "keine fehlende DVB-Firmware"' in _st)

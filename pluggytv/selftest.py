@@ -1145,7 +1145,11 @@ def check_dvb() -> Section:
             s.add(FAIL, "Firmware fehlt", fehlt,
                   dvb.FIRMWARE_HINWEIS)
         else:
-            s.add(OK, "Firmware", "keine Fehlanforderung im Protokoll")
+            # Nicht "im Protokoll" behaupten: firmware_fehlt() fragt seit
+            # dem 14.12.2026 zuerst die Hardware, und als Dienstbenutzer ist
+            # das Kernprotokoll gar nicht lesbar. Eine Zusage, die sich auf
+            # eine ungelesene Quelle beruft, ist keine Zusage.
+            s.add(OK, "Firmware", "keine fehlende DVB-Firmware")
 
         s.add(INFO, "Suchlauf", "ueber das Portal starten",
               "Dauert einige Minuten: erst wird jede Frequenz gemessen, "
