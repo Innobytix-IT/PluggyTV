@@ -1414,17 +1414,49 @@ def create_app(config: Config,
         tv.broadcast({"t": "pin-zeigen"})
 
         def zurueck():
+            """Zurueck in die Ruhe - aber nur, wenn der Druck ins Leere ging.
+
+            WAS AM 15.12.2026 PASSIERTE
+
+            Der Anwender kam von der Arbeit, weckte die Box am Fernseher,
+            koppelte sein Handy, schaltete auf Welt - und legte das Handy
+            beiseite. Drei Minuten nach dem Weckdruck ging das Bild aus,
+            mitten in der Sendung.
+
+            Diese Funktion fragte: "ist JETZT GERADE eine Fernbedienung
+            verbunden?" Das Handy hatte seine Verbindung aber laengst
+            geschlossen (Bildschirm aus, Browser im Hintergrund), also
+            war remotes leer - und der Zeitgeber schloss daraus, es sei
+            niemand hereingekommen.
+
+            Die richtige Frage ist nicht "wer ist jetzt da", sondern "war
+            der Druck auf den Knopf vergeblich". Und darauf gibt es
+            bereits eine Antwort: Beim Koppeln setzt der /ws-Weg
+            pin_fenster["offen"] auf False. Steht es noch auf True, hat
+            sich niemand gemeldet - nur dann ist Abschalten richtig.
+
+            Der alte Test auf remotes bleibt als zweite Bedingung stehen.
+            Zwei Gruende, abzubrechen, sind besser als einer; ein
+            schwarzer Fernseher mitten in der Sendung ist teuer, ein
+            Bildausgang, der drei Minuten zu lange an bleibt, ist billig.
+            """
             if not pin_knopf["weckte"]:
                 return
             with remotes_lock:
                 jemand_da = bool(remotes)
-            if jemand_da:
+                gekoppelt = not pin_fenster["offen"]
+            if jemand_da or gekoppelt:
                 # Das Koppeln hat geklappt. Wer gerade hereingekommen
-                # ist, soll nicht nach drei Minuten im Dunkeln sitzen.
+                # ist, soll nicht nach drei Minuten im Dunkeln sitzen -
+                # auch dann nicht, wenn er das Handy weggelegt hat.
+                log.info("PIN-Fenster abgelaufen, aber %s - Box bleibt wach",
+                         "jemand ist verbunden" if jemand_da
+                         else "es hat jemand gekoppelt")
                 return
             ruhe_modul.setzen(True)
             _broadcast_all({"t": "ruhe-stand", "on": True})
-            log.info("PIN-Fenster abgelaufen - zurueck in die Ruhe")
+            log.info("PIN-Fenster abgelaufen, niemand hat gekoppelt "
+                     "- zurueck in die Ruhe")
 
         threading.Timer(PIN_KNOPF_FENSTER + 5, zurueck).start()
         log.info("PIN am Fernseher angefordert (Box war %s)",
@@ -2035,6 +2067,17 @@ def create_app(config: Config,
             return
 
         display = tv.attach_display()
+        # Der Seite gleich sagen, wie viele Fernbedienungen verbunden sind.
+        # Ohne das weiss sie es erst, wenn sich die naechste an- oder
+        # abmeldet - und zeigte bis dahin einen Punkt, der nichts belegt.
+        # Am 15.12.2026 hat genau dieser Punkt den Anwender in die Irre
+        # gefuehrt: Er war gruen und sagte "mit Fernbedienung verbunden",
+        # waehrend gar keine verbunden war.
+        try:
+            with remotes_lock:
+                ws.send(json.dumps({"t": "paired", "remotes": len(remotes)}))
+        except Exception:
+            pass
         try:
             while True:
                 # Auf Befehle vom Handy warten und weiterreichen.

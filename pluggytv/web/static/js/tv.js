@@ -25,6 +25,68 @@
   const stateLabel = $("#state");
   const linkstate = $("#linkstate");
 
+  /* Der Verbindungspunkt oben rechts.
+   *
+   * WAS ER BIS ZUM 15.12.2026 ANZEIGTE, UND WARUM DAS SCHLIMM WAR
+   *
+   * Er wurde gruen, sobald die PORTALSEITE ihre eigene Verbindung zum
+   * Server hatte - also praktisch immer, solange die Box laeuft. Dabei
+   * stand daneben "mit Fernbedienung verbunden". An jenem Abend ging
+   * dem Anwender mitten in der Sendung das Bild aus, und er schloss aus
+   * dem gruenen Punkt, die Fernbedienung sei verbunden gewesen. Sie war
+   * es nicht - das war ja gerade die Ursache.
+   *
+   * Ein Anzeiger, der immer "gut" sagt, ist schlimmer als keiner: Er
+   * beantwortet eine Frage, die niemand gestellt hat, mit der Autoritaet
+   * einer Antwort auf die, die gestellt wurde.
+   *
+   * Jetzt: rot = Portal hat keine Verbindung (echte Stoerung),
+   *        gelb = Portal verbunden, aber keine Fernbedienung,
+   *        gruen = mindestens eine Fernbedienung verbunden.
+   * null bedeutet "noch unbekannt" und ist bewusst gelb, nicht gruen.
+   *
+   * UND DER TEXT BLEIBT NICHT STEHEN
+   *
+   * Die erste Fassung liess "keine Fernbedienung" dauerhaft im Bild.
+   * Der Anwender noch am selben Abend: "wenn ich das Handy weg lege
+   * steht jetzt permanent keine Fernbedienung als Dauerhinweis da. es
+   * wuerde reichen wenn da nur ein gelber punkt gezeigt wird."
+   *
+   * Er hat recht, und zwar aus dem Grundsatz dieses Projekts heraus:
+   * Ruhe im Wohnzimmer. Ein Hinweis, der immer dasteht, ist kein Hinweis
+   * mehr, sondern Einrichtung - und das Handy wegzulegen ist der
+   * Normalfall, keine Stoerung. Der Text erscheint deshalb nur beim
+   * WECHSEL und verschwindet nach vier Sekunden wieder.
+   *
+   * Rot bleibt davon unberuehrt: Dass die Portalseite den Server nicht
+   * erreicht, ist eine echte Stoerung und darf stehen bleiben.
+   */
+  let punktStand = null;          // "on" | "warn", zuletzt gezeigt
+  let punktTextAus = null;        // Zeitgeber, der die Schrift wegnimmt
+
+  function punktSetzen(anzahl) {
+    const n = (anzahl === null || anzahl === undefined) ? 0 : Number(anzahl);
+    const neuerStand = n > 0 ? "on" : "warn";
+    const gewechselt = neuerStand !== punktStand;
+    punktStand = neuerStand;
+
+    dot.className = neuerStand;
+    stateLabel.textContent =
+      n > 1 ? n + " Fernbedienungen verbunden"
+            : n === 1 ? "mit Fernbedienung verbunden"
+                      : "keine Fernbedienung";
+
+    clearTimeout(punktTextAus);
+    if (gewechselt) {
+      linkstate.classList.remove("ok");          // kurz lesbar machen
+      punktTextAus = setTimeout(() => {
+        linkstate.classList.add("ok");           // Text weg, Punkt bleibt
+      }, 4000);
+    } else {
+      linkstate.classList.add("ok");
+    }
+  }
+
   let hls = null;
   let channels = [];          // flach, in Anzeigereihenfolge - ALLE
   /* Was tatsaechlich in der Liste steht, in genau dieser Reihenfolge.
@@ -3012,9 +3074,11 @@
         this.retry = 0;
         clearTimeout(this.retryTimer);
         this.retryTimer = null;
-        dot.className = "on";
-        stateLabel.textContent = "mit Fernbedienung verbunden";
-        linkstate.classList.add("ok");        // Text weg, Punkt bleibt
+        /* Noch gruen zu werden waere gelogen: Diese Verbindung ist die
+           der Portalseite zum Server, nicht die einer Fernbedienung. Bis
+           der Server sagt, wie viele verbunden sind - und das tut er
+           sofort nach dem Verbinden -, steht der Punkt auf gelb. */
+        punktSetzen(null);
         // Melden, was diese Fassung kann. Der Server weiss sonst nicht, ob
         // ein Befehl hier ueberhaupt ankommt, und schickt ihn ins Leere.
         this.send({ t: "hello", actions: koennen() });
@@ -3028,7 +3092,10 @@
         else if (msg.t === "scan") scanProgress(msg);
         else if (msg.t === "dvb-scan") dvbProgress(msg);
         else if (msg.t === "channels") loadChannels();
-        else if (msg.t === "paired") Kopplung.gekoppelt(msg.remotes);
+        else if (msg.t === "paired") {
+          Kopplung.gekoppelt(msg.remotes);
+          punktSetzen(msg.remotes);
+        }
         else if (msg.t === "abgemeldet") Kopplung.zeigenWennNoetig();
         /* Jemand steht vor der Anmeldeseite und hat dort auf "PIN am
            Fernseher zeigen" getippt. Derselbe Ablauf wie nach dem
@@ -3051,7 +3118,7 @@
         this.ws = null;
         dot.className = "off";
         linkstate.classList.remove("ok");   // Stoerung: Text wieder her
-        stateLabel.textContent = "getrennt";
+        stateLabel.textContent = "Portal getrennt";
         this.scheduleRetry();
       };
     },

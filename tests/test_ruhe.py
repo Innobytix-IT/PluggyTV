@@ -358,6 +358,88 @@ pruefe("  und die Funktion heisst nicht mehr nach dem Abmelden",
        "sie wird jetzt aus zwei Anlaessen gerufen - im Kommentar darf "
        "der alte Name stehen, im Code nicht")
 
+print()
+print("Das Bild darf nicht mitten in der Sendung ausgehen (15.12.2026)")
+# Der Anwender: "Ich komme von der Arbeit und schalte auf Welt und mitten
+# im laufen stirbt das Bild und ich sehe nur schwarz."
+#
+# Der Ablauf laut Protokoll:
+#   18:16:29  PIN am Fernseher angefordert (Box war in Ruhe)
+#   18:16:40  Neue Sitzung - das Handy hat gekoppelt
+#   18:17:40  Verbindung geschlossen - das Handy wird weggelegt
+#   18:19:34  PIN-Fenster abgelaufen - zurueck in die Ruhe   <-- Bild aus
+#
+# zurueck() fragte "ist JETZT GERADE eine Fernbedienung verbunden?". Die
+# richtige Frage ist "war der Druck auf den Knopf vergeblich?" - und die
+# beantwortet pin_fenster["offen"], das beim Koppeln auf False geht.
+sv = (WURZEL / "pluggytv" / "server.py").read_text(encoding="utf-8")
+block = sv[sv.index("def zurueck("):sv.index("threading.Timer(PIN_KNOPF_FENSTER")]
+
+pruefe("zurueck() fragt, ob jemand gekoppelt hat",
+       'gekoppelt = not pin_fenster["offen"]' in block,
+       "beim Koppeln setzt der /ws-Weg pin_fenster[\"offen\"] auf False - "
+       "genau das belegt, dass der Druck nicht ins Leere ging")
+pruefe("  und schaltet nur ab, wenn BEIDES verneint ist",
+       "if jemand_da or gekoppelt:" in block,
+       "zwei Gruende abzubrechen sind besser als einer: ein schwarzer "
+       "Fernseher mitten in der Sendung ist teuer, ein Bildausgang, der "
+       "drei Minuten zu lange an bleibt, ist billig")
+pruefe("  der alte Test auf remotes bleibt daneben stehen",
+       "jemand_da = bool(remotes)" in block)
+pruefe("  und das Protokoll sagt, warum es wach blieb",
+       "Box bleibt wach" in block,
+       "sonst steht im Protokoll nichts, wenn es diesmal gutging")
+pruefe("das Abschalten nennt den Grund beim Namen",
+       "niemand hat gekoppelt" in block,
+       '"PIN-Fenster abgelaufen" allein verschweigt, warum')
+
+print()
+print("Und der gruene Punkt darf nicht luegen")
+# Derselbe Abend: "aber der gruene punkt war die ganze zeit zu sehen".
+# Er zeigte die Verbindung der PORTALSEITE zum Server - also praktisch
+# immer gruen - und schrieb daneben "mit Fernbedienung verbunden".
+js = (WURZEL / "pluggytv" / "web" / "static" / "js" / "tv.js").read_text(encoding="utf-8")
+pruefe("der Punkt wird nicht mehr blind gruen",
+       'dot.className = "on";\n        stateLabel' not in js,
+       "beim Oeffnen der eigenen Verbindung belegt nichts, dass eine "
+       "Fernbedienung da ist")
+pruefe("  es gibt drei Zustaende statt zwei",
+       'n > 0 ? "on" : "warn"' in js and 'dot.className = "off"' in js,
+       "gruen, gelb und rot - und gelb ist nicht dasselbe wie rot")
+
+print()
+print("Aber der Hinweis bleibt nicht im Bild stehen")
+# Der Anwender, eine Viertelstunde nach der ersten Fassung: "wenn ich das
+# Handy weg lege steht jetzt permanent keine Fernbedienung als
+# Dauerhinweis da. es wuerde reichen wenn da nur ein gelber punkt gezeigt
+# wird oder hoechstens nur kurz die schrift eingeblendet wird."
+#
+# Er hat recht, und zwar aus dem Grundsatz des Projekts: Ruhe im
+# Wohnzimmer. Das Handy wegzulegen ist der Normalfall, keine Stoerung.
+pruefe("die Schrift erscheint nur beim WECHSEL",
+       "const gewechselt = neuerStand !== punktStand;" in js,
+       "sonst steht sie dauerhaft im Bild - gemessen und beanstandet")
+pruefe("  und verschwindet nach vier Sekunden wieder",
+       "}, 4000);" in js and "punktTextAus" in js)
+pruefe("  ein alter Zeitgeber wird vorher abgeraeumt",
+       "clearTimeout(punktTextAus);" in js,
+       "sonst nimmt ein frueherer Lauf die gerade gezeigte Schrift weg")
+pruefe("  ohne Wechsel bleibt nur der Punkt",
+       'else {\n      linkstate.classList.add("ok");\n    }' in js,
+       "der Punkt traegt die Aussage, die Schrift ist nur die Erklaerung")
+pruefe("  unbekannt gilt als gelb, nicht als gruen",
+       "punktSetzen(null)" in js,
+       "wer nichts weiss, soll nicht Entwarnung geben")
+pruefe("  die Zahl kommt vom Server",
+       "punktSetzen(msg.remotes)" in js)
+pruefe("  und der schickt sie einer neuen Seite sofort",
+       '"t": "paired", "remotes": len(remotes)' in sv,
+       "sonst stuende der Punkt bis zur naechsten An- oder Abmeldung auf "
+       "gelb, obwohl jemand verbunden ist")
+pruefe("  getrennt heisst jetzt \"Portal getrennt\"",
+       '"Portal getrennt"' in js,
+       "ein blosses \"getrennt\" liest sich wie \"Fernbedienung weg\"")
+
 if fehler:
     print()
     for zeile in fehler:
