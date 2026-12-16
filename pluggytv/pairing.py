@@ -20,6 +20,11 @@ import subprocess
 
 log = logging.getLogger(__name__)
 
+#: Wo der Kern den Zustand der Anschluesse fuehrt. Als Name, damit die
+#: Pruefung die echte Funktion durchspielen kann statt eine Nachbildung -
+#: unter Windows gibt es dieses Verzeichnis nicht.
+SYS_NETZ = "/sys/class/net"
+
 #: Der Name, unter dem der Dienst tatsaechlich angekuendigt wurde.
 #:
 #: Nicht der gewuenschte, sondern der geglueckte: die Ankuendigung kann
@@ -36,6 +41,98 @@ def setze_namen(name: str) -> None:
 
 def name() -> str:
     return _name
+
+
+def _anschluss_unten(name: str) -> bool:
+    """Ist dieser Anschluss nachweislich unten?
+
+    WARUM DAS NOETIG WURDE (16.12.2026)
+
+    Die Box traegt seit der Proxmox-Zeit eine Bruecke vmbr0 mit der festen
+    Adresse 192.168.152.40. Steckt kein Kabel, ist sie tot - aber sie steht
+    weiter in "ip addr", und so kuendigte die Box eine Adresse an, unter der
+    sie nicht zu erreichen war. Gemessen: /api/pairing bot
+
+        ["http://192.168.152.43:5000", "http://192.168.152.40:5000"]
+
+    Wer den zweiten Eintrag nahm, wartete zwoelf Sekunden ins Leere.
+
+    NUR EIN AUSDRUECKLICHES "down" ZAEHLT
+
+    "ip ... show up" hilft hier nicht: Die Bruecke ist verwaltungsseitig oben
+    (die UP-Flagge ist gesetzt), nur betrieblich tot - <NO-CARRIER,...,UP>.
+    Gefragt ist also operstate, nicht die Flagge.
+
+    Und operstate kennt mehr als up und down. Auf dieser Box meldet lo
+    "unknown", und manche Tunnel und WLAN-Treiber tun das auch, obwohl sie
+    arbeiten. Wer alles verwirft, was nicht "up" sagt, wirft davon die
+    Haelfte weg. Darum: kein Befund ist kein Defekt.
+    """
+    if not name or "/" in name:
+        return False
+    try:
+        with open("%s/%s/operstate" % (SYS_NETZ, name),
+                  encoding="ascii") as datei:
+            return datei.read().strip() == "down"
+    except OSError:
+        return False          # keine Auskunft ist keine Anklage
+
+
+def _anschluesse_und_adressen() -> list[tuple[str, str]]:
+    """Welche Adresse sitzt auf welchem Anschluss - so wie "ip addr" es fuehrt.
+
+    Ohne das Werkzeug ``ip``, etwa unter Windows, bleibt die Liste leer; die
+    uebrigen Wege in :func:`adressen` greifen dann weiter.
+    """
+    try:
+        lauf = subprocess.run(
+            ["ip", "-4", "-o", "addr", "show", "scope", "global"],
+            capture_output=True, text=True, timeout=5.0,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if lauf.returncode != 0:
+        return []
+
+    paare: list[tuple[str, str]] = []
+    for zeile in lauf.stdout.splitlines():
+        felder = zeile.split()
+        # Aufbau: "2: vmbr0    inet 192.168.152.40/24 brd ... scope global ..."
+        if len(felder) < 4 or felder[2] != "inet":
+            continue
+        adresse = felder[3].split("/")[0]
+        if not adresse.startswith("127."):
+            paare.append((felder[1], adresse))
+    return paare
+
+
+def _tote_unter(paare: list[tuple[str, str]]) -> set[str]:
+    """Von diesen Paaren: welche Adressen sitzen nur auf toten Anschluessen?
+
+    Der Abzug am Ende ist noetig, weil dieselbe Adresse auf zwei Anschluessen
+    stehen kann. Lebt einer davon, ist die Adresse erreichbar.
+    """
+    tot: set[str] = set()
+    lebend: set[str] = set()
+    for anschluss, adresse in paare:
+        (tot if _anschluss_unten(anschluss) else lebend).add(adresse)
+    return tot - lebend
+
+
+def adressen_toter_anschluesse() -> set[str]:
+    """Adressen, unter denen diese Box nachweislich nicht zu erreichen ist.
+
+    Gebraucht, weil :func:`adressen` aus DREI Quellen schoepft und nur eine
+    davon den Anschluss kennt. Am 16.12.2026 fiel das so auf: Der Filter sass
+    in :func:`adressen_vom_system` - und bewirkte nichts, weil
+    ``/etc/hosts`` auf dieser Box
+
+        192.168.152.40 pve.fritz.box pve
+
+    sagt und ``getaddrinfo(gethostname())`` die tote Adresse gleich dreimal
+    zurueckgab. Ein Filter hilft nur dort, wo alle Quellen zusammenlaufen.
+    """
+    return _tote_unter(_anschluesse_und_adressen())
 
 
 def adressen_vom_system() -> list[str]:
@@ -60,25 +157,26 @@ def adressen_vom_system() -> list[str]:
     Windows, liefert die Funktion einfach nichts und die anderen Wege
     greifen weiter.
     """
-    try:
-        lauf = subprocess.run(
-            ["ip", "-4", "-o", "addr", "show", "scope", "global"],
-            capture_output=True, text=True, timeout=5.0,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return []
-    if lauf.returncode != 0:
-        return []
+    paare = _anschluesse_und_adressen()
+    tot = _tote_unter(paare)
 
-    gefunden: list[str] = []
-    for zeile in lauf.stdout.splitlines():
-        felder = zeile.split()
-        # Aufbau: "2: vmbr0    inet 192.168.152.40/24 brd ... scope global ..."
-        if len(felder) < 4 or felder[2] != "inet":
-            continue
-        adresse = felder[3].split("/")[0]
-        if adresse not in gefunden and not adresse.startswith("127."):
-            gefunden.append(adresse)
+    alle: list[str] = []
+    for _anschluss, adresse in paare:
+        if adresse not in alle:
+            alle.append(adresse)
+    gefunden = [a for a in alle if a not in tot]
+
+    if alle and not gefunden:
+        # Sicherheitsnetz. Irrte sich die Pruefung, bliebe sonst GAR keine
+        # Adresse uebrig - und die Kopplungsanzeige waere leer. Eine
+        # zweifelhafte Adresse anzubieten ist schlecht, keine ist schlimmer.
+        log.warning("Alle Anschluesse melden sich als unten (%s) - "
+                    "ich kuendige sie trotzdem an, sonst steht nichts da",
+                    ", ".join(alle))
+        return alle
+    if tot:
+        log.debug("Adressen toter Anschluesse weggelassen: %s",
+                  ", ".join(sorted(tot)))
     return gefunden
 
 
@@ -114,6 +212,17 @@ def adressen(port: int) -> list[str]:
                 gefunden.append(adresse)
     except socket.gaierror:
         pass
+
+    # Erst hier filtern, nicht je Quelle: der Weg ueber getaddrinfo kennt
+    # nur die Adresse, nicht den Anschluss. Siehe adressen_toter_anschluesse.
+    tot = adressen_toter_anschluesse()
+    lebende = [a for a in gefunden if a not in tot]
+    if lebende:
+        gefunden = lebende
+    elif gefunden:
+        log.warning("Keine der gefundenen Adressen sitzt auf einem lebenden "
+                    "Anschluss (%s) - ich biete sie trotzdem an",
+                    ", ".join(gefunden))
 
     return [f"http://{a}:{port}" for a in gefunden] or [f"http://localhost:{port}"]
 

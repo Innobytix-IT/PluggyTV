@@ -474,3 +474,89 @@ Und ist das Kernprotokoll nicht lesbar, sagt die Prüfung das:
 
 **Nicht geprüft ist nicht in Ordnung.** Das ist der eigentliche
 Merksatz aus diesem Tag.
+
+## Was Proxmox hinterlassen hat (16.12.2026)
+
+Die Frage kam vom Anwender: „Ich dachte, die Box ist keine Proxmox-Box
+mehr." Stimmt — gemessen:
+
+| Was | Stand |
+|---|---|
+| System | Debian GNU/Linux 12 (bookworm) |
+| Kern | `6.1.0-58-amd64`, aus `linux-image-6.1.0-58-amd64` |
+| Laufende Proxmox-Dienste | **0** |
+
+Proxmox als *System* ist weg. Was bleibt, sind Dateien, die sein
+Installationsprogramm geschrieben hat und die der Umzug nie angefasst hat:
+
+1. **Drei Pakete**, untätig installiert: `proxmox-kernel-6.8.12-43-pve-signed`,
+   die zugehörigen Kopfdateien und `proxmox-kernel-helper`. Das ist der
+   Rückfallkern, den wir absichtlich behalten haben.
+2. **Der Rechnername.** `/etc/hostname` sagt `pve`, und `/etc/hosts` sagt
+   `192.168.152.40 pve.fritz.box pve`.
+3. **Der Netzaufbau.** `/etc/network/interfaces` baut die Brücke `vmbr0`
+   mit der festen Adresse `192.168.152.40/24` über `enp1s0`.
+
+Die Box *ist* also keine Proxmox-Box — sie trägt noch Proxmox' Namensschild
+und seinen Netzaufbau.
+
+### Was daran schadete
+
+Punkt 2 und 3 zusammen führten dazu, dass die Box eine Adresse ankündigte,
+unter der sie nicht zu erreichen war. Gemessen am 16.12.2026:
+
+```
+/api/pairing  ->  ["http://192.168.152.43:5000",
+                   "http://192.168.152.40:5000"]
+
+  .43  HTTP 302 nach 0,09 s
+  .40  HTTP 000 nach 12 s Wartezeit
+```
+
+Es steckt kein Kabel in `enp1s0`, also ist die Brücke tot — aber ihre
+Adresse steht weiter in `ip addr`. Wer den zweiten Eintrag nahm, wartete
+zwölf Sekunden ins Leere. Aus derselben Wurzel stammte die Rückverfolgung
+im Protokoll: Als am 15.12. um 15:19 das WLAN kurz wegbrach, wollte
+zeroconf noch über einen Socket senden, der an die verschwundene Adresse
+gebunden war.
+
+### Die Reparatur, und zwei Fallen darin
+
+`pairing.py` lässt Adressen toter Anschlüsse jetzt weg. Zwei Dinge, die
+dabei nicht offensichtlich sind:
+
+* **`ip ... show up` hilft nicht.** Die Brücke ist verwaltungsseitig oben
+  — die `UP`-Flagge ist gesetzt —, nur betrieblich tot:
+  `<NO-CARRIER,BROADCAST,MULTICAST,UP>`. Gefragt ist `operstate`, nicht die
+  Flagge. Mein erster Vorschlag war ein Wort in der Befehlszeile; die
+  Messung hat ihn widerlegt.
+* **`operstate` kennt mehr als `up` und `down`.** Auf dieser Box meldet
+  `lo` „unknown", und manche Tunnel und WLAN-Treiber tun das auch, obwohl
+  sie arbeiten. Nur ein ausdrückliches `down` zählt.
+
+Und der Filter musste umziehen. Er saß zuerst in `adressen_vom_system()`
+und bewirkte dort **nichts**: `adressen()` schöpft aus drei Quellen, und
+die dritte ist `getaddrinfo(gethostname())` — die holte die tote Adresse
+wegen `/etc/hosts` gleich dreimal wieder herein. Ein Filter hilft nur
+dort, wo alle Quellen zusammenlaufen.
+
+> Das Sicherheitsnetz ist Absicht: Bliebe nach dem Filtern **gar keine**
+> Adresse übrig, werden die zweifelhaften trotzdem angeboten, mit einer
+> Warnung im Protokoll. Eine zweifelhafte Adresse ist schlecht, keine ist
+> schlimmer — dann steht die Kopplungsanzeige leer da.
+
+### Was offen bleibt
+
+Die Reparatur umgeht die Hinterlassenschaft, sie räumt sie nicht weg. Der
+Rechnername `pve`, der `/etc/hosts`-Eintrag und die Brücke `vmbr0` stehen
+weiter da. Das Aufräumen ist eine eigene Arbeit und berührt den Netzaufbau
+einer Box, die nur über WLAN erreichbar ist — also nichts für nebenbei.
+
+Immerhin geprüft: Der angekündigte Name hängt **nicht** am Rechnernamen.
+`discovery.py` trägt `HOSTNAME = "pluggytv"` fest ein, `pluggytv.local`
+bliebe beim Umbenennen also unberührt. Der Systemname wirkt nur an der
+einen Stelle, die jetzt gefiltert ist.
+
+> Die Reparatur gilt übrigens unabhängig von Proxmox. Eine Box beim
+> Kunden, die nie Proxmox gesehen hat, bei der jemand das Netzkabel
+> einsteckt und wieder abzieht, hatte denselben Fehler.
