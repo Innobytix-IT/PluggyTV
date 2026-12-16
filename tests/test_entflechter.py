@@ -393,6 +393,81 @@ pruefe("die Segmentlaenge bleibt kurz - sie bestimmt den Verzug",
        _ent.SEGMENT_SEKUNDEN <= 4,
        "%d s je Segment" % _ent.SEGMENT_SEKUNDEN)
 
+# --- Stirbt der Entflechter, ist nicht der Sender defekt ------------------
+#
+# 16.12.2026: Beim Serverneustart beendet _aufraeumen() den Entflechter - mit
+# Absicht. Die Portalseite ueberlebt den Neustart aber und haelt ihre alte
+# Adresse .../entflochten/index.m3u8, hinter der keine Liste mehr liegt:
+#
+#     22:05:00  Entflechter fuer Kabel Eins beendet (Server wird beendet)
+#     22:05:13  Portalseite 1 verbunden
+#     22:05:18  Kabel Eins: Wiedergabe meldet Fehler (liefert kein Bild)
+#
+# Die Seite sagte dazu "Stream defekt - Senderliste erneuern" und gab auf.
+# Beides falsch. Der Server laeuft in einer Wiederanlaufschleife: Stuerzt er
+# ab, waehrend ein entflochtener Sender laeuft, bliebe der Schirm schwarz,
+# bis jemand die Seite neu laedt. An der Wand tut das niemand.
+
+_tvjs = (WURZEL / "pluggytv" / "web" / "static" / "js" / "tv.js").read_text(
+    encoding="utf-8")
+
+pruefe("warteAufPlatz bekommt die gescheiterte Adresse",
+       "function warteAufPlatz(name, status, quelle)" in _tvjs)
+pruefe("und der Fehlerzweig reicht sie durch",
+       "warteAufPlatz(name, data.response && data.response.code, url)" in _tvjs)
+pruefe("die eigene Adresse wird am Pfad erkannt, nicht am Rechnernamen",
+       'pathname.indexOf("/entflochten/") === 0' in _tvjs)
+
+# Die Reihenfolge ist der Kern. Stuende der neue Zweig HINTER dem alten,
+# waere er toter Code - der alte kehrt bei 404 sofort zurueck.
+_neu = _tvjs.find("eigeneEntflechtung(quelle)")
+_alt = _tvjs.find('overlay(name, "Stream defekt')
+pruefe("der Box-Zweig steht VOR dem allgemeinen 404-Zweig",
+       _neu != -1 and _alt != -1 and _neu < _alt,
+       "neu bei %d, alt bei %d" % (_neu, _alt))
+
+pruefe("der neue Versuch ist begrenzt, sonst dreht es sich im Kreis",
+       "MAX_ENTFLECHTER_NEU" in _tvjs
+       and "entflechterNeu >= MAX_ENTFLECHTER_NEU" in _tvjs)
+pruefe("und der Zaehler faellt beim Senderwechsel zurueck",
+       "generation += 1;\n    entflechterNeu = 0;" in _tvjs)
+pruefe("gibt der Entflechter endgueltig nicht her, laeuft das Original",
+       "Entflechten ging nicht \\u2013 Original" in _tvjs
+       and "starte(name, roh, false)" in _tvjs)
+
+# --- Der Haken muss im Fehlerbehandler sitzen, nicht nur im 404-Zweig -----
+#
+# Der erste Anlauf sass in warteAufPlatz() und war unerreichbar: Der
+# Entflechter-Weg startet mit schonAufgeloest = true, also ist umwegVersucht
+# von Anfang an gesetzt und warteAufPlatz() wird nie gerufen. Gemessen am
+# 16.12.2026 beim echten Serverneustart:
+#
+#     + 8s   "Netzwerkfehler - Versuch 2 von 4"
+#     +16s   "Netzwerkfehler - Versuch 3 von 4"
+#     +24s   "Sender liefert kein Bild - im Prueflauf nachsehen"
+#
+# Es kommt also gar kein 404, sondern ein Netzwerkfehler - der Server ist
+# ein paar Sekunden lang nicht da.
+
+pruefe("der Haken sitzt im Fehlerbehandler selbst",
+       "if (eigeneEntflechtung(url) && entflechterNeu < MAX_ENTFLECHTER_NEU)"
+       in _tvjs)
+
+_haken = _tvjs.find("if (eigeneEntflechtung(url) &&")
+_zaehlt = _tvjs.find("versuche += 1;")
+pruefe("und zwar VOR dem Hochzaehlen der Versuche",
+       _haken != -1 and _zaehlt != -1 and _haken < _zaehlt,
+       "Haken bei %d, Zaehler bei %d" % (_haken, _zaehlt))
+
+_fatal = _tvjs.find("if (!data.fatal) return;")
+pruefe("gleich nach der Pruefung auf einen schweren Fehler",
+       _fatal != -1 and _haken > _fatal and (_haken - _fatal) < 2000,
+       "Abstand %d Zeichen" % (_haken - _fatal if _fatal != -1 else -1))
+
+pruefe("der Helfer wartet, bis der Server wieder da ist",
+       "for (let i = 0; i < 6; i += 1)" in _tvjs
+       and "setTimeout(f, 4000)" in _tvjs)
+
 if fehler:
     print()
     for zeile in fehler:

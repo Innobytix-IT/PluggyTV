@@ -423,6 +423,62 @@
    * Sichtbar wird es als Kamm an jeder bewegten Kante - der Anwender
    * bemerkte es an einem Brillenrand.
    */
+  /* Wie oft der oertliche Entflechter je Senderaufruf neu angestossen
+   * werden darf. Zweimal, dann ist Schluss: Laesst er sich gar nicht
+   * starten, ist das Original die bessere Antwort als eine Schleife -
+   * lieber Kaemme als kein Bild. */
+  const MAX_ENTFLECHTER_NEU = 2;
+  let entflechterNeu = 0;
+
+  /** Den oertlichen Entflechter neu anstossen.
+   *
+   * Gibt false zurueck, wenn das Budget aufgebraucht ist - dann soll der
+   * Aufrufer wie bisher weitermachen.
+   *
+   * WARUM HIER GEWARTET WIRD
+   *
+   * Beim Serverneustart ist der Server fuer rund neun Sekunden gar nicht
+   * da (pluggytv-start.sh wartet fuenf, dann braucht Flask seine Zeit).
+   * Ein einziger Versuch liefe also ins Leere und der Zuschauer bekaeme
+   * das verwobene Original, obwohl der Entflechter Sekunden spaeter
+   * wieder koennte. Darum wird mehrmals angeklopft, bevor aufgegeben
+   * wird - und erst dann gilt wieder: lieber Kaemme als kein Bild.
+   */
+  async function entflechterNeuAnstossen(name) {
+    if (entflechterNeu >= MAX_ENTFLECHTER_NEU) return false;
+    entflechterNeu += 1;
+    const meins = generation;
+    if (hls) { hls.destroy(); hls = null; }
+    overlay(name, "wird neu entflochten\u2026");
+
+    for (let i = 0; i < 6; i += 1) {
+      const ziel = await entflechtenAufServer(name);
+      if (meins !== generation) return true;      // inzwischen weitergeschaltet
+      if (ziel) { starte(name, ziel, true); return true; }
+      await new Promise((f) => setTimeout(f, 4000));
+      if (meins !== generation) return true;
+    }
+
+    const roh = (channels.find((c) => c.name === name) || {}).url || "";
+    if (roh) {
+      toast("Entflechten ging nicht \u2013 Original");
+      starte(name, roh, false);
+    } else {
+      overlay(name, "Entflechter startet nicht");
+    }
+    return true;
+  }
+
+  /** Gehoert diese Adresse dem oertlichen Entflechter der Box? */
+  function eigeneEntflechtung(u) {
+    if (!u) return false;
+    try {
+      return new URL(u, location.href).pathname.indexOf("/entflochten/") === 0;
+    } catch (err) {
+      return false;
+    }
+  }
+
   async function entflechtenAufServer(name) {
     try {
       const antwort = await fetch("/api/channels/entflechten", {
@@ -654,6 +710,7 @@
     }
     $("#idle").style.display = "none";
     generation += 1;
+    entflechterNeu = 0;
     current = name;
     markPlaying(name);
     store("pluggytv.lastChannel", name);
@@ -780,8 +837,45 @@
    * dann auf etwas, das nicht kommt, statt die Senderliste zu
    * erneuern.
    */
-  function warteAufPlatz(name, status) {
+  function warteAufPlatz(name, status, quelle) {
     const meins = generation;
+
+    /* Die EIGENE Adresse der Box ist weg - das ist KEIN defekter Sender.
+     *
+     * WAS AM 16.12.2026 PASSIERTE
+     *
+     * Beim Neustart des Servers beendet _aufraeumen() den Entflechter, und
+     * zwar mit Absicht. Die Portalseite ueberlebt den Neustart aber: Sie
+     * haelt ihre alte Adresse http://…/entflochten/index.m3u8, hinter der
+     * nun keine Abspielliste mehr liegt. Das Protokoll:
+     *
+     *     22:05:00  Entflechter fuer Kabel Eins beendet (Server wird beendet)
+     *     22:05:13  Portalseite 1 verbunden
+     *     22:05:18  Kabel Eins: Wiedergabe meldet Fehler (liefert kein Bild)
+     *
+     * Der Zweig unten sagte dazu "Stream defekt - Senderliste erneuern".
+     * Beides falsch: Der Sender ist in Ordnung, und eine neue Senderliste
+     * hilft dagegen nicht das Geringste. Es laeuft nur der oertliche
+     * Entflechter nicht mehr, und den kann die Seite selbst anstossen.
+     *
+     * WARUM DAS MEHR IST ALS EIN SCHOENHEITSFEHLER
+     *
+     * Der Server laeuft in einer Wiederanlaufschleife (pluggytv-start.sh).
+     * Stuerzt er ab, waehrend einer der entflochtenen Sender laeuft, kommt
+     * er binnen fuenf Sekunden zurueck - der Schirm aber bliebe schwarz,
+     * bis jemand die Seite neu laedt. An der Wand im Wohnzimmer tut das
+     * niemand.
+     *
+     * Der Entflechter kann auch ohne Neustart verschwinden: beim
+     * Senderwechsel, durch die Leerlaufwache und durch die Hoechstlaufzeit.
+     * Darum haengt die Reparatur am 404 und nicht am Neustart - so deckt
+     * sie alle vier Faelle ab.
+     */
+    if ((status === 404 || status === 410) && eigeneEntflechtung(quelle)) {
+      entflechterNeuAnstossen(name);
+      return;
+    }
+
 
     if (status === 404 || status === 410) {
       // Wortlaut vom Anwender: "404 muss als 'Stream defekt' angezeigt
@@ -962,6 +1056,41 @@
       hls.on(Hls.Events.ERROR, (evt, data) => {
         if (!data.fatal) return;
 
+        /* Die EIGENE Adresse der Box kann nicht "vom Netz" sein.
+         *
+         * WAS AM 16.12.2026 ZWEIMAL GEMESSEN WURDE
+         *
+         * Beim Serverneustart nimmt _aufraeumen() den Entflechter mit und
+         * loescht seine Segmente. Die Portalseite ueberlebt und haelt ihre
+         * alte Adresse .../entflochten/index.m3u8. Sie bekommt dann aber
+         * KEINEN 404, sondern Netzwerkfehler - der Server ist ja ein paar
+         * Sekunden lang gar nicht da. Gemessen:
+         *
+         *     + 8s   "Netzwerkfehler - Versuch 2 von 4"
+         *     +16s   "Netzwerkfehler - Versuch 3 von 4"
+         *     +24s   "Sender liefert kein Bild - im Prueflauf nachsehen"
+         *            und so blieb es, bis jemand die Seite neu lud
+         *
+         * Mein erster Anlauf sass im 404-Zweig von warteAufPlatz() und war
+         * damit unerreichbar: Der Entflechter-Weg startet mit
+         * schonAufgeloest = true, also ist umwegVersucht von Anfang an
+         * gesetzt und warteAufPlatz() wird nie gerufen.
+         *
+         * Hier sitzt es richtig, und die Begruendung ist schaerfer als eine
+         * Fehlernummer: Eine Adresse, die auf dieser Maschine selbst erzeugt
+         * wird, faellt nicht wegen des Netzes aus. Faellt sie aus, ist der
+         * Erzeuger weg - und dieselbe tote Adresse vier Mal erneut
+         * abzufragen hilft dagegen nie.
+         *
+         * Reicht das Budget nicht mehr, faellt es durch zur bisherigen
+         * Behandlung. Die endet beim Original, also bei Kaemmen statt
+         * Schwarz.
+         */
+        if (eigeneEntflechtung(url) && entflechterNeu < MAX_ENTFLECHTER_NEU) {
+          entflechterNeuAnstossen(name);
+          return;
+        }
+
         // Scheitert schon die Master-Playlist, ist Wiederholen im Browser
         // meist zwecklos. Dann lieber den Server fragen.
         const anMasterGescheitert =
@@ -977,7 +1106,7 @@
           if (hls) { hls.destroy(); hls = null; }
           // Den HTTP-Code mitgeben, falls hls.js ihn kennt: 404 und 403
           // brauchen verschiedene Antworten.
-          warteAufPlatz(name, data.response && data.response.code);
+          warteAufPlatz(name, data.response && data.response.code, url);
           return;
         }
 
