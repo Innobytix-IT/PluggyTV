@@ -30,6 +30,7 @@ Ohne Netz, ohne echtes ffmpeg: der Prozess wird nachgebaut.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 import threading
@@ -358,6 +359,39 @@ neu = ChannelStore(ort / "channels.json")
 pruefe("und es ueberlebt den Neustart",
        neu.find("RTL ZWEI").entflechten is True
        and neu.find("SAT.1").kamm_befund != "")
+
+# --- Das Fenster muss laenger sein als der Vorauspuffer -------------------
+#
+# 16.12.2026: Der Anwender pausierte und bekam nach einer halben Minute einen
+# Sprung zur Live-Kante. Gemessen an Kabel Eins: hls.js laedt im Pausezustand
+# bis zu seinen 30 Sekunden und hoert dann auf; die Box hob aber nur 16
+# Sekunden auf (8 Segmente a 2 s). Beim Fortsetzen stand der Abspieler vor
+# einem Loch von 174 Sekunden.
+#
+# Daraus die Regel: Was die Box aufhebt, muss laenger sein als das, was der
+# Abspieler vorauslaedt. Sonst endet JEDE Pause im Sprung - unabhaengig
+# davon, wie kurz sie war. Die beiden Zahlen stehen in verschiedenen
+# Dateien und in verschiedenen Sprachen; genau deshalb braucht es hier eine
+# Pruefung, die sie zusammenhaelt.
+from pluggytv import entflechter as _ent          # noqa: E402
+
+_fenster_s = _ent.SEGMENT_SEKUNDEN * _ent.FENSTER_SEGMENTE
+_tv = (WURZEL / "pluggytv" / "web" / "static" / "js" / "tv.js").read_text(
+    encoding="utf-8")
+_m = re.search(r"maxBufferLength:\s*(\d+)", _tv)
+#: Steht nichts da, gilt die Voreinstellung von hls.js - 30 Sekunden. Die
+#: wurde am 16.12.2026 auf der Box gemessen: 31,6 s Vorrat im Pausezustand.
+_puffer_s = int(_m.group(1)) if _m else 30
+
+pruefe("die Box hebt laenger auf, als der Abspieler vorauslaedt",
+       _fenster_s > _puffer_s,
+       "Fenster %d s, Vorauspuffer %d s" % (_fenster_s, _puffer_s))
+pruefe("und zwar mit Luft, nicht knapp daneben",
+       _fenster_s >= _puffer_s * 2,
+       "Fenster %d s, noetig waeren %d s" % (_fenster_s, _puffer_s * 2))
+pruefe("die Segmentlaenge bleibt kurz - sie bestimmt den Verzug",
+       _ent.SEGMENT_SEKUNDEN <= 4,
+       "%d s je Segment" % _ent.SEGMENT_SEKUNDEN)
 
 if fehler:
     print()

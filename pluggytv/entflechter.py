@@ -91,7 +91,49 @@ HOECHSTDAUER_SEKUNDEN = 6 * 3600
 #: Kante einsteigt: das kostet sechs statt zwoelf Sekunden zusaetzlichen
 #: Verzug. Die Quelle liegt ohnehin schon rund 28 s zurueck.
 SEGMENT_SEKUNDEN = 2
-FENSTER_SEGMENTE = 8
+
+#: Wie viele Segmente die Box aufhebt, bevor sie das aelteste loescht.
+#:
+#: WARUM 150 UND NICHT 8 (16.12.2026)
+#:
+#: Der Anwender: "Wenn ich Pause druecke und dann weiter schaue, spielt das
+#: Programm einige Minuten weiter und springt dann ploetzlich wieder auf das
+#: Liveprogramm." Nachgemessen an Kabel Eins, das ueber diesen Entflechter
+#: laeuft:
+#:
+#:     PAUSE bei t=2272,4    Puffer bis 2304,0  ->  31,6 s Vorrat
+#:       nach  20 s          Puffer bis 2304,0
+#:       nach 180 s          Puffer bis 2304,0   (waechst nicht mehr)
+#:     WEITER
+#:       nach  15 s          t=2288,2
+#:       nach  30 s          t=2498,4            <- gesprungen
+#:
+#: hls.js laedt im Pausezustand bis zu seinen voreingestellten 30 Sekunden
+#: und hoert dann auf. Derweil liefen 99 Segmente durch, also 198 Sekunden
+#: Sendung - aufgehoben wurden davon 16. Beim Fortsetzen schaute der
+#: Abspieler seine 32 Sekunden leer und stand dann vor einem Loch von 174
+#: Sekunden geloeschter Sendung. maxBufferHole erlaubt zwei. Also blieb nur
+#: der Satz zur Live-Kante.
+#:
+#: 150 Segmente sind fuenf Minuten. Danach laedt der Abspieler nach der
+#: Pause einfach weiter, statt vor dem Nichts zu stehen; er bleibt eben um
+#: die Pausenzeit zurueck und holt sie mit maxLiveSyncPlaybackRate = 1,05
+#: still wieder auf.
+#:
+#: WAS ES KOSTET: Gemessen 4,3 MB fuer 16 Sekunden, also rund 540 kB je
+#: Segment - fuenf Minuten sind etwa 80 MB. Auf der Box sind 89 GB frei.
+#: delete_segments deckelt den Platz weiterhin, es laeuft also nichts voll,
+#: auch nicht bei den sechs Stunden Hoechstlaufzeit.
+#:
+#: WAS ES NICHT AENDERT: Die Segmentlaenge bleibt bei zwei Sekunden und der
+#: Abspieler steigt weiter acht Segmente hinter der Kante ein. Der Verzug
+#: zur Live-Kante und die Umschaltzeit bleiben, wie sie waren. Es wird nur
+#: hinten mehr aufgehoben statt weggeworfen.
+#:
+#: Gilt fuer die neun entflochtenen Sender von 211. Bei den uebrigen
+#: bestimmt der Sender das Fenster - Welt etwa haelt drei Segmente a zehn
+#: Sekunden, also dreissig, und daran kann hier niemand etwas aendern.
+FENSTER_SEGMENTE = 150
 
 #: Ab welchem Anteil verwobener Bilder ein Sender als verwoben gilt.
 KAMM_ANTEIL = 0.5
