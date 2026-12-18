@@ -126,8 +126,58 @@ aufloesung_richten() {
   done
 }
 
-# Einmal sofort, damit das Bild steht, bevor der Browser kommt - sonst
-# oeffnet er sich auf der Notaufloesung und bleibt zu klein.
+# --- Notaufloesung --------------------------------------------------------
+#
+# Der dritte Fall, am 18.12.2026 erlebt - und der erste, den diese Wache
+# ueberhaupt nicht sah. Ihr Protokoll blieb an jenem Abend leer, waehrend
+# der Fernseher dunkel war; der letzte Eintrag stammte vom 15.12.
+#
+#     Screen 0: minimum 320 x 200, current 320 x 240, maximum 16384 x 16384
+#     DisplayPort-0 connected primary 320x240+0+0 ... 575mm x 323mm
+#        1920x1080  60.00 +     <- der Fernseher kann es und will es
+#        1280x720   60.00       <- und KEINE Zeile traegt einen Stern
+#
+# Warum alle drei Fuehler schwiegen:
+#
+#   AUS_UND_DRAN         die Zeile trug mit "320x240+0+0" eine Geometrie
+#   FALSCHE_AUFLOESUNG   320x240 steht gar nicht in der Liste, also gibt es
+#                        nirgends einen Stern - "aktiv" blieb leer, und die
+#                        Bedingung aktiv != gut verglich nichts mit nichts
+#   monitor_ist_aus      DPMS stand brav auf "On"
+#
+# Deshalb hier die einfachste aller Fragen, die keiner gestellt hat: Ist
+# die laufende Aufloesung ueberhaupt plausibel? Kein Fernseher und kein
+# Monitor dieser Box laeuft unter 640x480. Was darunter steht, ist die
+# Notaufloesung des X-Servers und nie gewollt.
+NOT_BREIT=640
+NOT_HOCH=480
+
+schirmgroesse() {
+  xrandr --query 2>/dev/null \
+    | sed -n 's/^Screen .*current \([0-9]*\) x \([0-9]*\).*/\1 \2/p' | head -1
+}
+
+notaufloesung_steht() {
+  set -- $(schirmgroesse)
+  [ $# -eq 2 ] || return 1
+  [ "$1" -lt "$NOT_BREIT" ] || [ "$2" -lt "$NOT_HOCH" ]
+}
+
+# WARUM MIT RUECKZUG UND NICHT ALLE ZEHN SEKUNDEN
+#
+# Jedes "--auto" baut die DisplayPort-Verbindung neu auf. Traegt sie nicht,
+# ist Wiederholung im Sekundentakt kein Heilmittel, sondern das Gift: Am
+# 18.12.2026 hat genau so ein erzwungener zweiter Versuch erst die
+# Verbindung und dann das Befehlswerk der Grafikkarte aufgehaengt -
+# "atombios stuck in loop for more than 5secs aborting". Danach half nur
+# noch ein Kaltstart der ganzen Box.
+#
+# Also: fuenf Versuche mit wachsendem Abstand (10, 40, 90, 160, 250
+# Sekunden - zusammen gut neun Minuten), dann Schluss. Wer aufhoert zu
+# schalten, schreibt wenigstens eine Zeile, an der man es sieht. Kommt die
+# Aufloesung von selbst zurueck, faengt der Zaehler wieder bei null an.
+NOT_VERSUCHE_MAX=5
+
 # --- Ruhe ---------------------------------------------------------------
 #
 # Liegt diese Markierung, laesst die Wache den Bildschirm in Ruhe. Ohne
@@ -209,10 +259,42 @@ bild_anpassen
 
 [ "${1:-}" = "--einmal" ] && exit 0
 
+not_versuche=0
+not_naechster=0
+not_aufgegeben=0
+
 while true; do
   if ! ruhe_gilt; then
     bildschirm_einschalten
     aufloesung_richten
+
+    if notaufloesung_steht; then
+      jetzt=$(date +%s)
+      if [ "$not_versuche" -ge "$NOT_VERSUCHE_MAX" ]; then
+        if [ "$not_aufgegeben" = 0 ]; then
+          echo "$(date "+%F %T") Notaufloesung $(schirmgroesse | tr " " x) haelt sich nach $NOT_VERSUCHE_MAX Versuchen - ich schalte nicht weiter. Hier hilft nur ein Neustart der Box." \
+            >> "$HOME/bildschirm.log"
+          not_aufgegeben=1
+        fi
+      elif [ "$jetzt" -ge "$not_naechster" ]; then
+        not_versuche=$((not_versuche + 1))
+        warte=$((10 * not_versuche * not_versuche))
+        [ "$warte" -gt 600 ] && warte=600
+        not_naechster=$((jetzt + warte))
+        echo "$(date "+%F %T") Schirm steht auf $(schirmgroesse | tr " " x) statt auf einer Fernsehaufloesung - Versuch $not_versuche, naechster fruehestens in ${warte}s" \
+          >> "$HOME/bildschirm.log"
+        for ausgang in $(xrandr --query 2>/dev/null | awk "$ALLE_DRAN"); do
+          xrandr --output "$ausgang" --auto >> "$HOME/bildschirm.log" 2>&1
+        done
+        bild_anpassen
+      fi
+    elif [ "$not_versuche" != 0 ]; then
+      echo "$(date "+%F %T") Aufloesung wieder in Ordnung ($(schirmgroesse | tr " " x)) - Zaehler zurueck" \
+        >> "$HOME/bildschirm.log"
+      not_versuche=0
+      not_naechster=0
+      not_aufgegeben=0
+    fi
     # Jeden Durchgang neu behaupten: Etwas kann DPMS wieder
     # eingeschaltet haben - genau das ist am 12.12.2026 passiert.
     if monitor_ist_aus; then

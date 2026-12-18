@@ -2211,6 +2211,42 @@ def create_app(config: Config,
             if jetzt == zuletzt:
                 continue
             zuletzt = jetzt
+
+            # WAR ICH DAS SELBST?
+            #
+            # Diese Frage hat hier bis zum 18.12.2026 gefehlt, und sie hat
+            # dem Anwender an jenem Abend den Fernsehabend gekostet.
+            #
+            # Die Wache konnte ihr eigenes Haus nicht von draussen
+            # unterscheiden. Entfernte der Einschaltknopf die Markierung,
+            # sah sie fuenf Sekunden spaeter "der Zustand ist auf aus
+            # gefallen" und schaltete pflichtschuldig nach - ein zweites
+            # Mal, auf einen Ausgang, der schon eingeschaltet war. Im
+            # Protokoll stand das bei JEDEM der 15 Weckvorgaenge:
+            #
+            #     21:59:00  Ruhe beendet: 1 Bildausgang eingeschaltet
+            #     21:59:02  Ruhezustand von aussen geaendert: aus
+            #     21:59:02  Ruhe beendet: 1 Bildausgang eingeschaltet
+            #
+            # Jedes "--auto" baut die DisplayPort-Verbindung neu auf.
+            # Vierzehn Mal ging das gut, beim fuenfzehnten traf der zweite
+            # Aufruf die Verbindung mitten im Aushandeln:
+            #
+            #     [drm:radeon_dp_link_train] *ERROR* clock recovery failed
+            #
+            # Danach stand der Ausgang auf 320x240 - die Notaufloesung des
+            # X-Servers -, der Fernseher meldete "kein Signal", und weil
+            # die Kopplungs-PIN auf eben diesem Fernseher steht, kam auch
+            # die Fernbedienung nicht mehr herein. Von aussen sah es aus,
+            # als liesse sich die Box nicht mehr einschalten.
+            #
+            # Die Seite erfaehrt den neuen Stand weiterhin - darum geht es
+            # dieser Wache ja in erster Linie. Nur geschaltet wird nicht
+            # mehr, wenn der Server selbst der Urheber war.
+            if ruhe_modul.selbst_geschaltet(jetzt):
+                tv.broadcast({"t": "ruhe-stand", "on": jetzt})
+                continue
+
             log.info("Ruhezustand von aussen geaendert: %s",
                      "ein" if jetzt else "aus")
             if not jetzt:

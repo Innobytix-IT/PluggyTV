@@ -440,6 +440,213 @@ pruefe("  getrennt heisst jetzt \"Portal getrennt\"",
        '"Portal getrennt"' in js,
        "ein blosses \"getrennt\" liest sich wie \"Fernbedienung weg\"")
 
+# --- 10. Das Bild, das nie kam (18.12.2026) ----------------------------
+#
+# Der Anwender abends: "warum laesst die box sich nicht mehr ueber die
+# fernbediung einschalten ?" - und das Protokoll sagte das Gegenteil:
+#
+#     21:59:00  Ruhe beendet: 1 Bildausgang/-aenge eingeschaltet
+#     21:59:00  PIN am Fernseher angefordert (Box war in Ruhe)
+#     21:59:02  Ruhezustand von aussen geaendert: aus
+#     21:59:02  Ruhe beendet: 1 Bildausgang/-aenge eingeschaltet
+#     21:59:12  Falsche PIN von 192.168.152.26 - noch 4 Versuche
+#
+# Die Box hatte eingeschaltet, zweimal sogar. Nur kam kein Bild: der zweite
+# Aufruf traf die DisplayPort-Verbindung mitten im Aushandeln.
+#
+#     [drm:radeon_dp_link_train] *ERROR* clock recovery failed
+#     DisplayPort-0 connected primary 320x240+0+0 ... 575mm x 323mm
+#
+# 320x240 ist die Notaufloesung des X-Servers. Der Fernseher meldete "kein
+# Signal" - und weil die Kopplungs-PIN auf eben diesem Fernseher steht,
+# kam auch die Fernbedienung nicht mehr herein.
+#
+# Gezaehlt wurde hinterher: 30 Mal "Ruhe beendet", davon 15 mit
+# "von aussen geaendert: aus" davor. Also JEDER Weckvorgang doppelt.
+print()
+print("--- Kam wirklich ein Bild? ---")
+ruhe.WARTE_AUF_BILD = 0
+
+# Abschnitt 5 hat die echten Funktionen zurueckgestellt, weil die
+# Abschnitte danach nur Quelltext lesen. Hier wird wieder geschaltet, also
+# brauchen wir die Attrappen zurueck - sonst meldet jede Pruefung bloss
+# "xrandr fehlt" und beweist nichts.
+ruhe.shutil.which = lambda name: "/erfunden/" + name
+os.environ["DISPLAY"] = ":0"
+
+SCHIRM_GUT = XRANDR_QUERY
+SCHIRM_NOT = """Screen 0: minimum 320 x 200, current 320 x 240, maximum 16384 x 16384
+DisplayPort-0 connected primary 320x240+0+0 (normal left inverted right x axis y axis) 575mm x 323mm
+   1920x1080     60.00 +  50.00
+   1280x720      60.00
+HDMI-A-0 disconnected (normal left inverted right x axis y axis)
+"""
+SCHIRM_OHNE_STERN = """Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384
+DisplayPort-0 connected primary 1920x1080+0+0 (normal) 575mm x 323mm
+   1920x1080     60.00 +  50.00
+"""
+SCHIRM_720 = """Screen 0: minimum 320 x 200, current 1280 x 720, maximum 16384 x 16384
+DisplayPort-0 connected primary 1280x720+0+0 (normal) 886mm x 498mm
+   1280x720      60.00*+
+"""
+
+
+def mit_schirm(text: str):
+    """Eine xrandr-Attrappe, die genau diese Ausgabe liefert."""
+    def laeuft(befehl, **_k):
+        befehle.append(list(befehl))
+        if befehl[:2] == ["xrandr", "--query"]:
+            return Lauf(0, text)
+        return Lauf(0, "", "")
+    return laeuft
+
+
+ruhe.subprocess.run = mit_schirm(SCHIRM_GUT)
+steht, grund = ruhe.bild_steht()
+pruefe("ein laufendes 1920x1080 gilt als Bild", steht is True, grund)
+
+ruhe.subprocess.run = mit_schirm(SCHIRM_720)
+steht, grund = ruhe.bild_steht()
+pruefe("  ein 720p-Fernseher auch", steht is True, grund)
+
+ruhe.subprocess.run = mit_schirm(SCHIRM_NOT)
+steht, grund = ruhe.bild_steht()
+pruefe("DIE NOTAUFLOESUNG VOM 18.12. WIRD ERKANNT", steht is False, grund)
+pruefe("  und die Begruendung nennt die Masse", "320x240" in grund, grund)
+
+ruhe.subprocess.run = mit_schirm(SCHIRM_OHNE_STERN)
+steht, grund = ruhe.bild_steht()
+pruefe("ohne laufenden Modus gilt es nicht als Bild", steht is False, grund)
+pruefe("  und es steht da, welcher Ausgang gemeint ist",
+       "DisplayPort-0" in grund, grund)
+
+
+def wirft(befehl, **_k):
+    raise OSError("Verbindung haengt")
+
+
+ruhe.subprocess.run = wirft
+steht, grund = ruhe.bild_steht()
+pruefe("ein haengender X-Server ist KEINE Entwarnung", steht is False, grund)
+
+
+# --- 11. War ich das selbst? -------------------------------------------
+print()
+print("--- Der eigene Vermerk ---")
+ruhe._eigener_stand = None
+pruefe("frisch gestartet war nichts der Server selbst",
+       ruhe.selbst_geschaltet(False) is False)
+pruefe("  und eingeschaltet auch nicht",
+       ruhe.selbst_geschaltet(True) is False)
+
+ruhe._eigener_stand = (False, time.time())
+pruefe("gerade selbst geweckt - das war ich",
+       ruhe.selbst_geschaltet(False) is True)
+pruefe("  der andere Zustand aber nicht",
+       ruhe.selbst_geschaltet(True) is False)
+
+# OHNE ZEITSTEMPEL VERALTET DER VERMERK: Setzt der Server morgens auf
+# "wach" und raeumt abends jemand die Markierung von Hand weg, passt der
+# alte Stand rein zufaellig wieder - und die Wache hielte eine fremde
+# Aenderung fuer ihr eigenes Werk. Also derselbe Fehler, nur andersherum.
+ruhe._eigener_stand = (False, time.time() - 3600)
+pruefe("EIN ALTER VERMERK GILT NICHT MEHR",
+       ruhe.selbst_geschaltet(False) is False)
+pruefe("  die Frist steht als Zahl im Quelltext",
+       ruhe.VERMERK_GILT >= 10.0, str(ruhe.VERMERK_GILT))
+pruefe("  und ist laenger als der Takt der Ruhewache (5 s)",
+       ruhe.VERMERK_GILT > 5.0, str(ruhe.VERMERK_GILT))
+
+
+# --- 12. Zweimal einschalten darf die Leitung nicht kosten -------------
+print()
+print("--- Einschalten, was schon an ist ---")
+ruhe._eigener_stand = None
+ruhe.MARKE.unlink(missing_ok=True)
+befehle.clear()
+ruhe.subprocess.run = mit_schirm(SCHIRM_GUT)
+gelungen, meldung = ruhe.setzen(False)
+pruefe("es gilt als gelungen", gelungen is True, meldung)
+pruefe("DIE LEITUNG WIRD NICHT ANGERUEHRT",
+       not any("--auto" in b for b in befehle), repr(befehle))
+pruefe("  und die Meldung sagt, warum", "steht schon" in meldung, meldung)
+
+# Mit Markierung ist es ein echter Weckvorgang - da MUSS geschaltet werden.
+ruhe.MARKE.write_text("x", encoding="utf-8")
+befehle.clear()
+gelungen, meldung = ruhe.setzen(False)
+pruefe("aus der Ruhe heraus wird sehr wohl geschaltet",
+       any("--auto" in b for b in befehle), repr(befehle))
+pruefe("  und die Markierung ist weg", not ruhe.MARKE.exists())
+
+
+# --- 13. Kam kein Bild, wird es gesagt - nicht gefeiert ----------------
+print()
+print("--- Eingeschaltet, aber dunkel ---")
+ruhe.MARKE.write_text("x", encoding="utf-8")
+befehle.clear()
+ruhe.subprocess.run = mit_schirm(SCHIRM_NOT)
+gelungen, meldung = ruhe.setzen(False)
+pruefe("die Markierung ist trotzdem weg - die Wache darf wieder",
+       not ruhe.MARKE.exists())
+pruefe("ES WIRD KEIN ERFOLG GEMELDET, DER KEINER IST",
+       "ohne Bild" in meldung, meldung)
+pruefe("  die Notaufloesung steht in der Meldung",
+       "320x240" in meldung, meldung)
+# NICHT sofort noch einmal schalten: genau diese Wiederholung hat am
+# 18.12. erst die Verbindung und dann das Befehlswerk der Karte
+# aufgehaengt ("atombios stuck in loop"). Die Bildschirmwache sieht alle
+# zehn Sekunden nach - mit Abstand, nicht im Nacken des ersten Versuchs.
+pruefe("UND NICHT GLEICH NOCH EINMAL GESCHALTET",
+       len([b for b in befehle if "--auto" in b]) == 1, repr(befehle))
+
+
+# --- 14. Die Ruhewache kennt ihr eigenes Haus --------------------------
+print()
+print("--- Die Ruhewache in server.py ---")
+_srv = (WURZEL / "pluggytv" / "server.py").read_text(encoding="utf-8")
+pruefe("sie fragt, ob der Server selbst der Urheber war",
+       "ruhe_modul.selbst_geschaltet(jetzt)" in _srv)
+_frage = _srv.find("if ruhe_modul.selbst_geschaltet(jetzt):")
+_nach = _srv.find("ruhe_modul.setzen(False)", _frage)
+pruefe("  und zwar VOR dem Nachschalten", 0 < _frage < _nach,
+       "Frage %d, Nachschalten %d" % (_frage, _nach))
+pruefe("  bei eigener Aenderung wird nichts geschaltet",
+       "continue" in _srv[_frage:_frage + 400])
+pruefe("  die Seite erfaehrt den Stand trotzdem",
+       "ruhe-stand" in _srv[_frage:_frage + 400])
+pruefe("  und der Grund steht daneben",
+       "clock recovery failed" in _srv)
+
+
+# --- 15. Der blinde Fleck der Bildwache --------------------------------
+print()
+print("--- Die Bildwache sieht die Notaufloesung ---")
+_wache = (WURZEL / "box" / "pluggytv-bildwache.sh").read_text(encoding="utf-8")
+pruefe("sie fragt nach der Groesse des Bildspeichers",
+       "schirmgroesse()" in _wache)
+pruefe("  und kennt eine Untergrenze", "NOT_BREIT=" in _wache
+       and "NOT_HOCH=" in _wache)
+pruefe("  die Untergrenze liegt bei 640x480",
+       "NOT_BREIT=640" in _wache and "NOT_HOCH=480" in _wache)
+pruefe("  dieselbe Zahl wie in ruhe.py",
+       ruhe.NOTAUFLOESUNG == (640, 480), str(ruhe.NOTAUFLOESUNG))
+
+# MIT RUECKZUG, NICHT ALLE ZEHN SEKUNDEN: Traegt die Verbindung nicht, ist
+# Wiederholung im Sekundentakt kein Heilmittel, sondern das Gift.
+pruefe("SIE HAEMMERT NICHT - der Abstand waechst",
+       "not_naechster" in _wache and "warte=$((10 * not_versuche"
+       in _wache)
+pruefe("  und irgendwann hoert sie auf", "NOT_VERSUCHE_MAX" in _wache)
+pruefe("  das Aufhoeren steht im Protokoll",
+       "ich schalte nicht weiter" in _wache)
+pruefe("  kommt das Bild zurueck, faengt sie wieder bei null an",
+       "not_versuche=0" in _wache and "wieder in Ordnung" in _wache)
+pruefe("  warum sie frueher blind war, steht daneben",
+       "atombios stuck" in _wache and "keine Zeile traegt einen Stern"
+       in _wache or "KEINE Zeile traegt einen Stern" in _wache)
+
+
 if fehler:
     print()
     for zeile in fehler:
