@@ -128,6 +128,51 @@ widevine     True
 system       com.widevine.alpha
 ```
 
+### `pin-zeitgeber-probe.sh`
+
+Weist am laufenden Gerät nach, dass **nur der jüngste Druck** auf „PIN am
+Fernseher zeigen" die Box wieder schlafen legen darf.
+
+```bash
+werkzeuge/pin-zeitgeber-probe.sh     # auf der Box, als root
+```
+
+> **Der Fernseher wird dabei minutenlang dunkel.** Die Probe legt die Box
+> absichtlich schlafen und wartet zwei volle PIN-Fenster ab, also gut vier
+> Minuten. Vorher nachsehen, ob jemand zusieht.
+
+Am 18.12.2026 ging mitten im Koppeln das Bild aus:
+
+```
+22:57:21  PIN am Fernseher angefordert (Box war wach)
+22:58:56  PIN am Fernseher angefordert (Box war in Ruhe)
+23:00:26  PIN-Fenster abgelaufen, niemand hat gekoppelt - zurück in die Ruhe
+```
+
+23:00:26 ist 22:57:21 + 185 s — der Zeitgeber des **ersten** Drucks, während
+das Fenster des zweiten noch lief. Statt 185 Sekunden blieben 90 zum
+Ablesen. Jeder Druck startet seinen eigenen Zeitgeber, die Merkstellen sind
+aber allen gemeinsam; ein alter Zeitgeber urteilte nach dem Zustand eines
+neueren. Dorthin kommt jeder, der sich vertippt und für eine frische PIN
+noch einmal drückt. Seither trägt jeder Druck eine laufende Nummer, die er
+seinem Zeitgeber mitgibt — siehe `zurueck()` in `pluggytv/server.py` und die
+Prüfungen in `tests/test_ruhe.py`.
+
+Die Probe spielt genau diesen Ablauf nach und besteht nur, wenn der
+überholte Zeitgeber `ist ueberholt` ins Protokoll schreibt **und** die Box
+wach bleibt. Zwei Entwurfsentscheidungen darin sind es wert, gelesen zu
+werden:
+
+* **Fenster und Sperre holt sie beim Server**, aus `seconds` der Antwort
+  und aus `retry_in` einer absichtlich abgewiesenen zweiten Anfrage.
+  Festverdrahtet würde sie nach einer Änderung von `PIN_KNOPF_FENSTER` zu
+  früh nachsehen und „bestanden" melden, ohne dass ein Zeitgeber überhaupt
+  fällig war — der gefährlichste Fehlschlag ist der, der grün aussieht.
+* **Sie weigert sich, wenn die Box schon in Ruhe ist.** Dann hat jemand den
+  Fernseher mit Absicht ausgeschaltet, und die Probe macht ihn am Ende
+  wieder an — diese Entscheidung gehört ihr nicht. Beim Abbruch mit Strg-C
+  holt sie das Bild ebenfalls zurück.
+
 ### `pin-zeigen.py` — überholt
 
 Zeigt die Kopplungs-PIN groß auf dem Fernsehbild und blendet sie aus,
