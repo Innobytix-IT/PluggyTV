@@ -14,12 +14,28 @@
 # klont. Bewusst nur diese Muster: eine Regel ueber das ganze Lager
 # wuerde beim naechsten Auschecken 27 Dateien umschreiben, ohne dass es
 # irgendwo hilft.
+#
+# ZWEI DATEIEN STEHEN MIT VOLLEM NAMEN DA, weil sie keine Endung haben,
+# an der ein Muster greifen koennte - und beide legt box/einrichten.sh
+# auf der Box ab: xinitrc als ~/.xinitrc, logrotate-pluggytv als
+# /etc/logrotate.d/pluggytv. Wer eine endungslose Datei dazunimmt, die
+# dort abgelegt wird, muss sie hier eintragen; "git check-attr eol --
+# <pfad>" sagt, ob eine Regel greift. Am 19.12.2026 standen von elf
+# abgelegten Dateien zwei auf "unspecified": diese hier - sie ist jetzt
+# eingetragen - und chrome-richtlinie/pluggytv.json, die ohne Regel
+# bleibt, weil ein JSON-Leser CRLF als Leerraum ueberliest.
+#
+# Was logrotate mit einer CRLF-Regeldatei genau meldet, ist nicht
+# gemessen. Der Fall soll gar nicht erst entstehen: wird die Regel nicht
+# gelesen, waechst pluggytv.log ungebremst, und das faellt erst auf,
+# wenn die Platte voll ist.
 
 *.sh         text eol=lf
 *.service    text eol=lf
 *.rules      text eol=lf
 *.conf       text eol=lf
 box/xinitrc  text eol=lf
+box/logrotate-pluggytv  text eol=lf
 
 # Nie anfassen.
 *.png  binary
