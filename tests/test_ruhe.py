@@ -394,6 +394,55 @@ pruefe("das Abschalten nennt den Grund beim Namen",
        '"PIN-Fenster abgelaufen" allein verschweigt, warum')
 
 print()
+print("Und nur der juengste Druck darf abschalten (18.12.2026)")
+# Dieselbe Strafe, anderer Weg hinein. Jeder Druck startet seinen eigenen
+# Zeitgeber, die Merkstellen oben sind aber allen gemeinsam - ein
+# Zeitgeber aus einem FRUEHEREN Druck urteilte deshalb nach dem Zustand
+# eines SPAETEREN. Aus dem Protokoll des Abends:
+#
+#   22:57:21  PIN am Fernseher angefordert (Box war wach)      <-- Zeitgeber A
+#   22:58:56  PIN am Fernseher angefordert (Box war in Ruhe)
+#   23:00:26  PIN-Fenster abgelaufen, niemand hat gekoppelt - zurueck
+#
+# 23:00:26 ist 22:57:21 + 185 s, also Zeitgeber A. Er schaltete ab, obwohl
+# das Fenster des zweiten Drucks noch bis 23:02 lief: 90 statt 185
+# Sekunden zum Ablesen. Dahin kommt jeder, der sich vertippt ("Falsche
+# PIN ... noch 4 Versuche") und fuer eine frische noch einmal drueckt -
+# der alte Zeitgeber nimmt ihm mitten im Koppeln das Bild.
+knopf = _re.search(r'@app\.post\("/api/pin-am-fernseher"\)(.*?)\n    @app\.',
+                   sv, _re.S).group(1)
+
+pruefe("die Merkstelle fuer die Nummer ist von Anfang an da",
+       '"druck": 0' in sv,
+       "pin_knopf braucht sie schon beim ERSTEN Druck - sonst endet der "
+       "Knopf im KeyError, und der Ausgesperrte bekommt einen Fehler "
+       "statt einer PIN")
+pruefe("jeder Druck zaehlt sie hoch",
+       'pin_knopf["druck"] = pin_knopf["druck"] + 1' in knopf)
+pruefe("  und gibt sie SEINEM Zeitgeber mit",
+       "args=(druck,)" in knopf,
+       "ohne sie kann der Zeitgeber nicht wissen, zu welchem Druck er "
+       "gehoert")
+pruefe("zurueck() nimmt sie entgegen",
+       "def zurueck(druck" in knopf)
+pruefe("  und tut nichts mehr, wenn sie ueberholt ist",
+       'if druck != pin_knopf["druck"]:' in block,
+       "ein Zeitgeber von vorhin darf nicht ueber den Druck von jetzt "
+       "urteilen")
+_wache = block.find('if druck != pin_knopf["druck"]:')
+_erste = block.find('if not pin_knopf["weckte"]:')
+pruefe("  und zwar VOR den Bedingungen vom 15.12.",
+       0 <= _wache < _erste,
+       "die Bedingungen darunter sind richtig - sie duerfen nur nicht vom "
+       "falschen Zeitgeber gestellt werden; steht die Wache dahinter, "
+       "liest sie bereits fremde Merkstellen")
+pruefe("  das Verfallen steht im Protokoll",
+       "log." in block[_wache:block.find("return", _wache)],
+       "am 18.12. war das Protokoll der einzige Zeuge - ein Zeitgeber, "
+       "der stumm nichts tut, ist nicht zu unterscheiden von einem, den "
+       "es nie gab")
+
+print()
 print("Und der gruene Punkt darf nicht luegen")
 # Derselbe Abend: "aber der gruene punkt war die ganze zeit zu sehen".
 # Er zeigte die Verbindung der PORTALSEITE zum Server - also praktisch

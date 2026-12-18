@@ -487,7 +487,10 @@ def create_app(config: Config,
     #: Angreifer, denn zu sehen bekommt der nichts.
     PIN_KNOPF_SPERRE = 20
 
-    pin_knopf = {"zuletzt": 0.0, "weckte": False}
+    #: "druck" ist die laufende Nummer des Knopfdrucks. Sie muss sein,
+    #: weil jeder Druck einen eigenen Zeitgeber startet, "weckte" aber
+    #: allen gemeinsam ist - siehe zurueck().
+    pin_knopf = {"zuletzt": 0.0, "weckte": False, "druck": 0}
 
     def _broadcast_all(payload: dict) -> None:
         """An Handys UND Portalseiten schicken.
@@ -1408,13 +1411,21 @@ def create_app(config: Config,
             _broadcast_all({"t": "ruhe-stand", "on": False})
         pin_knopf["weckte"] = schlief
 
+        # Dieser Druck bekommt eine Nummer. Ab hier ist er der juengste,
+        # und nur der juengste darf abschalten - siehe zurueck().
+        druck = pin_knopf["druck"] = pin_knopf["druck"] + 1
+
         # Die Portalseite fragt von sich aus nur nach, solange die
         # Anzeige offen ist - im Ruhezustand also gar nicht. Sie muss
         # also angestossen werden.
         tv.broadcast({"t": "pin-zeigen"})
 
-        def zurueck():
+        def zurueck(druck: int) -> None:
             """Zurueck in die Ruhe - aber nur, wenn der Druck ins Leere ging.
+
+            druck: die Nummer des Knopfdrucks, der diesen Zeitgeber
+            gestartet hat. Stimmt sie nicht mehr, war jemand seither
+            wieder am Knopf und dieser Zeitgeber ist ueberholt.
 
             WAS AM 15.12.2026 PASSIERTE
 
@@ -1439,7 +1450,40 @@ def create_app(config: Config,
             Zwei Gruende, abzubrechen, sind besser als einer; ein
             schwarzer Fernseher mitten in der Sendung ist teuer, ein
             Bildausgang, der drei Minuten zu lange an bleibt, ist billig.
+
+            WAS AM 18.12.2026 PASSIERTE
+
+            Dieselbe Strafe, anderer Weg hinein. Jeder Druck startet
+            einen eigenen Zeitgeber, die Merkstellen oben sind aber allen
+            gemeinsam. Ein Zeitgeber aus einem FRUEHEREN Druck urteilte
+            deshalb nach dem Zustand eines SPAETEREN:
+
+                22:57:21  PIN angefordert (Box war wach)
+                22:58:56  PIN angefordert (Box war in Ruhe)
+                23:00:26  PIN-Fenster abgelaufen - zurueck in die Ruhe
+
+            23:00:26 ist 22:57:21 + 185 s, also der Zeitgeber des ERSTEN
+            Drucks. Er schaltete ab, obwohl das Fenster des zweiten noch
+            bis 23:02 lief: statt 185 Sekunden blieben 90 zum Ablesen.
+
+            Genau dahin fuehrt der haeufigste Fall - jemand vertippt sich
+            ("Falsche PIN ... noch 4 Versuche") und drueckt fuer eine
+            frische noch einmal. Der alte Zeitgeber nimmt ihm dann mitten
+            im Koppeln das Bild.
+
+            Darum traegt jeder Druck eine Nummer und gibt sie seinem
+            Zeitgeber mit. Nur der juengste Druck entscheidet; ein
+            ueberholter Zeitgeber tut gar nichts mehr. Die Bedingungen
+            darunter bleiben davon unberuehrt - sie sind richtig, nur hat
+            sie der falsche Zeitgeber gestellt.
             """
+            if druck != pin_knopf["druck"]:
+                # Nicht abschalten und auch sonst nichts: ueber diesen
+                # Zustand urteilt der Zeitgeber des juengsten Drucks.
+                log.info("Zeitgeber von PIN-Druck %d ist ueberholt "
+                         "(inzwischen %d) - er tut nichts",
+                         druck, pin_knopf["druck"])
+                return
             if not pin_knopf["weckte"]:
                 return
             with remotes_lock:
@@ -1458,9 +1502,9 @@ def create_app(config: Config,
             log.info("PIN-Fenster abgelaufen, niemand hat gekoppelt "
                      "- zurueck in die Ruhe")
 
-        threading.Timer(PIN_KNOPF_FENSTER + 5, zurueck).start()
-        log.info("PIN am Fernseher angefordert (Box war %s)",
-                 "in Ruhe" if schlief else "wach")
+        threading.Timer(PIN_KNOPF_FENSTER + 5, zurueck, args=(druck,)).start()
+        log.info("PIN am Fernseher angefordert (Druck %d, Box war %s)",
+                 druck, "in Ruhe" if schlief else "wach")
         return flask.jsonify(ok=True, seconds=PIN_KNOPF_FENSTER,
                              woke=schlief)
 
