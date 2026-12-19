@@ -220,9 +220,37 @@ pruefe("Links und Rechts blaettern dort den Tag",
        "tagWaehlen" in seitwaerts, seitwaerts[:300])
 
 markieren = ausschnitt(TV_JS, "    markieren(mitBlick = true) {",
-                       "    /** Den Rahmen in die Reiterleiste")
+                       "    /** Den gewaehlten Block in den Blick holen.")
 pruefe("im Raster leuchtet dann kein zweiter Rahmen",
        "if (this.imReiter) return;" in markieren, markieren[:400])
+
+print()
+print("--- Der Rahmen verschwindet nicht hinter der Senderliste ---")
+# Die Namensspalte klebt mit position:sticky am linken Rand und liegt mit
+# z-index 1 ueber der Zeitspur. scrollIntoView weiss davon nichts und schiebt
+# den Block dahinter. Am 19.12.2026 vom Anwender gemeldet: beim Zurueckgehen
+# "springt dierekt auf die Senderliste auf der linkenseite".
+pruefe("die Namensspalte klebt tatsaechlich",
+       "position: sticky; left: 0;" in ausschnitt(TV_CSS, ".gname {", "}"),
+       ausschnitt(TV_CSS, ".gname {", "}"))
+blick = ausschnitt(TV_JS, "    inDenBlick(block) {", "    /** Waagerecht, also")
+pruefe("es gibt ueberhaupt ein eigenes Hereinholen", bool(blick), "")
+pruefe("scrollIntoView wird dafuer nicht mehr benutzt",
+       "scrollIntoView" not in blick, blick[:300])
+pruefe("die verdeckte Breite wird am Element gemessen",
+       "name.offsetWidth" in blick, blick[:400])
+pruefe("nicht aus der CSS-Variablen gelesen",
+       "--namensbreite" not in blick, blick[:400])
+pruefe("beide Richtungen werden behandelt",
+       "liste.scrollLeft + verdeckt" in blick
+       and "liste.scrollLeft + fenster" in blick, blick[:800])
+pruefe("der Rollwert bleibt im erlaubten Bereich",
+       "liste.scrollWidth - fenster" in blick, blick[:800])
+pruefe("senkrecht wird weiter hereingeholt",
+       "liste.scrollTop" in blick, blick[:900])
+pruefe("markieren ruft es auf",
+       "this.inDenBlick(block)" in markieren, markieren[:600])
+
 
 print()
 print("--- Der Blick faellt an die richtige Stelle ---")

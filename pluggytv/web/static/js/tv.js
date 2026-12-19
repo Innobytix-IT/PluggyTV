@@ -2302,8 +2302,69 @@
 
       const block = bloecke[this.spalte];
       block.classList.add("gewaehlt");
-      if (mitBlick) block.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (mitBlick) this.inDenBlick(block);
     },
+
+    /** Den gewaehlten Block in den Blick holen.
+     *
+     * NICHT mit scrollIntoView. Die Namensspalte klebt mit
+     * "position: sticky; left: 0" am linken Rand und liegt mit z-index 1
+     * UEBER der Zeitspur - 170 Pixel breit, mit deckendem Hintergrund.
+     * scrollIntoView weiss davon nichts: es schiebt den Block bis an den
+     * Rand des Behaelters und haelt ihn dort fuer sichtbar. Sichtbar ist an
+     * dieser Stelle aber die Senderliste.
+     *
+     * Der Anwender hat es am 19.12.2026 so beschrieben: "wenn ich dann
+     * wieder zurueck nach links gehe wandert der EPG nicht vollstaendig
+     * zurueck an den Anfang sondern springt dierekt auf die Senderliste auf
+     * der linkenseite sobald der sichtbare rand zu sehen ist". Nach rechts
+     * fiel es nicht auf - dort klebt nichts, und deshalb war es
+     * asymmetrisch.
+     *
+     * Der Fehler steckte immer schon darin. Sichtbar wurde er erst, als das
+     * Fenster von vier Stunden auf einen ganzen Tag wuchs: vorher war kaum
+     * etwas zu rollen.
+     *
+     * Die Breite wird am Element gemessen, nicht aus --namensbreite
+     * gelesen. Die Variable hat bei schmalen Schirmen einen anderen Wert
+     * (108 statt 170), und ein zweiter Ort, an dem diese Zahl steht, geht
+     * beim naechsten Mal auseinander.
+     */
+    inDenBlick(block) {
+      const liste = $("#guide-liste");
+      const zeile = block.closest(".grow");
+      const spur = block.offsetParent;            // die .gspur dieser Zeile
+      if (!liste || !zeile || !spur) return;
+
+      const name = zeile.querySelector(".gname");
+      const verdeckt = name ? name.offsetWidth : 0;
+      const luft = 16;
+
+      // Waagerecht. offsetLeft des Blocks zaehlt ab der Spur, die Spur
+      // beginnt im Behaelter erst hinter der Namensspalte.
+      const links = spur.offsetLeft + block.offsetLeft;
+      const rechts = links + block.offsetWidth;
+      const fenster = liste.clientWidth;
+      const weitest = Math.max(0, liste.scrollWidth - fenster);
+
+      if (links < liste.scrollLeft + verdeckt) {
+        liste.scrollLeft = Math.max(0, Math.min(weitest,
+          links - verdeckt - luft));
+      } else if (rechts > liste.scrollLeft + fenster) {
+        liste.scrollLeft = Math.max(0, Math.min(weitest,
+          rechts - fenster + luft));
+      }
+
+      // Senkrecht bleibt es beim Naechstliegenden - oben klebt nichts.
+      const oben = zeile.offsetTop;
+      const unten = oben + zeile.offsetHeight;
+      if (oben < liste.scrollTop) {
+        liste.scrollTop = oben;
+      } else if (unten > liste.scrollTop + liste.clientHeight) {
+        liste.scrollTop = unten - liste.clientHeight;
+      }
+    },
+
 
     /** Den Rahmen in die Reiterleiste holen. */
     reiterBetreten() {
