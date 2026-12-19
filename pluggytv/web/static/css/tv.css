@@ -1114,3 +1114,129 @@ body.ruhe #player { visibility: hidden; }
 /* In der Ruhe auch kein Logo: der Schirm soll aus aussehen, nicht
    wartend. */
 body.ruhe #stage  { background: #000; }
+
+
+/* --- Datums-Reiter der Programmuebersicht --------------------------------
+ *
+ * Ein Streifen unter dem Kopf, nicht im Kopf: dort stehen schon Titel,
+ * Hinweis und vier Knoepfe, und bei vier Reitern waere kein Platz mehr fuer
+ * den Hinweis "96 Sender - 15:30 bis 00:00".
+ *
+ * Waagerecht rollbar, falls der Anbieter eines Tages eine ganze Woche
+ * liefert. Heute sind es vier.
+ */
+#guide-tage {
+  flex: 0 0 auto;
+  display: flex; gap: 8px;
+  padding: 10px 18px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#guide-tage::-webkit-scrollbar { display: none; }
+
+#guide-tage .tag {
+  flex: 0 0 auto;
+  min-width: 120px; height: 44px;
+  padding: 0 18px;
+  background: var(--panel-2);
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  font-size: .92rem;
+  cursor: pointer;
+}
+#guide-tage .tag small {
+  display: block;
+  font-size: .72rem;
+  opacity: .7;
+}
+
+/* Der gewaehlte Reiter traegt die Farbe und sitzt optisch vor den anderen. */
+#guide-tage .tag.aktiv {
+  background: var(--panel);
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+/* Aus drei Metern Entfernung muss der Rahmen ohne Zweifel erkennbar sein -
+   derselbe Grund wie bei den Knoepfen in den Dialogfenstern. */
+#guide-tage .tag:focus-visible,
+#guide-tage .tag:focus {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+
+/* --- Plakette fuer eine vorgemerkte Sendung ------------------------------
+ *
+ * Neben dem roten Punkt der Aufnahme, nicht an seiner Stelle: beides kann
+ * fuer dieselbe Sendung gelten - aufnehmen UND vorher erinnern.
+ */
+.merkmark {
+  position: absolute;
+  right: 5px; top: 5px;
+  font-size: .62rem;
+  line-height: 1;
+  color: var(--warn);
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
+  pointer-events: none;
+}
+/* Schaltet die Box von selbst um, ist das mehr als eine Notiz - dann
+   bekommt die Plakette die Farbe, die in diesem Haus "Fernseher tut etwas"
+   bedeutet. */
+.merkmark.schaltet { color: var(--tv); }
+
+
+/* --- Die Erinnerung auf dem Bild -----------------------------------------
+ *
+ * Oben rechts, nicht unten links: unten links sitzt die Einblendung der
+ * laufenden Sendung (#epgnow), und beide zugleich haetten einander
+ * ueberdeckt. Oben ist ausserdem die Ecke, in die man schaut, wenn etwas
+ * blinkt.
+ *
+ * Auf der Meldungsebene, also ueber der Programmuebersicht: wer gerade
+ * Sendungen vormerkt, steht in der Uebersicht, und dort muss die Erinnerung
+ * an die vorige trotzdem ankommen.
+ */
+#wecker {
+  position: fixed;
+  top: calc(24px + var(--tv-rand-v));
+  right: calc(24px + var(--tv-rand-h));
+  max-width: min(520px, 46vw);
+  background: #000000cc;
+  border: 1px solid var(--warn);
+  border-radius: 12px;
+  padding: 14px 18px;
+  z-index: var(--ebene-meldung);
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity .3s ease, transform .3s ease;
+  pointer-events: none;
+}
+#wecker.show { opacity: 1; transform: none; }
+
+#wecker .w-kopf {
+  font-size: .72rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--warn);
+}
+#wecker .w-titel {
+  font-weight: 700;
+  font-size: 1.15rem;
+  line-height: 1.3;
+  margin: 4px 0 2px;
+}
+#wecker .w-zeile { color: var(--text-dim); font-size: .85rem; }
+
+/* Schaltet die Box gleich selbst um, sagt das der Rand mit - dieselbe Farbe
+   wie die Plakette in der Uebersicht. */
+#wecker.schaltet { border-color: var(--tv); }
+#wecker.schaltet .w-kopf { color: var(--tv); }
+
+/* In der Ruhe ist der Schirm aus. Eine Erinnerung, die dann ins Leere
+   leuchtet, waere nur ein Stromverbraucher - und schaltet die Box um, holt
+   sie den Schirm ohnehin zurueck. */
+body.ruhe #wecker { display: none; }

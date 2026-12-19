@@ -2131,6 +2131,134 @@
     beginn: null,
     timer: null,
 
+    /* --- Datums-Reiter -----------------------------------------------------
+     *
+     * Bis zum 19.12.2026 zeigte die Uebersicht vier Stunden ab jetzt, und
+     * mehr gab es nicht - obwohl die Programmdaten seit jeher vier Tage weit
+     * reichen. Was vorhanden war, blieb also unsichtbar.
+     */
+
+    //: Welcher Reiter steht vorn. 0 ist heute.
+    tag: 0,
+
+    //: Wie viele Reiter es gibt, heute mitgezaehlt. Die Zahl kommt vom
+    //: Server - nur er weiss, wie weit die Daten UNSERER Sender reichen.
+    //: Siehe anzahl_tage in epg.py. Der Wert "covers_until" aus dem
+    //: Zustandsbericht taugt dafuer nicht - er zaehlt auch die 1020 Sender
+    //: mit, die wir gar nicht fuehren.
+
+    tage: 1,
+
+    //: Laenge des gezeichneten Fensters in Stunden. Haengt vom Reiter ab und
+    //: ist deshalb keine Konstante mehr.
+    stunden: 4,
+
+    //: Steht der Rahmen gerade in der Reiterleiste statt im Raster?
+    imReiter: false,
+
+    /** Wann das gezeichnete Fenster anfaengt. */
+    fensterAnfang() {
+      const jetzt = new Date();
+      const b = new Date(jetzt);
+      if (this.tag <= 0) {
+        // Wie seit jeher: zur vollen halben Stunde vor jetzt, damit die
+        // Beschriftungen des Zeitstrahls auf runden Zeiten liegen.
+        b.setMinutes(jetzt.getMinutes() < 30 ? 0 : 30, 0, 0);
+        return b;
+      }
+      // setDate vor setHours: so bleibt es der richtige Kalendertag, auch
+      // ueber eine Zeitumstellung hinweg.
+      b.setDate(b.getDate() + this.tag);
+      b.setHours(0, 0, 0, 0);
+      return b;
+    },
+
+    /** Wie viele Stunden gezeichnet werden.
+     *
+     * Heute reicht das Fenster bis Mitternacht statt nur vier Stunden weit.
+     * Anfang und Blickpunkt bleiben, wo sie waren - es laesst sich nur
+     * weiter nach rechts rollen. Haette "heute" allein vier Stunden und
+     * "morgen" einen ganzen Tag, liest sich der Unterschied wie ein Fehler.
+     *
+     * Die vier Stunden bleiben als Untergrenze: um 23:00 waere "bis
+     * Mitternacht" eine einzige Stunde, also weniger als bisher.
+     */
+    fensterStunden() {
+      if (this.tag > 0) return 24;
+      const anfang = this.fensterAnfang();
+      const mitternacht = new Date(anfang);
+      mitternacht.setHours(24, 0, 0, 0);
+      const rest = (mitternacht.getTime() - anfang.getTime()) / 3600000;
+      return Math.max(this.STUNDEN, Math.min(26, rest));
+    },
+
+    /** Wohin der Blick beim Oeffnen eines Reiters faellt.
+     *
+     * Heute: auf den Augenblick. An einem kuenftigen Tag gibt es keinen
+     * Augenblick, und 00:00 waere das Nachtprogramm - wer "Morgen" antippt,
+     * sucht den Abend. Deshalb 20:00.
+     */
+    blickZeit() {
+      if (this.tag <= 0) return new Date();
+      const b = this.fensterAnfang();
+      b.setHours(20, 0, 0, 0);
+      return b;
+    },
+
+    /** Was auf einem Reiter steht: gross die Benennung, klein das Datum. */
+    reiterName(n) {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      d.setHours(0, 0, 0, 0);
+      const gross = n === 0 ? "Heute"
+        : n === 1 ? "Morgen"
+        : n === 2 ? "\u00dcbermorgen"
+        : d.toLocaleDateString("de-DE", { weekday: "long" });
+      return { gross, klein: d.toLocaleDateString("de-DE",
+                 { day: "2-digit", month: "2-digit" }) };
+    },
+
+    reiterZeichnen() {
+      const leiste = $("#guide-tage");
+      leiste.innerHTML = "";
+      // Ein einzelner Reiter ist kein Reiter. Gibt es fuer morgen keine
+      // Daten, bliebe "Heute" als Knopf stehen, der nichts tut.
+      if (this.tage <= 1) { leiste.style.display = "none"; return; }
+      leiste.style.display = "";
+      for (let n = 0; n < this.tage; n++) {
+        const { gross, klein } = this.reiterName(n);
+        const knopf = document.createElement("button");
+        knopf.type = "button";
+        knopf.className = "tag" + (n === this.tag ? " aktiv" : "");
+        knopf.setAttribute("role", "tab");
+        knopf.setAttribute("aria-selected", n === this.tag ? "true" : "false");
+        knopf.innerHTML = `${escape(gross)}<small>${escape(klein)}</small>`;
+        knopf.addEventListener("click", () => this.tagWaehlen(n));
+        leiste.appendChild(knopf);
+      }
+    },
+
+    async tagWaehlen(n) {
+      const neu = Math.max(0, Math.min(this.tage - 1, n));
+      if (neu === this.tag) return;
+      this.tag = neu;
+      // Der Blick faengt auf jedem Reiter von vorn an - sonst stuende man
+      // morgen an der Stelle, an der man heute aufgehoert hat zu rollen.
+      $("#guide-liste").scrollLeft = 0;
+      this.reiterZeichnen();
+      await this.laden();
+      this.zeichnen();
+      this.startpunkt();
+      if (this.imReiter) this.reiterRahmen();
+    },
+
+    /** Den Rahmen auf den gewaehlten Reiter setzen - fuer die Fernbedienung. */
+    reiterRahmen() {
+      const aktiv = $("#guide-tage").querySelector(".tag.aktiv");
+      if (aktiv) aktiv.focus();
+    },
+
+
     get offen() { return $("#guide").classList.contains("open"); },
 
     /* --- Wandern mit den Pfeiltasten ---------------------------------------
@@ -2157,6 +2285,13 @@
       $("#guide-liste").querySelectorAll(".gitem.gewaehlt")
         .forEach((e) => e.classList.remove("gewaehlt"));
 
+      // Steht der Rahmen in der Reiterleiste, bleibt das Raster ohne.
+      // Sonst leuchteten zwei Stellen zugleich - beim Neuzeichnen alle zwei
+      // Minuten kaeme der Rasterrahmen von selbst zurueck -, und aus drei
+      // Metern ist dann nicht mehr zu erkennen, worauf OK wirkt.
+      if (this.imReiter) return;
+
+
       // Nach einem Neuzeichnen kann die alte Stelle fortgefallen sein.
       const zeilen = this.zeilen();
       if (!zeilen.length) return;
@@ -2170,9 +2305,28 @@
       if (mitBlick) block.scrollIntoView({ block: "nearest", inline: "nearest" });
     },
 
+    /** Den Rahmen in die Reiterleiste holen. */
+    reiterBetreten() {
+      this.imReiter = true;
+      $("#guide-liste").querySelectorAll(".gitem.gewaehlt")
+        .forEach((e) => e.classList.remove("gewaehlt"));
+      this.reiterRahmen();
+    },
+
+    /** Und wieder zurueck ins Raster. */
+    reiterVerlassen() {
+      this.imReiter = false;
+      const aktiv = $("#guide-tage").querySelector(".tag.aktiv");
+      if (aktiv) aktiv.blur();
+      this.markieren();
+    },
+
     /** Waagerecht, also in der Zeit. */
     seitwaerts(schritt) {
+      // In der Reiterleiste blaettert Links/Rechts den Tag, nicht die Zeit.
+      if (this.imReiter) { this.tagWaehlen(this.tag + schritt); return; }
       const bloecke = this.bloecke(this.zeile);
+
       if (!bloecke.length) return;
       this.spalte = Math.max(0, Math.min(bloecke.length - 1, this.spalte + schritt));
       this.markieren();
@@ -2186,9 +2340,22 @@
      * wird deshalb der Block, der an derselben Stelle des Zeitstrahls liegt.
      */
     senkrecht(schritt) {
+      // Hoch aus der obersten Zeile fuehrt in die Reiterleiste, Runter
+      // wieder ins Raster. Hoch tat dort bisher gar nichts - die Leiste
+      // waere sonst nur mit dem Finger erreichbar, und am Geraet an der
+      // Wand sitzt man drei Meter weit weg mit der Fernbedienung.
+      if (this.imReiter) {
+        if (schritt > 0) this.reiterVerlassen();
+        return;
+      }
       const zeilen = this.zeilen();
       if (!zeilen.length) return;
+      if (schritt < 0 && this.zeile === 0 && this.tage > 1) {
+        this.reiterBetreten();
+        return;
+      }
       const bisher = this.gewaehlt();
+
       const mitte = bisher ? bisher.offsetLeft + bisher.offsetWidth / 2 : 0;
 
       const neu = Math.max(0, Math.min(zeilen.length - 1, this.zeile + schritt));
@@ -2208,9 +2375,13 @@
 
     /** OK nimmt denselben Weg wie ein Fingertipp - ein Weg, ein Verhalten. */
     bestaetigen() {
+      // In der Reiterleiste ist der Tag schon beim Hinwandern gewechselt.
+      // OK fuehrt dort also zurueck ins Raster, statt nichts zu tun.
+      if (this.imReiter) { this.reiterVerlassen(); return; }
       const block = this.gewaehlt();
       if (block) block.click();
     },
+
 
     /** Wo der Rahmen beim Oeffnen steht: beim laufenden Sender, auf der
      *  laufenden Sendung. Das ist die Stelle, von der aus man denkt. */
@@ -2219,10 +2390,28 @@
       const laufend = zeilen.findIndex((z) => z.classList.contains("playing"));
       this.zeile = laufend >= 0 ? laufend : 0;
       const bloecke = this.bloecke(this.zeile);
+
       const jetzt = bloecke.findIndex((b) => b.classList.contains("jetzt"));
-      this.spalte = jetzt >= 0 ? jetzt : 0;
+      if (jetzt >= 0) {
+        this.spalte = jetzt;
+      } else if (bloecke.length && this.beginn) {
+        // An einem kuenftigen Tag laeuft nichts, es gibt also keinen Block
+        // mit der Klasse "jetzt". Der erste waere das Nachtprogramm um
+        // 00:00 - gesucht wird der, der zur Blickzeit dasteht.
+        const ziel = (this.blickZeit().getTime() - this.beginn.getTime())
+                     / 3600000 * this.PX_JE_STUNDE;
+        let beste = Infinity;
+        this.spalte = 0;
+        bloecke.forEach((b, i) => {
+          const abstand = Math.abs(b.offsetLeft - ziel);
+          if (abstand < beste) { beste = abstand; this.spalte = i; }
+        });
+      } else {
+        this.spalte = 0;
+      }
       this.markieren();
     },
+
 
     /** Massstab aendern. Die Wahl bleibt erhalten - wer einmal breiter
      *  eingestellt hat, will das beim naechsten Mal auch. */
@@ -2239,12 +2428,19 @@
     async oeffnen() {
       const gemerkt = load("pluggytv.guideZoom", 0);
       if (this.STUFEN.includes(gemerkt)) this.PX_JE_STUNDE = gemerkt;
+      // Jedes Oeffnen faengt bei heute an. Wer gestern Abend auf
+      // "Uebermorgen" stand, will heute nicht dort weitermachen - und
+      // "Uebermorgen" waere inzwischen ein anderer Tag.
+      this.tag = 0;
+      this.imReiter = false;
       $("#guide").classList.add("open");
       $("#guide-liste").innerHTML =
         '<div id="guide-leer">Programm wird geladen\u2026</div>';
       await this.laden();
+      this.reiterZeichnen();
       this.zeichnen();
       this.startpunkt();
+
       Link.faehigkeitenMelden();     // ab jetzt gehoeren Links und Rechts hierher
       clearInterval(this.timer);
       this.timer = setInterval(() => this.jetztLinie(), 30000);
@@ -2258,12 +2454,29 @@
     },
 
     async laden() {
+      let adresse = `/api/epg?hours=${this.fensterStunden().toFixed(2)}`;
+      // Nur fuer kuenftige Tage: ohne "from" faengt das Fenster beim Server
+      // jetzt an, und genau das soll der heutige Reiter.
+      if (this.tag > 0) {
+        adresse += "&from="
+          + encodeURIComponent(isoMitVersatz(this.fensterAnfang()));
+      }
       try {
-        const antwort = await fetch(`/api/epg?hours=${this.STUNDEN}`,
-                                    { credentials: "same-origin" });
-        this.daten = (await antwort.json()).epg || {};
+        const antwort = await fetch(adresse, { credentials: "same-origin" });
+        const inhalt = await antwort.json();
+        this.daten = inhalt.epg || {};
+        const tage = Number(inhalt.days) || 1;
+        if (tage !== this.tage) {
+          this.tage = tage;
+          // Reichen die Daten ploetzlich weniger weit - der Anbieter
+          // liefert eine kuerzere Datei -, darf der gewaehlte Reiter nicht
+          // ins Leere zeigen.
+          if (this.tag >= tage) this.tag = Math.max(0, tage - 1);
+          this.reiterZeichnen();
+        }
       } catch (err) { this.daten = {}; }
     },
+
 
     /** Nach einem Datenabruf im Hintergrund: nur neu zeichnen, wenn offen. */
     auffrischen() { if (this.offen) this.laden().then(() => this.zeichnen()); },
@@ -2283,20 +2496,39 @@
         return;
       }
 
-      // Der Zeitstrahl faengt zur vollen halben Stunde vor jetzt an - so
-      // liegen die Beschriftungen auf runden Zeiten.
-      const jetzt = new Date();
-      this.beginn = new Date(jetzt);
-      this.beginn.setMinutes(jetzt.getMinutes() < 30 ? 0 : 30, 0, 0);
+      // Wo das Fenster anfaengt und wie weit es reicht, haengt am Reiter:
+      // heute zur vollen halben Stunde vor jetzt, sonst um Mitternacht des
+      // gewaehlten Tages.
+      this.beginn = this.fensterAnfang();
+      this.stunden = this.fensterStunden();
 
-      const breite = this.STUNDEN * this.PX_JE_STUNDE;
-      this.kopfText = `${namen.length} Sender \u00b7 ${uhrzeit(this.beginn)} bis ` +
-        `${uhrzeit(new Date(this.beginn.getTime() + this.STUNDEN * 3600000))}`;
+      const breite = this.stunden * this.PX_JE_STUNDE;
+      const bis = new Date(this.beginn.getTime() + this.stunden * 3600000);
+
+      // An einem kuenftigen Tag stand hier "00:00 bis 00:00".
+      //
+      // Richtig gerechnet - das Fenster reicht von Mitternacht bis
+      // Mitternacht -, aber beide Enden sehen gleich aus, und das liest sich
+      // wie ein Fehler oder wie eine leere Anzeige. Am Geraet am 19.12.2026
+      // so dagestanden: "Morgen - 96 Sender - 00:00 bis 00:00".
+      //
+      // Eine Spanne hilft dort ohnehin nicht weiter: der Reiter heisst schon
+      // "Morgen", und wie weit der Tag reicht, weiss jeder. Was fehlt, ist
+      // das Datum - "Morgen" allein sagt nicht, ob das der 20. ist.
+      const reiter = this.reiterName(this.tag);
+      this.kopfText = this.tag > 0
+        ? `${reiter.gross}, ${reiter.klein} \u00b7 ${namen.length} Sender `
+          + `\u00b7 ganzer Tag`
+        : `${namen.length} Sender \u00b7 ${uhrzeit(this.beginn)} bis `
+          + `${uhrzeit(bis)}`;
       $("#guide-info").textContent = this.kopfText;
+
 
       const zeiten = $("#guide-zeiten");
       zeiten.innerHTML = "";
-      for (let i = 0; i <= this.STUNDEN * 2; i++) {
+      const marken = Math.round(this.stunden * 2);
+      for (let i = 0; i <= marken; i++) {
+
         const wann = new Date(this.beginn.getTime() + i * 1800000);
         const marke = document.createElement("span");
         marke.style.left = (i * this.PX_JE_STUNDE / 2) + "px";
@@ -2375,11 +2607,25 @@
         knopf.appendChild(punkt);
       }
 
+      // Und eine zweite, wenn eine Erinnerung vorliegt. Neben dem roten
+      // Punkt, nicht an seiner Stelle: beides kann zugleich gelten.
+      const merker = Erinnerungen.fuerSendung(kanal.name, sendung);
+      if (merker) {
+        const glocke = document.createElement("span");
+        glocke.className = "merkmark" + (merker.switch ? " schaltet" : "");
+        glocke.textContent = merker.switch ? "\u{1F514}\u25b6" : "\u{1F514}";
+        knopf.appendChild(glocke);
+      }
+
       knopf.title = (sendung.title || "") +
         (auftrag ? (auftrag.status === "laeuft"
                     ? UMBRUCH + "Aufnahme laeuft"
                     : UMBRUCH + "Fuer die Aufnahme vorgemerkt") : "") +
+        (merker ? UMBRUCH + (merker.switch
+                             ? "Erinnerung - schaltet dann um"
+                             : "Erinnerung 5 Minuten vorher") : "") +
         (sendung.desc ? "\n\n" + sendung.desc : "");
+
       knopf.addEventListener("click", () => Detail.zeigen(kanal, sendung));
       return knopf;
     },
@@ -2391,7 +2637,8 @@
       if (!this.beginn) return;
       const versatz = (Date.now() - this.beginn.getTime()) / 3600000
                       * this.PX_JE_STUNDE;
-      if (versatz < 0 || versatz > this.STUNDEN * this.PX_JE_STUNDE) return;
+      if (versatz < 0 || versatz > this.stunden * this.PX_JE_STUNDE) return;
+
 
       const liste = $("#guide-liste");
       const strich = document.createElement("div");
@@ -2429,11 +2676,73 @@
       // mitschneiden, und dann fehlt der Anfang.
       $("#detail-rec").textContent = sendung.running
         ? "\u23fa Ab jetzt aufnehmen" : "\u23fa Aufnehmen";
+      this.merkKnoepfe(kanal, sendung);
       $("#detail").classList.add("open");
+    },
+
+    /** Die beiden Erinnerungsknoepfe in den richtigen Zustand bringen.
+     *
+     * Drei Lagen:
+     *
+     *   Nichts vorgemerkt - zwei Knoepfe: nur erinnern, oder erinnern und
+     *   umschalten. Zwei Knoepfe statt einer Auswahlliste, weil man hier mit
+     *   vier Pfeilen und OK bedient.
+     *
+     *   Schon vorgemerkt - ein Knopf zum Streichen, und er sagt dazu, was
+     *   gestrichen wird. Sonst merkte man nicht, dass die Erinnerung mit dem
+     *   Umschalten gemeint ist.
+     *
+     *   Laeuft oder vorbei - gar keiner. Der Augenblick, an dem erinnert
+     *   werden soll, ist vergangen; der Server lehnt es ohnehin ab.
+     *   Unsichtbare Knoepfe zaehlt Dialoge.ziele nicht mit, der Rahmen
+     *   ueberspringt sie also von selbst.
+     */
+    merkKnoepfe(kanal, sendung) {
+      const nur = $("#detail-merk");
+      const um = $("#detail-merk-um");
+      if (!nur || !um) return;
+      const merker = Erinnerungen.fuerSendung(kanal.name, sendung);
+      const vorbei = Boolean(sendung.running)
+        || new Date(sendung.start).getTime() <= Date.now();
+
+      if (vorbei && !merker) {
+        nur.style.display = "none";
+        um.style.display = "none";
+        return;
+      }
+      nur.style.display = "";
+      if (merker) {
+        nur.textContent = merker.switch
+          ? "\u{1F514} Erinnerung mit Umschalten streichen"
+          : "\u{1F514} Erinnerung streichen";
+        um.style.display = "none";
+        return;
+      }
+      nur.textContent = "\u{1F514} Erinnern";
+      um.textContent = "\u{1F514} Erinnern und umschalten";
+      um.style.display = "";
+    },
+
+    /** Vormerken oder streichen - je nachdem, was gerade dasteht. */
+    async merken(umschalten) {
+      if (!this.sendung || !this.kanal) return;
+      const merker = Erinnerungen.fuerSendung(this.kanal.name, this.sendung);
+      if (merker) {
+        await Erinnerungen.streichen(merker.id);
+      } else if (!await Erinnerungen.setzen(this.kanal.name, this.sendung,
+                                            umschalten)) {
+        return;                       // Fehlschlag: Knoepfe so lassen
+      }
+      // Der Dialog bleibt offen und zeigt den neuen Zustand. Zumachen waere
+      // bequemer zu schreiben, nimmt aber die einzige Rueckmeldung weg, die
+      // es ausser der kurzen Meldung gibt.
+      this.merkKnoepfe(this.kanal, this.sendung);
+      if (Uebersicht.offen) Uebersicht.zeichnen();
     },
 
     schliessen() { $("#detail").classList.remove("open"); },
   };
+
 
   /* --- Aufnahmen ------------------------------------------------------------ */
 
@@ -2817,7 +3126,146 @@
     },
   };
 
+  /* --- Erinnerungen ---------------------------------------------------------
+   *
+   * Vorgemerkte Sendungen. Fuenf Minuten vorher kommt eine Einblendung, und
+   * auf Wunsch schaltet die Box zum Beginn auch um.
+   *
+   * Hier steht KEIN Zeitgeber. Gezaehlt wird im Server (erinnerung.py) - eine
+   * Seite, die sich selbst neu laedt, sobald eine Oberflaechendatei wechselt,
+   * taugt nicht als Wecker. Diese Seite fuehrt nur die Liste mit, damit sie
+   * Plaketten setzen und die richtigen Knoepfe anbieten kann.
+   */
+  const Erinnerungen = {
+    stand: null,
+    gezeichnet: null,
+
+    async pruefen() {
+      let liste = [];
+      try {
+        const antwort = await fetch("/api/erinnerungen",
+                                    { credentials: "same-origin" });
+        this.stand = await antwort.json();
+        liste = this.stand.reminders || [];
+      } catch (err) { return; }
+
+      // Nur bei echter Aenderung neu zeichnen - sonst waere die Uebersicht
+      // jede Minute unruhig, und der Rahmen spraenge beim Blaettern.
+      const kennung = JSON.stringify(liste.map((e) => [e.id, e.status]));
+      if (kennung !== this.gezeichnet) {
+        this.gezeichnet = kennung;
+        if (Uebersicht.offen) Uebersicht.zeichnen();
+      }
+    },
+
+    /** Regelmaessig nachsehen. Eine Erinnerung wird vom Server erledigt,
+     *  und dann soll die Plakette auch von selbst verschwinden. */
+    wache() {
+      this.pruefen();
+      setInterval(() => this.pruefen(), 60000);
+    },
+
+    /** Liegt zu dieser Sendung eine Erinnerung vor?
+     *
+     * Verglichen werden Sender und Beginn als Zeitpunkt. Einen Vor- oder
+     * Nachlauf wie beim Aufnehmer gibt es hier nicht - eine Erinnerung haengt
+     * am Sendungsbeginn und an nichts sonst. Deshalb genuegt Gleichheit, und
+     * der Mittenvergleich von Aufnahmen.fuerSendung entfaellt.
+     */
+    fuerSendung(kanalName, sendung) {
+      const liste = (this.stand && this.stand.reminders) || [];
+      const von = new Date(sendung.start).getTime();
+      if (!von) return null;
+      return liste.find((e) => {
+        if (e.status !== "geplant" && e.status !== "gemeldet") return false;
+        if (e.channel !== kanalName) return false;
+        return new Date(e.start).getTime() === von;
+      }) || null;
+    },
+
+    async setzen(kanalName, sendung, umschalten) {
+      try {
+        const antwort = await fetch("/api/erinnerungen", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            channel: kanalName,
+            title: sendung.title || "",
+            start: sendung.start,
+            switch: Boolean(umschalten),
+          }),
+        });
+        const inhalt = await antwort.json();
+        if (!inhalt.ok) {
+          toast(inhalt.error || "Erinnerung nicht moeglich");
+          return false;
+        }
+        toast(umschalten
+          ? `${sendung.title || kanalName}: erinnert und schaltet um`
+          : `${sendung.title || kanalName}: erinnert 5 Minuten vorher`);
+        await this.pruefen();
+        return true;
+      } catch (err) { toast("Erinnerung nicht moeglich"); return false; }
+    },
+
+    async streichen(kennung) {
+      try {
+        const antwort = await fetch("/api/erinnerungen/weg", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: kennung }),
+        });
+        const inhalt = await antwort.json();
+        if (!inhalt.ok) { toast(inhalt.error || "Nicht gestrichen"); return false; }
+        toast("Erinnerung gestrichen");
+        await this.pruefen();
+        return true;
+      } catch (err) { toast("Nicht gestrichen"); return false; }
+    },
+  };
+
+  /* --- Die Erinnerung auf dem Bild ------------------------------------------
+   *
+   * Der Server meldet "noch fuenf Minuten"; hier wird es sichtbar.
+   *
+   * Eine Minute lang, nicht vier Sekunden wie eine Senderanzeige: eine
+   * Erinnerung ist eine Nachricht, keine Bestaetigung eines Tastendrucks. Und
+   * nicht dauerhaft - was staendig dasteht, liest niemand mehr. Dieselbe
+   * Lehre steckt in Programm.zeigeLaufende.
+   */
+  const Wecker = {
+    MS: 60000,
+    timer: null,
+
+    zeigen(msg) {
+      const feld = $("#wecker");
+      if (!feld) return;
+      const minuten = Number(msg.minuten) || 1;
+      $("#wecker-titel").textContent = msg.titel || msg.kanal || "Sendung";
+      // "in 1 Minuten" hat im Trockenlauf dagestanden, als der Rest unter
+      // eine Minute fiel.
+      $("#wecker-zeile").textContent =
+        `${msg.kanal || ""} \u00b7 beginnt in ${minuten} `
+        + `${minuten === 1 ? "Minute" : "Minuten"}`
+        + (msg.umschalten ? " \u00b7 wird dann eingeschaltet" : "");
+      // Schaltet die Box gleich selbst um, sagt das auch die Farbe. Ein
+      // Fernseher, der von sich aus den Sender wechselt, muss es vorher
+      // angesagt haben - sonst ist es ein Geist in der Maschine.
+      feld.classList.toggle("schaltet", Boolean(msg.umschalten));
+      feld.classList.add("show");
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.verbergen(), this.MS);
+    },
+
+    verbergen() {
+      clearTimeout(this.timer);
+      const feld = $("#wecker");
+      if (feld) feld.classList.remove("show");
+    },
+  };
+
   /** Datum und Uhrzeit, kurz. */
+
   function datumZeit(iso) {
     try {
       const d = new Date(iso);
@@ -3280,8 +3728,26 @@
     },
   };
 
+  /** Zeitpunkt als ISO-Angabe MIT Zeitversatz, etwa 2026-12-20T00:00:00+01:00.
+   *
+   * toISOString() gaebe UTC mit angehaengtem "Z". Das versteht Python erst
+   * ab 3.11 - auf der Box laeuft genau 3.11.2, aber nicht jede Box wird das
+   * tun, und ein Zeitversatz ist ohnehin das, was dasteht, wenn man die
+   * Adresse im Protokoll liest. Welcher Tag gemeint ist, entscheidet damit
+   * der Browser, der die Zeitzone des Zuschauers kennt; der Server rechnet
+   * nicht nach.
+   */
+  function isoMitVersatz(d) {
+    const p = (n, b = 2) => String(Math.abs(n)).padStart(b, "0");
+    const v = -d.getTimezoneOffset();          // Minuten oestlich von UTC
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+      + `T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+      + `${v < 0 ? "-" : "+"}${p(Math.trunc(Math.abs(v) / 60))}:${p(Math.abs(v) % 60)}`;
+  }
+
   /** Uhrzeit aus einer ISO-Angabe, in Ortszeit. */
   function uhrzeit(iso) {
+
     try {
       return new Date(iso).toLocaleTimeString("de-DE",
         { hour: "2-digit", minute: "2-digit" });
@@ -3698,6 +4164,18 @@
            nachAbmelden(): der Anlass ist ihr gleich. */
         else if (msg.t === "pin-zeigen") Kopplung.zeigenWennNoetig();
         else if (msg.t === "volume") lautstaerkeZeigen(msg.level, msg.muted);
+        /* Eine vorgemerkte Sendung faengt gleich an.
+         *
+         * Gezaehlt hat der Server, nicht diese Seite - siehe erinnerung.py.
+         * Umgeschaltet wird gegebenenfalls spaeter und ebenfalls von dort,
+         * als gewoehnliches "play". Hier wird nur sichtbar gemacht. */
+        else if (msg.t === "erinnerung") {
+          Wecker.zeigen(msg);
+          // Die Plakette in der Uebersicht gehoert nachgezogen: der Server
+          // hat den Eintrag soeben auf "gemeldet" gesetzt.
+          Erinnerungen.pruefen();
+        }
+
         else if (msg.t === "tote") { toteZeigen = Boolean(msg.on); renderChannels(); }
         else if (msg.t === "zeitversetzung") {
           /* Der Entertain-Modus wurde umgelegt.
@@ -3966,6 +4444,8 @@
   StockWache.start();
   Programm.start();
   Aufnahmen.punktWache();
+  Erinnerungen.wache();
+
   Dialoge.beobachten();
   Kopplung.beimStart();
 
@@ -4085,6 +4565,14 @@
     }
     Detail.schliessen();
   });
+  // Beide Knoepfe fuehren in dieselbe Hand: liegt schon eine Erinnerung vor,
+  // streicht jeder von beiden sie - und sichtbar ist dann ohnehin nur einer.
+  $("#detail-merk").addEventListener("click", () => Detail.merken(false));
+  $("#detail-merk-um").addEventListener("click", () => Detail.merken(true));
+  // Ein Tipp auf die Erinnerung nimmt sie weg. Sie steht sonst eine Minute,
+  // und wer sie gelesen hat, will nicht warten.
+  $("#wecker").addEventListener("click", () => Wecker.verbergen());
+
 
   $("#guide-enger").addEventListener("click", () => Uebersicht.massstab(-1));
   $("#guide-weiter").addEventListener("click", () => Uebersicht.massstab(+1));

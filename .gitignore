@@ -77,3 +77,10 @@ werkzeuge/LiveTVCrawlerListe.txt
 # das Ergebnis nicht.
 *.deb
 pluggytv-pakete/
+
+# Die vorgemerkten Sendungen. Entsteht neben der config.json, weil der
+# Aufnahmeordner auf einem USB-Stick liegen kann und gewechselt wird -
+# eine Erinnerung, die beim Abziehen des Sticks verschwindet, waere eine
+# Falle. Im Entwicklungsbetrieb zeigt app_dir() auf den Projektordner,
+# diese Datei ist also der Merkzettel des Betreibers und kein Quelltext.
+erinnerungen.json

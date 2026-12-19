@@ -101,6 +101,41 @@ NACHFASSEN_SEKUNDEN = 15 * 60
 #: handeln - die Dateien reichen im Normalfall eine Woche weit.
 VORLAUF_SEKUNDEN = 3600
 
+#: Mehr Datums-Reiter als das bietet die Uebersicht nie an, egal was in den
+#: Programmdaten steht. Ein Ausreisser mit einem Sendungsende im Jahr 2031
+#: soll keine 1800 Reiter erzeugen.
+TAGE_HOECHSTENS = 14
+
+
+def anzahl_tage(reichweiten: list[datetime]) -> int:
+    """Wie viele Datums-Reiter sich anbieten lassen - heute mitgezaehlt.
+
+    Genommen wird NICHT das Maximum. Am 19.12.2026 reichten von 96 Sendern
+    mit Programmdaten 95 bis zum 22.12. und genau einer bis zum 23.12.; das
+    Maximum haette einen fuenften Reiter erzeugt, auf dem ein einziger Sender
+    steht. Wer ihn antippt, haelt die leere Seite fuer einen Fehler.
+
+    Genommen wird der Tag, den noch mindestens die HAELFTE der Sender traegt.
+    Das ist der Median der Reichweiten und braucht keine ausgedachte
+    Schwelle: bei obiger Lage ergibt er vier Reiter, und sollte der Anbieter
+    morgen eine Woche liefern, wachsen sie von selbst mit.
+
+    Ein Sender ohne Programmdaten zaehlt gar nicht erst mit - er stuende
+    sonst als Null in der Mitte und zoege die Zahl nach unten, obwohl er
+    auch heute nichts anzeigt.
+
+    Steht hier und nicht in server.py, damit die Pruefung dieser Regel ohne
+    Flask auskommt. Auf der Box fehlt Flask im System-Python.
+    """
+    if not reichweiten:
+        return 1
+    heute = datetime.now().astimezone().date()
+    abstaende = sorted(((bis.astimezone().date() - heute).days
+                        for bis in reichweiten), reverse=True)
+    mitte = abstaende[(len(abstaende) - 1) // 2]
+    return max(1, min(TAGE_HOECHSTENS, mitte + 1))
+
+
 #: Vorsilben, die unsere Namen tragen und die Programmdaten nicht.
 VORSILBEN = ("ARD ", "ZDF ")
 
@@ -454,13 +489,27 @@ class EpgStore:
 
     # --- Abfrage ------------------------------------------------------------
 
-    def fenster(self, kennung: str, stunden: float = 4.0) -> list[dict]:
+    def fenster(self, kennung: str, stunden: float = 4.0,
+                von: datetime | None = None) -> list[dict]:
         """Alles, was in den naechsten Stunden laeuft oder anfaengt.
 
         Fuer die Programmuebersicht: dort steht nicht "jetzt und danach",
         sondern ein Zeitstrahl. Die laufende Sendung gehoert dazu, auch wenn
         sie vor einer Stunde begonnen hat - sonst faengt die Uebersicht mit
         einer Luecke an.
+
+        `von` verschiebt den Fensteranfang. Ohne Angabe beginnt es jetzt -
+        das ist der Fall fuer den heutigen Tag und war bis zum 19.12.2026 der
+        einzige. Mit Angabe beginnt es dort, und dann faellt die Grenze
+        "schon vorbei" weg: an einem kuenftigen Tag ist nichts vorbei, und
+        eine Sendung, die um 23:40 anfaengt und nach Mitternacht endet,
+        gehoert in BEIDE Tage. Wer sie im zweiten Reiter vermisst, haelt das
+        fuer eine Luecke in den Daten.
+
+        `running` und `progress` richten sich weiter nach der echten Uhr,
+        nicht nach dem Fensteranfang: an einem kuenftigen Tag laeuft nichts,
+        und ein Fortschrittsbalken bei einer Sendung von morgen Abend waere
+        eine Luege.
         """
         with self._lock:
             liste = self._sendungen.get(kennung) or []
@@ -468,15 +517,37 @@ class EpgStore:
             return []
 
         jetzt = datetime.now(timezone.utc)
-        ende_fenster = jetzt + timedelta(hours=stunden)
+        anfang = von or jetzt
+        ende_fenster = anfang + timedelta(hours=stunden)
         ergebnis = []
         for beginn, ende, daten in liste:
-            if ende <= jetzt:
+            if ende <= anfang:
                 continue
             if beginn >= ende_fenster:
                 break
             ergebnis.append(_aufbereiten(beginn, ende, daten, jetzt))
         return ergebnis
+
+    def reicht_bis(self, kennung: str) -> datetime | None:
+
+
+        """Wann endet die letzte bekannte Sendung dieses Senders?
+
+        Fuer die Datums-Reiter: wie viele Tage sich ueberhaupt anbieten
+        lassen. Die Liste ist nach Beginn sortiert, also steht die Antwort
+        hinten - keine Schleife noetig.
+
+        NICHT zu verwechseln mit `status()["covers_until"]`. Das ist das
+        Maximum ueber ALLE Sender der Programmdateien, auch ueber die 1020,
+        die wir gar nicht fuehren. Am 19.12.2026 stand dort der 28.12. -
+        8,8 Tage voraus. Von unseren 96 Sendern mit Programmdaten reichten
+        95 jedoch nur bis zum 22.12. und einer bis zum 23.12. Wer die Reiter
+        nach covers_until baut, zeigt neun Stueck, von denen fuenf leer sind.
+        """
+        with self._lock:
+            liste = self._sendungen.get(kennung) or []
+        return liste[-1][1] if liste else None
+
 
     def jetzt_und_danach(self, kennung: str, anzahl: int = 2) -> list[dict]:
         """Die laufende Sendung und die naechsten."""

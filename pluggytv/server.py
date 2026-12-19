@@ -36,7 +36,9 @@ from . import inputs
 from . import apps
 from . import channels
 from . import epg as epg_modul
+from . import erinnerung as erinnerung_modul
 from . import recorder as recorder_modul
+
 from . import stick as stick_modul
 from . import entflechter as entflechter_modul
 from . import ruhe as ruhe_modul
@@ -80,7 +82,9 @@ def _ordner_waehlen(start: str) -> tuple[str, str]:
 
 
 def asset_version() -> str:
+
     """Kennung des aktuellen Standes der Oberflaechendateien.
+
 
     Anlass: Nach einer Aenderung an tv.js lief die Portalseite des Anwenders
     weiter mit dem Stand von Stunden zuvor. Ein bereits geladenes Skript
@@ -152,6 +156,15 @@ EPG = epg_modul.EpgStore()
 #: Der Aufnehmer. Wird beim Erzeugen der Anwendung eingerichtet, weil er den
 #: Ordner aus der Konfiguration braucht.
 RECORDER: recorder_modul.Recorder | None = None
+
+#: Der Wecker fuer vorgemerkte Sendungen. Ebenfalls erst beim Erzeugen - er
+#: braucht einen Ordner, und er muss dem Portal Bescheid sagen koennen.
+#:
+#: Seine Liste liegt NICHT im Aufnahmeordner. Der kann auf einem USB-Stick
+#: liegen und gewechselt werden (siehe ordner_wechseln im Aufnehmer); eine
+#: Erinnerung, die beim Abziehen des Sticks verschwindet, waere eine Falle.
+WECKER: erinnerung_modul.Wecker | None = None
+
 
 
 def aufnahmeordner(config: Config) -> Path:
@@ -369,6 +382,32 @@ def create_app(config: Config,
     # Zeile bleibt ein Antennensender unaufnehmbar - ffmpeg bekaeme
     # "/dvb/<kennung>/index.m3u8" und laese es als Dateipfad.
     RECORDER.quelle_aufloesen = aufnahmequelle
+
+    # Wecker einrichten. Seine beiden Draehte nach aussen werden hier
+    # gelegt, denn nur hier gibt es den Fernsehdienst.
+    global WECKER
+    if WECKER is None:
+        WECKER = erinnerung_modul.Wecker(app_dir())
+        WECKER.starten()
+
+    def erinnerung_melden(eintrag, minuten: int) -> None:
+        """Die Einblendung auf dem Fernseher anstossen.
+
+        Geschickt wird auch, OB umgeschaltet wird. Ein Fernseher, der von
+        selbst den Sender wechselt, ist sonst ein Geist in der Maschine -
+        die Einblendung muss es vorher ansagen.
+        """
+        tv.broadcast({
+            "t": "erinnerung",
+            "titel": eintrag.title,
+            "kanal": eintrag.channel,
+            "minuten": minuten,
+            "umschalten": bool(eintrag.switch),
+        })
+
+    WECKER.melder = erinnerung_melden
+    WECKER.umschalter = tv.switch_to
+
 
     app.extensions["security"] = security
 
@@ -753,22 +792,105 @@ def create_app(config: Config,
         if EPG.veraltet() and not EPG.status()["loading"]:
             EPG.laden_im_hintergrund()
 
+        stunden = flask.request.args.get("hours", type=float)
+
+        # Fensteranfang fuer die Datums-Reiter. Die Portalseite schickt eine
+        # vollstaendige ISO-Zeit MIT Zeitversatz, etwa
+        # "2026-12-20T00:00:00+01:00". Damit bleibt die Frage, wann ein Tag
+        # anfaengt, dort, wo sie hingehoert: beim Browser, der die Zeitzone
+        # des Zuschauers kennt. Der Server rechnet nicht nach.
+        von = None
+        roh = flask.request.args.get("from")
+        if roh:
+            try:
+                von = datetime.fromisoformat(roh)
+            except ValueError:
+                return flask.jsonify(error="from ist keine ISO-Zeit"), 400
+            if von.tzinfo is None:
+                return flask.jsonify(error="from braucht einen Zeitversatz"), 400
+
+        # 26 statt der frueheren 12 Stunden: ein Datums-Reiter zeigt einen
+        # ganzen Tag, und der heutige faengt zur halben Stunde vor jetzt an -
+        # um 00:05 sind das 24 Stunden plus Rest. Gemessen am 19.12.2026 auf
+        # der Box: 12 h waren 1,03 MB und 0,17 s, 4 h waren 0,48 MB. Die
+        # Seite holt das von 127.0.0.1, also vom selben Geraet; die rund
+        # 1,9 MB eines ganzen Tages kosten keine Leitung, nur Arbeitsspeicher.
         ergebnis = {}
+        reichweiten = []
         for kanal in tv.store.channels:
             kennung, guete = EPG.zuordnen(kanal.name, kanal.tvg_id, kanal.epg_id)
             if not kennung:
                 continue
-            stunden = flask.request.args.get("hours", type=float)
-            sendungen = (EPG.fenster(kennung, min(stunden, 12.0)) if stunden
+            bis = EPG.reicht_bis(kennung)
+            if bis:
+                reichweiten.append(bis)
+            sendungen = (EPG.fenster(kennung, min(stunden, 26.0), von) if stunden
                          else EPG.jetzt_und_danach(kennung, 2))
             if not sendungen:
                 continue
             ergebnis[kanal.name] = {"source": kennung, "quality": guete,
                                     "programmes": sendungen}
-        return flask.jsonify(epg=ergebnis, state=EPG.status())
+        return flask.jsonify(epg=ergebnis, state=EPG.status(),
+                             days=epg_modul.anzahl_tage(reichweiten))
+
+
+
+    @app.get("/api/erinnerungen")
+    @require_session
+    def api_erinnerungen():
+        """Was vorgemerkt ist."""
+        return flask.jsonify(WECKER.status())
+
+    @app.post("/api/erinnerungen")
+    @require_session
+    def api_erinnerung_setzen():
+        """Eine Sendung vormerken - nur erinnern oder auch umschalten.
+
+        `switch` ist die Wahl des Zuschauers und der eigentliche Unterschied
+        zu einem Merkzettel: ohne sie kommt fuenf Minuten vorher eine
+        Einblendung und sonst nichts, mit ihr schaltet die Box zum Beginn
+        auch um.
+
+        Der Sender wird gegen die Liste geprueft, nicht nur uebernommen.
+        Sonst stuende in der Erinnerung ein Name, den es nicht gibt, und der
+        Senderwechsel scheiterte Stunden spaeter - zu einem Zeitpunkt, an
+        dem niemand mehr weiss, woher er kommt.
+        """
+        daten = flask.request.get_json(silent=True) or {}
+        kanal = tv.store.find(str(daten.get("channel", "")))
+        if kanal is None:
+            return flask.jsonify(ok=False, error="Unbekannter Sender"), 404
+
+        roh = str(daten.get("start") or "")
+        try:
+            beginn = datetime.fromisoformat(roh)
+        except ValueError:
+            return flask.jsonify(ok=False, error="Zeitangabe unlesbar"), 400
+        if beginn.tzinfo is None:
+            return flask.jsonify(ok=False,
+                                 error="Zeitangabe ohne Zeitversatz"), 400
+
+        eintrag, meldung = WECKER.vormerken(
+            kanal.name, str(daten.get("title") or kanal.name), beginn,
+            bool(daten.get("switch")))
+        if eintrag is None:
+            return flask.jsonify(ok=False, error=meldung), 400
+        return flask.jsonify(ok=True, reminder=eintrag.as_dict(),
+                             note=meldung)
+
+    @app.post("/api/erinnerungen/weg")
+    @require_session
+    def api_erinnerung_streichen():
+        """Eine Erinnerung wieder streichen."""
+        daten = flask.request.get_json(silent=True) or {}
+        ok, meldung = WECKER.streichen(str(daten.get("id", "")))
+        if not ok:
+            return flask.jsonify(ok=False, error=meldung), 404
+        return flask.jsonify(ok=True)
 
     @app.post("/api/volume")
     def api_volume():
+
         """Die Box meldet eine geaenderte Lautstaerke.
 
         Geaendert wird sie nicht hier, sondern vom Fenstermanager ueber

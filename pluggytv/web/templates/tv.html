@@ -321,9 +321,15 @@
       <button class="btn guide-zoom" id="guide-weiter" title="Breiter zeigen">+</button>
       <button class="btn" id="guide-zu">Schlie&szlig;en</button>
     </div>
+    <!-- Datums-Reiter. Der erste ist "Heute" und zeigt den Tag so, wie die
+         Uebersicht ihn immer gezeigt hat; die weiteren je einen ganzen
+         kuenftigen Tag. Wie viele es sind, sagt der Server - er weiss, wie
+         weit die Programmdaten unserer Sender reichen. -->
+    <div id="guide-tage" role="tablist"></div>
     <div id="guide-zeiten"></div>
     <div id="guide-liste"></div>
   </div>
+
 
   <!-- Was eine Sendung ist, und was man mit ihr tun kann. -->
   <div id="detail" class="sheet">
@@ -334,8 +340,14 @@
       <div class="sheet-buttons">
         <button class="btn" id="detail-zu">Schlie&szlig;en</button>
         <button class="btn" id="detail-rec">&#9210; Aufnehmen</button>
+        <!-- Zwei Knoepfe statt einer Auswahlliste: auf einem Fernseher
+             bedient man mit vier Pfeilen und OK, und eine Liste waere
+             ein Schritt mehr. Was sie tun, steht im Knopf. -->
+        <button class="btn" id="detail-merk">&#128276; Erinnern</button>
+        <button class="btn" id="detail-merk-um">&#128276; Erinnern und umschalten</button>
         <button class="btn btn-ok" id="detail-an">Einschalten</button>
       </div>
+
     </div>
   </div>
 
@@ -383,7 +395,18 @@
     </div>
   </div>
 
+  <!-- Erinnerung an eine vorgemerkte Sendung.
+       Steht ausserhalb der Buehne und auf der Meldungsebene: sie muss auch
+       dann zu sehen sein, wenn gerade die Programmuebersicht offen steht -
+       und genau dort sitzt man, wenn man Sendungen vormerkt. -->
+  <div id="wecker">
+    <div class="w-kopf">Erinnerung</div>
+    <div class="w-titel" id="wecker-titel"></div>
+    <div class="w-zeile" id="wecker-zeile"></div>
+  </div>
+
   <div id="toast"></div>
+
   <script src="{{ url_for('static', filename='vendor/hls.min.js') }}"></script>
   <script src="{{ url_for('static', filename='js/tv.js', v=assets) }}"></script>
 </body>
