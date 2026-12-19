@@ -273,8 +273,14 @@ print()
 print("--- ffmpeg stirbt von selbst ---")
 entflechter.subprocess.Popen = baue(stirbt_nach=2.0)
 e5 = entflechter.Entflechter(ordner / "lauf5")
-gemeldet: list[str] = []
-e5.melder = gemeldet.append
+gemeldet: list[tuple[str, bool]] = []
+#: Zwei Argumente, nicht eines. Stand hier frueher "gemeldet.append",
+#: und das ging gut, bis der Vorhalt dazukam (19.12.2026): Die Wache
+#: ruft den Melder in einem eigenen Faden, ein TypeError dort bleibt
+#: ohne Wirkung auf die Box - gemeldet wird dann schlicht nichts. Wer
+#: diese Zeile wieder vereinfacht, schaltet die Meldung ab, ohne dass
+#: es auffaellt.
+e5.melder = lambda name, war_vorhalt: gemeldet.append((name, war_vorhalt))
 e5.starten("TLC", "https://beispiel.invalid/tlcX/index.m3u8")
 ende = time.time() + 12
 while e5.laeuft() and time.time() < ende:
@@ -287,13 +293,13 @@ pruefe("die Wache merkt es und raeumt auf", e5.laeuft() is False)
 ende = time.time() + 6
 while not gemeldet and time.time() < ende:
     time.sleep(0.3)
-pruefe("UND SIE MELDET ES", gemeldet == ["TLC"], repr(gemeldet))
+pruefe("UND SIE MELDET ES", gemeldet == [("TLC", False)], repr(gemeldet))
 
 print()
 print("--- Aber nicht endlos ---")
 e6 = entflechter.Entflechter(ordner / "lauf6")
 rufe: list[str] = []
-e6.melder = rufe.append
+e6.melder = lambda name, war_vorhalt: rufe.append(name)
 for versuch in range(entflechter.NEUSTARTE_HOECHSTENS + 2):
     e6.starten("DMAX", "https://beispiel.invalid/dmaxX/index.m3u8")
     ende = time.time() + 10

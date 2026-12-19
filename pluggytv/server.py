@@ -1223,10 +1223,12 @@ def create_app(config: Config,
     def api_zeitversetzung_schalten():
         """Den Entertain-Modus ein- oder ausschalten.
 
-        An heisst: JEDER Sender laeuft ueber die Box, nicht nur die zehn
-        verwobenen - und damit laesst sich ueberall zurueckspulen. Der
-        Preis steht in config.py bei ZeitversetzungConfig und ist
-        gemessen: drei bis acht Sekunden je Senderwechsel.
+        An heisst: die Box schreibt JEDEN Sender mit, nicht nur die zehn
+        verwobenen - und damit laesst sich ueberall zurueckspulen. Das
+        Bild kommt weiter unmittelbar vom Sendernetz, der Senderwechsel
+        bleibt also schnell; der Preis ist die doppelte Bandbreite,
+        solange ein Sender laeuft. Begruendung samt Messung in config.py
+        bei ZeitversetzungConfig und in tv.js bei SPRUNG_SEKUNDEN.
 
         Gespeichert wird sofort. Wer den Schalter umlegt, meint ihn auch
         morgen noch so; "Als Standard speichern" waere hier ein zweiter
@@ -1278,6 +1280,11 @@ def create_app(config: Config,
         Zurueck kommt die Adresse, die der Abspieler statt des Originals
         nehmen soll. Geht es nicht, kommt ``ok: false`` samt Grund - der
         Abspieler nimmt dann das Original. Lieber Kaemme als kein Bild.
+
+        ``vorhalt: true`` heisst: nur mitschreiben, der Abspieler haengt
+        noch unmittelbar am Sendernetz. Das ist Weg B. Die Adresse kommt
+        trotzdem zurueck - gebraucht wird sie erst, wenn jemand
+        zurueckspult, und dann ohne neues Warten.
         """
         daten = flask.request.get_json(silent=True) or {}
         kanal = tv.store.find(str(daten.get("name", "")))
@@ -1297,7 +1304,8 @@ def create_app(config: Config,
         # auf. Siehe _soll_entflechten in channels.py; die eine Stelle,
         # an der das entschieden wird.
         ziel = entflechter_modul.DER.starten(
-            kanal.name, kanal.url, entflechten=bool(kanal.entflechten))
+            kanal.name, kanal.url, entflechten=bool(kanal.entflechten),
+            vorhalt=bool(daten.get("vorhalt")))
         if not ziel:
             stand = entflechter_modul.DER.status()
             return flask.jsonify(ok=False,
@@ -2277,7 +2285,7 @@ def create_app(config: Config,
             return flask.redirect("/")
         return flask.jsonify(error="nicht gefunden"), getattr(fehler, "code", 404)
 
-    def _entflechter_gestorben(name: str) -> None:
+    def _entflechter_gestorben(name: str, war_vorhalt: bool = False) -> None:
         """Die Umwandlung ist mitten im Betrieb gestorben.
 
         Dann steht die Portalseite auf einer toten Playlist: sie holt
@@ -2294,9 +2302,22 @@ def create_app(config: Config,
         Die zwei Sekunden Pause sind kein Schmuck: stirbt ffmpeg, weil
         die Quelle gerade eine Verbindung abgewiesen hat, waere ein
         sofortiger zweiter Versuch derselbe Fehlschlag.
+
+        HIELT DIE UMWANDLUNG NUR VOR (Weg B), ist das alles falsch.
+        Dann laeuft das Bild unmittelbar vom Sendernetz und ist voellig
+        in Ordnung; verloren ist nur der Ruecklauf. Ein "play" wuerde
+        dafuer ein laufendes Bild wegwerfen und den Zuschauer mitten in
+        der Sendung ein paar Sekunden ins Schwarze setzen - fuer etwas,
+        das er in diesem Moment gar nicht abruft. Die Portalseite
+        bestellt den Vorhalt von selbst neu, beim naechsten Lebenszeichen.
         """
         kanal = tv.store.find(name)
         if kanal is None:
+            return
+        if war_vorhalt:
+            log.info("Vorhalt fuer %s gestorben - das Bild laeuft weiter, "
+                     "nur der Ruecklauf fehlt", name)
+            tv.broadcast({"t": "vorhalt-weg", "name": kanal.name})
             return
         time.sleep(2.0)
         log.info("Entflechter fuer %s gestorben - Portalseite neu angestossen",

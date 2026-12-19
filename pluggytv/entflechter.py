@@ -275,13 +275,18 @@ class Entflechter:
         #: Ob die laufende Umwandlung entflechtet oder nur umpackt.
         #: Gehoert zur Kennung der Umwandlung - siehe starten().
         self._entflechten = True
+        #: Laeuft die Umwandlung nur als VORHALT, waehrend der Abspieler
+        #: noch unmittelbar am Sendernetz haengt? Dann sieht ihr niemand
+        #: zu, und beide Wachen muessen das wissen - siehe _wachen().
+        self._vorhalt = False
         self._begonnen = 0.0
         self._beruehrt = 0.0
         self._wache: threading.Thread | None = None
         self._fehler = ""
         self._neustarte: list[float] = []
 
-        #: Wird gerufen, wenn die Umwandlung unerwartet stirbt.
+        #: Wird gerufen, wenn die Umwandlung unerwartet stirbt, mit
+        #: (name, war_vorhalt).
         #:
         #: Setzt der Server (siehe create_app). Ohne das bleibt die
         #: Portalseite auf einer toten Playlist sitzen: sie holt
@@ -289,6 +294,10 @@ class Entflechter:
         #: nicht noch einmal. Am 09.12.2026 stand deshalb 40 Sekunden
         #: nach dem Einschalten "Sender liefert kein Bild" auf dem
         #: Fernseher, obwohl die Quelle einwandfrei antwortete.
+        #:
+        #: "war_vorhalt" sagt, ob die Umwandlung nur mitgeschrieben hat.
+        #: Dann laeuft das Bild weiter und darf nicht angetastet werden -
+        #: nachzubestellen ist nur der Ruecklauf.
         self.melder = None
 
     # --- Auskunft -----------------------------------------------------------
@@ -370,6 +379,10 @@ class Entflechter:
                 # Umpacken - und die beiden kosten 60 gegen 40 Prozent.
                 "deinterlacing": self._entflechten if an else False,
                 "folder": str(self._ordner),
+                # Ob gerade nur vorgehalten wird. Die Portalseite
+                # unterscheidet danach, ob sie beim Tod der Umwandlung
+                # ihr Bild antastet oder nur den Vorhalt neu bestellt.
+                "vorhalt": self._vorhalt if an else False,
             }
 
     def beruehrt(self) -> None:
@@ -380,7 +393,8 @@ class Entflechter:
     # --- Starten und Beenden ------------------------------------------------
 
     def starten(self, name: str, quelle: str,
-                entflechten: bool = True) -> str | None:
+                entflechten: bool = True,
+                vorhalt: bool = False) -> str | None:
         """Umwandlung beginnen und den Pfad der Playlist zurueckgeben.
 
         entflechten: ob die Halbbilder geradegezogen werden muessen. False
@@ -388,6 +402,28 @@ class Entflechter:
         Kaemme tragen, und damit der Weg des Entertain-Modus. Er wird
         MITVERGLICHEN, wenn es um "laeuft schon": derselbe Sender mit
         anderer Behandlung ist nicht dieselbe Umwandlung.
+
+        vorhalt: ob nur mitgeschrieben wird, waehrend der Abspieler noch
+        unmittelbar am Sendernetz haengt. Das ist Weg B - der Zuschauer
+        bekommt sein Bild sofort, und der Ruecklauf fuellt sich daneben.
+
+        Der Vermerk aendert genau eine Sache: was beim TOD der Umwandlung
+        geschieht. Sonst stoesst der Melder die Portalseite an, und die
+        wirft dafuer ihr laufendes Bild weg - fuer einen Ruecklauf, den
+        gerade niemand abruft. Siehe _wachen().
+
+        Die Leerlaufabschaltung bleibt ausdruecklich scharf, auch im
+        Vorhalt. Sie darf es, weil die Portalseite die Playlist weiter
+        abholt, solange sie den Sender spielt: ein Lebenszeichen, das
+        genau aussagt "diesen Ruecklauf brauche ich noch". Der erste
+        Entwurf hatte sie hier ausgesetzt - dann haette ein geschlossener
+        Browser einen ffmpeg hinterlassen, der stundenlang fuer niemanden
+        umwandelt, begrenzt erst durch HOECHSTDAUER_SEKUNDEN.
+
+        "vorhalt" gehoert NICHT zur Kennung der Umwandlung: laeuft schon
+        dieselbe Umwandlung, wird nur der Vermerk nachgezogen, statt
+        ffmpeg neu zu starten. Genau das passiert bei der Uebergabe - aus
+        dem Vorhalt wird die Abspielquelle, ohne Unterbrechung.
 
         Laeuft schon dieselbe Umwandlung, wird sie weiterbenutzt statt neu
         gestartet - beim Zurueckschalten auf denselben Sender ist das der
@@ -406,13 +442,20 @@ class Entflechter:
                     and self._quelle == quelle
                     and self._entflechten == entflechten):
                 self.beruehrt()
-                log.info("Entflechter laeuft schon fuer %s", name)
+                if self._vorhalt != vorhalt:
+                    self._vorhalt = vorhalt
+                    log.info("Entflechter fuer %s %s", name,
+                             "haelt jetzt nur noch vor" if vorhalt
+                             else "wird jetzt abgespielt")
+                else:
+                    log.info("Entflechter laeuft schon fuer %s", name)
                 return self._playlist_pfad()
             self._stoppen_intern("Wechsel auf %s" % name)
             self._fehler = ""
             self._leeren()
             self._name, self._quelle = name, quelle
             self._entflechten = entflechten
+            self._vorhalt = vorhalt
             self._begonnen = self._beruehrt = time.time()
             try:
                 self._prozess = subprocess.Popen(
@@ -424,9 +467,10 @@ class Entflechter:
                 log.error("Entflechter fuer %s: %s", name, self._fehler)
                 self._prozess = None
                 return None
-            log.info("Entflechter fuer %s gestartet (PID %s, %s)",
+            log.info("Entflechter fuer %s gestartet (PID %s, %s%s)",
                      name, self._prozess.pid,
-                     "entflechtet" if entflechten else "packt nur um")
+                     "entflechtet" if entflechten else "packt nur um",
+                     ", haelt nur vor" if vorhalt else "")
 
         if not self._warten():
             grund = self._fehler or "keine Playlist in %.0f s" % VORLAUF_SEKUNDEN
@@ -650,6 +694,7 @@ class Entflechter:
             name = ""
             melder = None
             darf = False
+            war_vorhalt = False
 
             with self._lock:
                 prozess = self._prozess
@@ -666,9 +711,11 @@ class Entflechter:
 
                 # Unerwartet gestorben.
                 name = self._name
+                war_vorhalt = self._vorhalt
                 self._fehler = self._ausgabe_lesen(prozess)
-                log.warning("Entflechter fuer %s ist gestorben: %s",
-                            name, self._fehler)
+                log.warning("Entflechter fuer %s ist gestorben: %s%s",
+                            name, self._fehler,
+                            " (er hielt nur vor)" if war_vorhalt else "")
                 self._stoppen_intern("ffmpeg beendet")
                 jetzt = time.time()
                 self._neustarte = [z for z in self._neustarte
@@ -684,7 +731,8 @@ class Entflechter:
             # neue Umwandlung anfordert - und die braucht dasselbe
             # Schloss. Von hier aus gerufen waere das ein Stillstand.
             if melder is not None and darf:
-                threading.Thread(target=melder, args=(name,),
+                threading.Thread(target=_melden, args=(melder, name,
+                                                       war_vorhalt),
                                  name="entflechter-melder",
                                  daemon=True).start()
             elif not darf:
@@ -692,6 +740,26 @@ class Entflechter:
                             "es wird nicht wieder angestossen",
                             name, NEUSTARTE_HOECHSTENS)
             return
+
+
+def _melden(melder, name: str, war_vorhalt: bool) -> None:
+    """Den Melder rufen und einen Fehler darin nicht verschlucken.
+
+    Ohne diese Huelle landet eine Ausnahme im Melder nur auf stderr des
+    eigenen Fadens - auf der Box also nirgends, wo jemand nachsieht.
+    Nach aussen sieht es dann so aus, als sei die Umwandlung still
+    gestorben: Die Portalseite bekommt keinen Anstoss und bleibt auf
+    einer toten Playlist sitzen, genau wie am 09.12.2026.
+
+    Erlebt am 19.12.2026 beim Einbau des Vorhalts: Der Melder bekam ein
+    zweites Argument, eine Pruefung setzte aber weiter list.append ein.
+    Der TypeError blieb unsichtbar, und der Fehlschlag sah aus wie "es
+    wurde eben nichts gemeldet". Eine halbe Stunde Suche fuer eine Zeile.
+    """
+    try:
+        melder(name, war_vorhalt)
+    except Exception as exc:                       # noqa: BLE001
+        log.exception("Melder fuer %s fehlgeschlagen: %s", name, exc)
 
 
 #: Die eine Umwandlung des Programms.

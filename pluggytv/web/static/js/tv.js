@@ -677,6 +677,11 @@
     if (an) {
       weckLaufAbbrechen();
       bildAnhalten();
+      // Auch das Lebenszeichen schweigt jetzt. Der Vorhalt endet damit
+      // nach 45 Sekunden von selbst - ein ausgeschalteter Fernseher
+      // soll keinen Ruecklauf vorhalten, den niemand abrufen kann.
+      vorhalt = { name: "", ziel: "" };
+      lebenszeichenStoppen();
       return;
     }
     // Aufwachen: NICHT sofort spielen. Das Logo steht so lange, bis der
@@ -745,17 +750,14 @@
     // schiebt eine oertliche Umwandlung dazwischen. Geht die nicht an,
     // wird das Original gespielt: lieber Kaemme als kein Bild.
     //
-    // Im Entertain-Modus gilt das fuer JEDEN Sender, nicht nur fuer die
-    // verwobenen: nur was durch die Box laeuft, laesst sich zurueckspulen.
-    // Was dort geschieht, entscheidet weiterhin der Sender - wer keine
-    // Kaemme traegt, wird nur umgepackt statt entflochten (siehe
-    // api_channel_entflechten im Server).
-    if (eintrag && (eintrag.entflechten || zeitversetzung)) {
+    // Hier wird GEWARTET, und das muss so sein: Die Kaemme sieht man,
+    // sobald das Original laeuft, und ein paar Sekunden schwarz sind
+    // besser als ein paar Sekunden Kammbild. Fuer Sender ohne Kaemme
+    // gilt das Gegenteil - siehe weiter unten, Weg B.
+    if (eintrag && eintrag.entflechten) {
       if (hls) { hls.destroy(); hls = null; }
       const meins = generation;
-      overlay(name, eintrag.entflechten
-        ? "wird entflochten…"
-        : "Zeitversetzung wird vorbereitet…");
+      overlay(name, "wird entflochten…");
       entflechtenAufServer(name).then((ziel) => {
         if (meins !== generation) return;
         if (!ziel) {
@@ -773,6 +775,21 @@
       warteAufPlatz(name);
       return;
     }
+
+    /* Entertain-Modus, aber dieser Sender traegt keine Kaemme: Weg B.
+     *
+     * Das Bild kommt sofort vom Sendernetz - Zappen bleibt so schnell
+     * wie ohne den Modus. Die Box schreibt daneben mit, und gewechselt
+     * wird erst beim Zurueckspulen. Warum nicht von selbst uebergeben
+     * wird, steht oben bei SPRUNG_SEKUNDEN; die kurze Fassung: die
+     * Uebergabe waere ein Sprung nach vorn, dessen Groesse sich nicht
+     * berechnen laesst.
+     *
+     * Der Vorhalt wird NICHT abgewartet. Er darf das Bild nicht
+     * aufhalten, und kommt er gar nicht zustande, fehlt nur der
+     * Ruecklauf.
+     */
+    if (eintrag && zeitversetzung) vorhaltBestellen(name);
 
     starte(name, url, false);
   }
@@ -1024,6 +1041,25 @@
         const hoehe = video.videoHeight;
         overlay(name, hoehe ? `${video.videoWidth}×${hoehe}` : "");
         meldeWiedergabe(name, true, "");
+
+        /* Wurde gerade auf den Ruecklauf umgestiegen, steht hier der
+         * Sprung an. Nicht sofort: video.seekable ist unmittelbar nach
+         * dem Zerlegen der Playlist noch leer, ein Sprung ginge ins
+         * Nichts. Darum wird kurz nachgefasst, und nach zwei Sekunden
+         * aufgegeben - dann bleibt es eben bei der Live-Kante, und
+         * sichtbar ist nur, dass der Druck nichts bewirkt hat.
+         */
+        if (sprungNachStart) {
+          const weite = sprungNachStart;
+          sprungNachStart = 0;
+          let versuche = 0;
+          const nachfassen = () => {
+            if (springen(weite)) return;
+            if (++versuche > 20) return;
+            setTimeout(nachfassen, 100);
+          };
+          nachfassen();
+        }
       });
 
       // Wiederholungen begrenzen.
@@ -1188,6 +1224,32 @@
     playpause() {
       if (video.paused) startPlayback(current || "TV"); else video.pause();
       overlay(current || "TV", video.paused ? "Pause" : "Wiedergabe");
+    },
+    /* Zurueck und vor im Ruecklauf der Box.
+     *
+     * Die beiden stehen hier und nicht als Tastendruck am
+     * Betriebssystem, weil sie das Videoelement dieser Seite bewegen.
+     * Dass die Fernbedienung sie anbietet, erfaehrt sie von selbst:
+     * koennen() meldet alle Namen aus diesem Objekt.
+     */
+    zurueck() { rueckwaerts(-SPRUNG_SEKUNDEN); },
+    vorwaerts() { rueckwaerts(+SPRUNG_SEKUNDEN); },
+    /* Zurueck an die Live-Kante - in einem Druck statt in Schritten.
+     *
+     * Gesprungen wird an die Kante DER BOX, nicht zurueck aufs
+     * Sendernetz. Das ist nicht nur billiger (kein Neuaufbau des
+     * Abspielers), es ist meist sogar naeher an der Gegenwart: Die Box
+     * schneidet in 2-Sekunden-Stuecke und liegt rund 16 s hinter der
+     * Kante, der unmittelbare Weg je nach Sender 12 bis 80 s
+     * (gemessen 19.12.2026).
+     */
+    live() {
+      if (!current) return;
+      if (!laeuftUeberBox()) { overlay(current, "Schon live"); return; }
+      const bereich = video.seekable;
+      if (!bereich || bereich.length === 0) return;
+      video.currentTime = bereich.end(bereich.length - 1);
+      overlay(current, "Live");
     },
     mute() {
       automatischStumm = false;
@@ -1519,10 +1581,221 @@
   //:
   //: Aus heisst, dass nur die verwobenen Sender den Boxweg nehmen und
   //: alle uebrigen unmittelbar vom Sendernetz spielen - so wie bisher.
-  //: An heisst Ruecklauf ueberall, und drei bis acht Sekunden je
-  //: Senderwechsel. Der Schalter sitzt in den Einstellungen; der Stand
-  //: kommt vom Server, weil er einen Neustart ueberdauert.
+  //: An heisst Ruecklauf ueberall. Der Schalter sitzt in den
+  //: Einstellungen; der Stand kommt vom Server, weil er einen Neustart
+  //: ueberdauert.
   let zeitversetzung = false;
+
+  /* --- Der Ruecklauf, der nebenher entsteht (Weg B) -------------------------
+   *
+   * WARUM NICHT EINFACH ALLES UEBER DIE BOX
+   *
+   * Laeuft ein Sender ueber die Box, kostet jeder Senderwechsel die Zeit,
+   * die ffmpeg zum Anlaufen braucht. Am Geraet gemessen, 19.12.2026:
+   *
+   *     SUPER RTL   2,35 s     Welt   5,57 s     BR Nord   6,30 s
+   *
+   * Das zahlt man dann auch beim blossen Durchzappen, also fuer einen
+   * Ruecklauf, den man in diesem Moment gar nicht will. Weg B dreht es
+   * um: Das Bild kommt sofort vom Sendernetz, die Box schreibt daneben
+   * mit, und gewechselt wird erst, wenn jemand wirklich zurueckspult.
+   *
+   * WARUM NICHT NACH EIN PAAR SEKUNDEN VON SELBST UEBERGEBEN
+   *
+   * Das war der erste Entwurf, und die Messung hat ihn verworfen. Die
+   * beiden Wege stehen NICHT an derselben Stelle im Programm:
+   *
+   *     Quelle      Segment   Liste    direkt hinter der Live-Kante
+   *     Welt         10,0 s     3        30 s
+   *     Okto         10,0 s    10        80 s
+   *     DMAX          6,0 s     4        24 s
+   *     Bibel TV      2,0 s     6        12 s
+   *
+   * hls.js zielt auf liveSyncDurationCount (8) Segmente hinter die
+   * Kante, begrenzt durch die Laenge der Liste. Die Box dagegen schneidet
+   * in 2-Sekunden-Stuecke und liegt damit rund 16 s hinter IHRER Kante.
+   * Eine Uebergabe waere also meist ein Sprung nach VORN - bei Okto um
+   * rund eine Minute. Nicht ein Stueck doppelt sehen, sondern eines
+   * ueberspringen.
+   *
+   * Genau rechnen laesst sich das nicht. Dazu braeuchten beide Seiten
+   * dieselbe Zeitachse, und die gibt es nicht: ffmpeg schreibt mit
+   * "+program_date_time" seine EIGENE Uhr in die Playlist, nicht die der
+   * Quelle. Gemessen am 19.12.2026 mit einem Einstieg eine Stunde vor
+   * der Live-Kante von BR Nord - in der Playlist stand trotzdem "jetzt".
+   *
+   * Beim Zurueckspulen stoert ein Sprung dagegen niemanden: man will ja
+   * springen. Darum wird genau dann uebergeben und sonst nie.
+   */
+  const SPRUNG_SEKUNDEN = 30;
+
+  //: Wie oft die Portalseite dem Vorhalt sagt, dass sie ihn noch braucht.
+  //:
+  //: Muss unter LEERLAUF_SEKUNDEN (45) des Entflechters bleiben, sonst
+  //: schaltet er mitten im Betrieb ab. Zwanzig Sekunden lassen einen
+  //: ausgefallenen Abruf zu, ohne dass es knapp wird.
+  const LEBENSZEICHEN_MS = 20000;
+
+  //: Was die Box gerade nebenher mitschreibt. "ziel" ist die Adresse
+  //: ihrer Playlist - sie steht schon bereit, bevor jemand sie braucht.
+  let vorhalt = { name: "", ziel: "" };
+  let lebenszeichenTimer = null;
+
+  /** Spielt der Abspieler gerade von der Box statt vom Sendernetz? */
+  function laeuftUeberBox() {
+    return eigeneEntflechtung(video.currentSrc || "");
+  }
+
+  /** Dem Vorhalt sagen, dass er noch gebraucht wird.
+   *
+   * Der Entflechter schaltet ab, wenn LEERLAUF_SEKUNDEN lang niemand
+   * seine Playlist geholt hat - und im Vorhalt holt sie wirklich
+   * niemand, der Abspieler haengt ja am Sendernetz. Dieser Abruf ist
+   * das Lebenszeichen. Er ist keine Finte: Er sagt genau das, was er
+   * heisst, naemlich "diesen Ruecklauf brauche ich noch".
+   *
+   * Hoert die Portalseite auf (Browser zu, Ruhe, Senderwechsel), hoert
+   * das Lebenszeichen auf und der Vorhalt endet nach 45 Sekunden von
+   * selbst. Genau deshalb wurde die Leerlaufabschaltung nicht
+   * ausgesetzt: sonst liefe ffmpeg stundenlang fuer niemanden.
+   */
+  function lebenszeichenStarten() {
+    lebenszeichenStoppen();
+    if (!vorhalt.ziel) return;
+    lebenszeichenTimer = setInterval(() => {
+      if (!vorhalt.ziel || vorhalt.name !== current) {
+        lebenszeichenStoppen();
+        return;
+      }
+      // Spielt der Abspieler inzwischen selbst von der Box, holt er die
+      // Playlist ohnehin - dann waere dieser Abruf nur Verkehr.
+      if (laeuftUeberBox()) return;
+      fetch(vorhalt.ziel, { cache: "no-store", credentials: "same-origin" })
+        .catch(() => { /* ein ausgefallener Abruf ist kein Grund zu handeln */ });
+    }, LEBENSZEICHEN_MS);
+  }
+
+  function lebenszeichenStoppen() {
+    if (lebenszeichenTimer) clearInterval(lebenszeichenTimer);
+    lebenszeichenTimer = null;
+  }
+
+  /** Die Box bitten, diesen Sender nebenher mitzuschreiben.
+   *
+   * Laeuft im Hintergrund und haelt das Bild nicht auf: Geht es schief,
+   * fehlt nur der Ruecklauf, und das Bild laeuft weiter. Darum wird hier
+   * auch nichts gemeldet - ein Fehlerhinweis fuer eine Funktion, die der
+   * Zuschauer gerade nicht abruft, waere nur Laerm.
+   */
+  async function vorhaltBestellen(name) {
+    vorhalt = { name: "", ziel: "" };
+    lebenszeichenStoppen();
+    const meins = generation;
+    try {
+      const antwort = await fetch("/api/channels/entflechten", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, vorhalt: true }),
+      });
+      const daten = await antwort.json();
+      if (meins !== generation) return;          // inzwischen weitergeschaltet
+      if (daten.ok && daten.url) {
+        vorhalt = { name, ziel: daten.url };
+        lebenszeichenStarten();
+      }
+    } catch (err) { /* kein Ruecklauf, aber Bild - das genuegt */ }
+  }
+
+  //: Wohin nach dem naechsten MANIFEST_PARSED gesprungen werden soll,
+  //: in Sekunden vor der Kante. 0 heisst: gar nicht springen.
+  //:
+  //: Ein eigener Zustand muss es sein, weil die Playlist beim Wechsel
+  //: auf die Box erst geladen werden will - zum Zeitpunkt des
+  //: Tastendrucks gibt es noch nichts, worin man springen koennte.
+  let sprungNachStart = 0;
+
+  /** Eine Zeitspanne als -1:30 schreiben. */
+  function alsAbstand(sekunden) {
+    const s = Math.max(0, Math.round(sekunden));
+    return "−" + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  /** Im laufenden Ruecklauf springen und zeigen, wo man gelandet ist.
+   *
+   * "sekunden" ist negativ fuer zurueck. Gezeigt wird der Abstand zur
+   * Live-Kante, nicht die Schrittweite: Wer dreimal zurueck drueckt,
+   * will wissen, wie weit er insgesamt ist - und am Anfang des Vorhalts
+   * geht ein Druck eben nicht mehr die vollen 30 Sekunden.
+   */
+  function springen(sekunden) {
+    const bereich = video.seekable;
+    if (!bereich || bereich.length === 0) return false;
+    const anfang = bereich.start(0);
+    const ende = bereich.end(bereich.length - 1);
+    const ziel = Math.min(ende, Math.max(anfang, video.currentTime + sekunden));
+    video.currentTime = ziel;
+    const abstand = ende - ziel;
+    overlay(current || "TV", abstand < 2 ? "Live" : alsAbstand(abstand));
+    return true;
+  }
+
+  /** Auf den Vorhalt der Box umsteigen und dort zurueckspringen.
+   *
+   * Hier wird das laufende Bild wirklich weggeworfen und neu aufgebaut.
+   * Das dauert, und es ist der Moment, fuer den Weg B gebaut ist: Beim
+   * blossen Zappen zahlt niemand dafuer, nur wer wirklich zurueck will.
+   *
+   * Dass die Box an einer anderen Stelle im Programm steht als das
+   * Sendernetz, laesst sich nicht ausrechnen (siehe SPRUNG_SEKUNDEN).
+   * Darum wird von der Kante der BOX gerechnet und das Ergebnis
+   * angezeigt. Wer weiter zurueck will, drueckt noch einmal - genau so
+   * bedient man auch eine gekaufte Box.
+   */
+  function uebernehmen(sekunden) {
+    if (!vorhalt.ziel || vorhalt.name !== current) return false;
+    const eintrag = channels.find((c) => c.name === current);
+    if (!eintrag) return false;
+    overlay(current, "Ruecklauf…");
+    sprungNachStart = sekunden;
+    // Aus dem Vorhalt wird die Abspielquelle: derselbe ffmpeg laeuft
+    // weiter, nur der Vermerk wird nachgezogen. Das Ergebnis wird nicht
+    // abgewartet - die Adresse steht laengst fest, und der Abspieler
+    // soll nicht erst auf eine Antwort warten.
+    fetch("/api/channels/entflechten", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: current, vorhalt: false }),
+    }).catch(() => { /* der Vermerk ist nicht lebenswichtig */ });
+    starte(current, vorhalt.ziel, true);
+    return true;
+  }
+
+  /** Zurueck oder vor - von wo aus auch immer.
+   *
+   * Drei Faelle, und nur der mittlere kostet etwas:
+   *   1. Laeuft schon ueber die Box: einfach springen.
+   *   2. Laeuft am Sendernetz, Vorhalt steht bereit: uebernehmen.
+   *   3. Kein Vorhalt: sagen, dass es nicht geht. Nicht stillschweigend
+   *      nichts tun - ein Knopf, der mal wirkt und mal nicht, ohne dass
+   *      jemand erfaehrt warum, ist schlimmer als keiner.
+   */
+  function rueckwaerts(sekunden) {
+    if (!current) return;
+    if (laeuftUeberBox()) {
+      if (!springen(sekunden)) overlay(current, "Ruecklauf noch nicht bereit");
+      return;
+    }
+    if (sekunden > 0) {
+      // Vorwaerts geht nur, wo man vorher zurueckgegangen ist. Am
+      // Sendernetz ist "vor" die Gegenwart - da gibt es nichts.
+      overlay(current, "Schon live");
+      return;
+    }
+    if (uebernehmen(sekunden)) return;
+    overlay(current, zeitversetzung
+      ? "Ruecklauf noch nicht bereit"
+      : "Zeitversetzung ist aus");
+  }
 
   function applyChannels(daten) {
     toteZeigen = Boolean(daten.tote);
@@ -3277,6 +3550,24 @@
            actions[msg.t] ankommen - haetten beide denselben Namen,
            faengt diese Zeile den Befehl ab und der Knopf ist tot. */
         else if (msg.t === "ruhe-stand") ruheAnwenden(msg.on);
+        /* Der Vorhalt ist gestorben, das Bild laeuft weiter.
+         *
+         * Hier wird ausdruecklich NICHT umgeschaltet - das Bild kommt ja
+         * unmittelbar vom Sendernetz und ist in Ordnung. Nachbestellt
+         * wird nur der Ruecklauf, und das still: der Zuschauer ruft ihn
+         * in diesem Moment nicht ab, also braucht er auch keinen
+         * Hinweis. Die paar Sekunden Pause verhindern, dass einer
+         * abgewiesenen Verbindung sofort dieselbe Bitte folgt. */
+        else if (msg.t === "vorhalt-weg") {
+          if (msg.name && msg.name === current && zeitversetzung) {
+            vorhalt = { name: "", ziel: "" };
+            lebenszeichenStoppen();
+            const meins = generation;
+            setTimeout(() => {
+              if (meins === generation && !schlaeft) vorhaltBestellen(current);
+            }, 5000);
+          }
+        }
         else if (actions[msg.t]) actions[msg.t]();
       };
 

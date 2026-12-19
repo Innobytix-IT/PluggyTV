@@ -599,7 +599,7 @@
         + (stand.liegt_im_speicher
            ? "im Arbeitsspeicher &ndash; die SSD wird nicht beschrieben."
            : "auf der Platte &ndash; rund 1,9 GB je Stunde.")
-        + " Jeder Senderwechsel dauert <b>3 bis 8 Sekunden</b> l&auml;nger.";
+        + " Zur&uuml;ck mit <b>&#9194; 30 s</b>.";
     },
 
     async schalten(an) {

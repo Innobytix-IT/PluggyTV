@@ -80,6 +80,16 @@
         </button>
         <button class="btn" data-tv="playpause" data-fallback-key="space">Play / Pause</button>
       </div>
+      <!-- Der Ruecklauf der Box.
+           Ohne data-fallback-key: Wer keinen Ruecklauf hat, soll nicht
+           ersatzweise eine Pfeiltaste ans Betriebssystem schicken und
+           damit in einer fremden App blaettern. Lieber tut der Knopf
+           nichts, als etwas Fremdes zu tun. -->
+      <div class="row">
+        <button class="btn" data-tv="zurueck" data-repeat>&#9194; 30 s</button>
+        <button class="btn" data-tv="live">Live</button>
+        <button class="btn" data-tv="vorwaerts" data-repeat>30 s &#9193;</button>
+      </div>
       <div class="row">
         <button class="btn" data-app="kiosk" style="color:#2196f3">Kiosk</button>
         <button class="btn" data-tv="up" data-fallback-key="up" data-repeat>&#9650;</button>
@@ -170,6 +180,7 @@
         <input type="text" id="channel-filter" placeholder="Sender suchen&hellip;">
       </div>
       <div class="row fixed" style="min-height:38px">
+        <button class="btn btn-small" data-tv="zurueck">&#9194; 30 s</button>
         <button class="btn btn-small" data-tv="playpause">Play / Pause</button>
         <button class="btn btn-small" data-tv="fullscreen">Vollbild</button>
         <button class="btn btn-small" data-tv="mute">Ton aus</button>
@@ -208,19 +219,21 @@
         <span>Mauszeiger einzeichnen</span>
         <input type="checkbox" id="opt-cursor" checked>
       </div>
-      <!-- Der Entertain-Weg. Bewusst OHNE "checked" und mit der
-           gemessenen Zahl im Hinweis darunter: Er macht jeden
-           Senderwechsel um drei bis acht Sekunden laenger, und das ist
-           nichts, was man jemandem unterschiebt. Begruendung samt
-           Messung bei ZeitversetzungConfig in config.py. -->
+      <!-- Der Entertain-Weg. Bewusst OHNE "checked": Er laesst die Box
+           dauerhaft mitschreiben, und das ist nichts, was man jemandem
+           unterschiebt. Dass der Senderwechsel dabei schnell bleibt,
+           kostet die doppelte Bandbreite, solange ein Sender laeuft -
+           Begruendung samt Messung bei ZeitversetzungConfig in
+           config.py und bei SPRUNG_SEKUNDEN in tv.js. -->
       <div class="switch">
         <span>Zeitversetzung f&uuml;r alle Sender</span>
         <input type="checkbox" id="opt-zeitversetzung">
       </div>
       <div class="hint" id="zeitversetzung-hinweis">
-        Jeder Sender l&auml;uft dann &uuml;ber die Box und l&auml;sst sich
-        zur&uuml;ckspulen. Daf&uuml;r dauert jeder Senderwechsel
-        <b>3 bis 8 Sekunden</b> l&auml;nger.
+        Die Box schreibt dann bei jedem Sender mit, und
+        <b>&#9194; 30 s</b> springt zur&uuml;ck. Das Umschalten bleibt so
+        schnell wie jetzt; daf&uuml;r l&auml;dt die Box jeden laufenden
+        Sender zweimal.
       </div>
       <label class="field">
         Bildrate: <span class="value" id="lbl-fps">15</span> Bilder/s

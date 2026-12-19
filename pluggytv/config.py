@@ -236,11 +236,22 @@ class ZeitversetzungConfig:
         Rechenzeit                           35-41 % eines Kerns
         Platte                               1,57-1,91 GB je Stunde
 
-    Heute redet der Abspieler unmittelbar mit dem Sendernetz; mit diesem
-    Modus muss erst die Box ihre ersten zwei Segmente schreiben. Jeder
-    Senderwechsel kostet also drei bis acht Sekunden. "-c:v copy" macht
-    das NICHT schneller - die Zeit steckt im Oeffnen der Quelle, nicht im
-    Kodieren.
+    "-c:v copy" macht das NICHT schneller - die Zeit steckt im Oeffnen
+    der Quelle, nicht im Kodieren.
+
+    WARUM DER SENDERWECHSEL TROTZDEM SCHNELL BLEIBT
+
+    Weil nicht gewartet wird. Das Bild kommt weiter unmittelbar vom
+    Sendernetz, und die Box schreibt daneben mit; umgestiegen wird erst,
+    wenn jemand wirklich zurueckspult. Das ist Weg B, und er steht
+    ausfuehrlich bei SPRUNG_SEKUNDEN in tv.js - samt der Messung, die
+    gegen eine Uebergabe nach festen Sekunden spricht.
+
+    Der Preis steht damit woanders: Solange ein Sender laeuft, liest die
+    Box ihn ZWEIMAL - einmal der Browser fuers Bild, einmal ffmpeg fuer
+    den Ruecklauf. Die Rechenzeit dafuer ist klein (im Dauerbetrieb 7 %
+    eines Kerns, gemessen am 19.12.2026; die 35-41 % oben sind die
+    Startlast), die Bandbreite nicht.
 
     Dieser Tausch ist fuer den einen richtig und fuer den naechsten
     falsch, und deshalb entscheidet ihn niemand hier. Aus heisst: alles

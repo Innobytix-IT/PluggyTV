@@ -108,12 +108,17 @@ pruefe("  er ist NICHT vorgehakt",
        and 'checked id="opt-zeitversetzung"' not in _remote,
        "ein vorgehakter Schalter waere derselbe Zwang wie gar kein "
        "Schalter")
-pruefe("  der Hinweis nennt die gemessene Zahl",
-       "3 bis 8 Sekunden" in _remote,
-       "ohne sie entscheidet der Anwender ueber etwas, das er nicht "
-       "kennt")
+pruefe("  der Hinweis nennt den Preis",
+       "zweimal" in _remote,
+       "seit Weg B kostet der Modus keine Wartezeit mehr, sondern die "
+       "doppelte Bandbreite - und das muss dort stehen, wo entschieden "
+       "wird")
 pruefe("  und sagt, wozu es gut ist",
-       "zur&uuml;ckspulen" in _remote or "zurückspulen" in _remote)
+       "zur&uuml;ck" in _remote or "zurück" in _remote)
+pruefe("  und nennt den Knopf, der es tut",
+       "30 s" in _remote,
+       "ein Schalter, der eine Faehigkeit freischaltet, muss sagen, "
+       "womit man sie abruft")
 pruefe("die Fernbedienung holt den Stand beim Start",
        "Zeitversetzung.laden()" in _rjs,
        "sonst zeigt der Schalter nach dem Neuladen 'aus', waehrend der "
@@ -260,11 +265,17 @@ pruefe("der Sender entscheidet ueber die Behandlung, nicht der Modus",
        "im Modus kommen auch Sender an, die nichts zu entflechten "
        "haben")
 
-pruefe("die Portalseite nimmt im Modus fuer JEDEN Sender den Boxweg",
-       "eintrag.entflechten || zeitversetzung" in _tvjs)
-pruefe("  und sagt dabei die Wahrheit ueber das, was sie tut",
-       "Zeitversetzung wird vorbereitet" in _tvjs,
-       '"wird entflochten" waere gelogen, wenn nur umgepackt wird')
+pruefe("die Portalseite laesst im Modus fuer JEDEN Sender mitschreiben",
+       "if (eintrag && zeitversetzung) vorhaltBestellen(name);" in _tvjs)
+pruefe("  aber sie WARTET nicht darauf",
+       0 <= _tvjs.find("if (eintrag && zeitversetzung) vorhaltBestellen(name);")
+       < _tvjs.find("starte(name, url, false);\n  }"),
+       "Weg B heisst: das Bild kommt sofort vom Sendernetz, der "
+       "Ruecklauf fuellt sich daneben. Ein await hier waere wieder Weg A")
+pruefe("  Kaemme gehen weiter NUR ueber die Box",
+       "if (eintrag && eintrag.entflechten) {" in _tvjs,
+       "die sieht man sofort - da sind ein paar Sekunden schwarz "
+       "besser als ein paar Sekunden Kammbild")
 pruefe("  sie startet den laufenden Sender beim Umlegen neu",
        'msg.t === "zeitversetzung"' in _tvjs
        and "vorher !== zeitversetzung" in _tvjs,
