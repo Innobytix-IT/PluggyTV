@@ -1732,8 +1732,22 @@ erste Variante, und gemessen wurde unbemerkt 640x360.
 
 ### Sofortmaßnahme vom selben Abend
 
-3Sat steht jetzt auf `entflechten_wahl = nie`, auf Grundlage der frischen
-Messung. Das ist keine Umgehung, sondern der dafür vorgesehene Hebel —
-„die Wahl des Betreibers geht vor". Für ein verkauftes Gerät ist er
-trotzdem keine Antwort: Niemand wird im Haus des Kunden einen Sender
-nachmessen.
+**3Sat und Volksmusik TV** stehen jetzt auf `entflechten_wahl = nie`.
+Das ist keine Umgehung, sondern der dafür vorgesehene Hebel — „die Wahl
+des Betreibers geht vor".
+
+Die Gründe sind allerdings verschieden, und der Unterschied ist der
+Kern dieses Abschnitts:
+
+* **3Sat** — der Befund war falsch, der Sender ist progressiv. Hier
+  stellt die Wahl den richtigen Zustand her.
+* **Volksmusik TV** — der Befund war richtig. Hier wird eine nötige
+  Entflechtung abgeschaltet, weil die Box sie nicht leisten kann.
+  Kammartefakte im Bild sind der Preis.
+
+Damit werden auf der Box noch sieben Sender entflochten, alle mit
+1024x576. Bei dieser Auflösung trägt sie die Umwandlung.
+
+**Für ein verkauftes Gerät ist beides keine Antwort.** Niemand wird im
+Haus des Kunden einen Sender nachmessen, und niemand sollte zwischen
+„läuft nicht" und „läuft mit Streifen" wählen müssen.
