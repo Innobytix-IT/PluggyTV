@@ -744,10 +744,18 @@
     // Verwoben? Dann gar nicht erst das Original nehmen - der Server
     // schiebt eine oertliche Umwandlung dazwischen. Geht die nicht an,
     // wird das Original gespielt: lieber Kaemme als kein Bild.
-    if (eintrag && eintrag.entflechten) {
+    //
+    // Im Entertain-Modus gilt das fuer JEDEN Sender, nicht nur fuer die
+    // verwobenen: nur was durch die Box laeuft, laesst sich zurueckspulen.
+    // Was dort geschieht, entscheidet weiterhin der Sender - wer keine
+    // Kaemme traegt, wird nur umgepackt statt entflochten (siehe
+    // api_channel_entflechten im Server).
+    if (eintrag && (eintrag.entflechten || zeitversetzung)) {
       if (hls) { hls.destroy(); hls = null; }
       const meins = generation;
-      overlay(name, "wird entflochten…");
+      overlay(name, eintrag.entflechten
+        ? "wird entflochten…"
+        : "Zeitversetzung wird vorbereitet…");
       entflechtenAufServer(name).then((ziel) => {
         if (meins !== generation) return;
         if (!ziel) {
@@ -1507,8 +1515,18 @@
   //: Fernbedienung, und beide Ansichten sollen dasselbe zeigen.
   let toteZeigen = false;
 
+  //: Entertain-Modus: laeuft JEDER Sender ueber die Box?
+  //:
+  //: Aus heisst, dass nur die verwobenen Sender den Boxweg nehmen und
+  //: alle uebrigen unmittelbar vom Sendernetz spielen - so wie bisher.
+  //: An heisst Ruecklauf ueberall, und drei bis acht Sekunden je
+  //: Senderwechsel. Der Schalter sitzt in den Einstellungen; der Stand
+  //: kommt vom Server, weil er einen Neustart ueberdauert.
+  let zeitversetzung = false;
+
   function applyChannels(daten) {
     toteZeigen = Boolean(daten.tote);
+    zeitversetzung = Boolean(daten.zeitversetzung);
     grouped = daten.groups || [];
     channels = [];
     grouped.forEach((g) => g.channels.forEach((c) => channels.push(c)));
@@ -3234,6 +3252,26 @@
         else if (msg.t === "pin-zeigen") Kopplung.zeigenWennNoetig();
         else if (msg.t === "volume") lautstaerkeZeigen(msg.level, msg.muted);
         else if (msg.t === "tote") { toteZeigen = Boolean(msg.on); renderChannels(); }
+        else if (msg.t === "zeitversetzung") {
+          /* Der Entertain-Modus wurde umgelegt.
+           *
+           * Den laufenden Sender NEU starten, nicht bis zum naechsten
+           * Senderwechsel warten: Wer den Schalter umlegt, will wissen,
+           * ob er gegriffen hat. Bliebe das Bild unveraendert, waere die
+           * einzige Rueckmeldung ein Haken in den Einstellungen - und
+           * beim naechsten Zappen ginge dann unerklaert das Bild fuer
+           * Sekunden weg.
+           *
+           * Nur bei echter Aenderung: der Server schickt den Stand auch,
+           * wenn sich nur der Speicherort geaendert hat, und dafuer
+           * braucht niemand ein schwarzes Bild. */
+          const vorher = zeitversetzung;
+          zeitversetzung = Boolean(msg.an);
+          if (vorher !== zeitversetzung && current) {
+            const e = channels.find((c) => c.name === current);
+            if (e) play(e.name, e.url);
+          }
+        }
         /* "ruhe-stand" ist die Meldung des Servers ueber den Zustand.
            Der BEFEHL heisst "ruhe" und muss weiter unten bei
            actions[msg.t] ankommen - haetten beide denselben Namen,

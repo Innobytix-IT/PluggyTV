@@ -208,6 +208,20 @@
         <span>Mauszeiger einzeichnen</span>
         <input type="checkbox" id="opt-cursor" checked>
       </div>
+      <!-- Der Entertain-Weg. Bewusst OHNE "checked" und mit der
+           gemessenen Zahl im Hinweis darunter: Er macht jeden
+           Senderwechsel um drei bis acht Sekunden laenger, und das ist
+           nichts, was man jemandem unterschiebt. Begruendung samt
+           Messung bei ZeitversetzungConfig in config.py. -->
+      <div class="switch">
+        <span>Zeitversetzung f&uuml;r alle Sender</span>
+        <input type="checkbox" id="opt-zeitversetzung">
+      </div>
+      <div class="hint" id="zeitversetzung-hinweis">
+        Jeder Sender l&auml;uft dann &uuml;ber die Box und l&auml;sst sich
+        zur&uuml;ckspulen. Daf&uuml;r dauert jeder Senderwechsel
+        <b>3 bis 8 Sekunden</b> l&auml;nger.
+      </div>
       <label class="field">
         Bildrate: <span class="value" id="lbl-fps">15</span> Bilder/s
         <input type="range" id="opt-fps" min="1" max="30" value="15">

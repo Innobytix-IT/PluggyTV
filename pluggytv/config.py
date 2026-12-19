@@ -218,6 +218,57 @@ class RecordingConfig:
 
 
 @dataclass
+class ZeitversetzungConfig:
+    """Der Entertain-Weg: jeder Sender ueber die Box, mit Ruecklauf.
+
+    Benannt nach dem Vorbild, das der Anwender genannt hat (16.12.2026):
+    "bei der telekom entertain box hatte das ja auch mal funktioniert".
+    Durchgehender Mitschnitt, Ruecklauf, Live-Taste - fuer alle Sender
+    statt nur fuer die zehn, die ohnehin entflochten werden.
+
+    WARUM DAS EIN SCHALTER IST UND KEIN ZUSTAND
+
+    Weil es etwas kostet, und zwar an der Stelle, die man am oeftesten
+    benutzt. Am 19.12.2026 an der Box gemessen, mit "-c:v copy" und neu
+    kodiertem Ton:
+
+        bis der Abspieler einsteigen kann    Welt 3,2 s · BR Nord 7,6 s
+        Rechenzeit                           35-41 % eines Kerns
+        Platte                               1,57-1,91 GB je Stunde
+
+    Heute redet der Abspieler unmittelbar mit dem Sendernetz; mit diesem
+    Modus muss erst die Box ihre ersten zwei Segmente schreiben. Jeder
+    Senderwechsel kostet also drei bis acht Sekunden. "-c:v copy" macht
+    das NICHT schneller - die Zeit steckt im Oeffnen der Quelle, nicht im
+    Kodieren.
+
+    Dieser Tausch ist fuer den einen richtig und fuer den naechsten
+    falsch, und deshalb entscheidet ihn niemand hier. Aus heisst: alles
+    bleibt, wie es war.
+    """
+
+    #: Der Modus selbst. Aus, und das ist Absicht - siehe oben.
+    an: bool = False
+
+    #: Segmente in den Arbeitsspeicher statt auf die Platte.
+    #:
+    #: Der Anwender hat nach dem Verschleiss gefragt (19.12.2026), und die
+    #: Frage ist berechtigt: in der Box steckt eine 128-GB-SSD, also Flash.
+    #: Gemessen hat sie in 20011 Betriebsstunden 4,2 TiB geschrieben, ohne
+    #: messbare Abnutzung; der Modus kaeme auf rund 2,6 TB im Jahr bei vier
+    #: Stunden Fernsehen am Tag. Das waere zu verkraften - aber es ist
+    #: unnoetig: das Fuenf-Minuten-Fenster sind 163 MB, und die Box hat
+    #: 7,6 GB Arbeitsspeicher, davon 5,8 GB frei. So sieht die SSD von der
+    #: Zeitversetzung ueberhaupt nichts.
+    #:
+    #: Geht nur, wo es einen Arbeitsspeicher-Ordner gibt (unter Linux
+    #: /dev/shm). Fehlt er - etwa unter Windows -, faellt es
+    #: stillschweigend auf die Platte zurueck; siehe
+    #: entflechter.speicherort_waehlen.
+    im_speicher: bool = True
+
+
+@dataclass
 class ServerConfig:
     """Netzwerkeinstellungen."""
 
@@ -244,6 +295,8 @@ class Config:
     ui: UiConfig = field(default_factory=UiConfig)
     apps: AppsConfig = field(default_factory=AppsConfig)
     recording: RecordingConfig = field(default_factory=RecordingConfig)
+    zeitversetzung: ZeitversetzungConfig = field(
+        default_factory=ZeitversetzungConfig)
 
     # --- Laden und Speichern -------------------------------------------------
 
@@ -268,6 +321,8 @@ class Config:
             apps=_apps_aus(raw.get("apps", {})),
             recording=RecordingConfig(
                 **_known(RecordingConfig, raw.get("recording", {}))),
+            zeitversetzung=ZeitversetzungConfig(
+                **_known(ZeitversetzungConfig, raw.get("zeitversetzung", {}))),
         )
 
         # Erster Start: PIN erzeugen und Datei schreiben.

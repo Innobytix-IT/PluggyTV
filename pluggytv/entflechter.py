@@ -64,6 +64,13 @@ log = logging.getLogger(__name__)
 #: nichts verloren - erst recht nicht im Repository.
 ORDNER = "entflochten"
 
+#: Wo der Arbeitsspeicher-Ordner liegt, wenn es einen gibt.
+#:
+#: Unter Linux haengt dort ein tmpfs: was hineingeschrieben wird, steht im
+#: Arbeitsspeicher und nie auf der Platte. Auf der Box sind das 3,8 GB,
+#: ungenutzt, bei 7,6 GB insgesamt.
+SPEICHER_WURZEL = Path("/dev/shm")
+
 #: Wie lange auf die erste brauchbare Playlist gewartet wird.
 #:
 #: ffmpeg muss die Quelle oeffnen, ein paar Sekunden Material holen und
@@ -253,10 +260,21 @@ class Entflechter:
 
     def __init__(self, ordner: Path | None = None) -> None:
         self._ordner = Path(ordner) if ordner else (app_dir() / ORDNER)
+
+        #: Wohin es zurueckgeht, wenn der Arbeitsspeicher ausfaellt.
+        #:
+        #: Der Ordner, mit dem diese Umwandlung angelegt wurde - und nicht
+        #: etwa app_dir()/ORDNER. Fuer den einen Entflechter des Programms
+        #: ist das dasselbe; fuer jeden anderen waere es ein stiller Umzug
+        #: an eine Stelle, die der Aufrufer nie genannt hat.
+        self._platte = self._ordner
         self._lock = threading.RLock()
         self._prozess: subprocess.Popen | None = None
         self._name = ""
         self._quelle = ""
+        #: Ob die laufende Umwandlung entflechtet oder nur umpackt.
+        #: Gehoert zur Kennung der Umwandlung - siehe starten().
+        self._entflechten = True
         self._begonnen = 0.0
         self._beruehrt = 0.0
         self._wache: threading.Thread | None = None
@@ -279,6 +297,55 @@ class Entflechter:
     def ordner(self) -> Path:
         return self._ordner
 
+    def speicherort_waehlen(self, im_speicher: bool) -> Path:
+        """Platte oder Arbeitsspeicher; gibt zurueck, was es geworden ist.
+
+        Der Anwender fragte am 19.12.2026, ob der dauerhafte Entertain-Weg
+        die SSD schneller verschleissen laesst. Die Rechnung sagt: zu
+        verkraften (4,2 TiB in 20011 Betriebsstunden bisher, der Modus
+        brauchte rund 2,6 TB im Jahr) - aber unnoetig. Fuenf Minuten
+        Fenster sind 163 MB, und die Box hat 5,8 GB Arbeitsspeicher frei.
+        Im Arbeitsspeicher sieht die SSD davon gar nichts.
+
+        WORAUF ES ANKOMMT: Die Wahl faellt zur sicheren Seite. Gibt es
+        keinen Arbeitsspeicher-Ordner - unter Windows gibt es keinen -,
+        landen die Segmente auf der Platte statt nirgends. Ein Fernsehbild
+        ist wichtiger als ein geschonter Datentraeger.
+
+        Was dabei NICHT geht, ist ein Fenster von Stunden: eine Stunde
+        Vorhalt waeren 1,9 GB. Wer so weit zurueckspulen will, muss auf
+        die Platte.
+        """
+        with self._lock:
+            ziel = self._platte
+            if im_speicher:
+                if SPEICHER_WURZEL.is_dir():
+                    ziel = SPEICHER_WURZEL / ("pluggytv-" + ORDNER)
+                else:
+                    log.info("Kein Arbeitsspeicher-Ordner unter %s - die "
+                             "Segmente gehen auf die Platte", SPEICHER_WURZEL)
+
+            if ziel == self._ordner:
+                return self._ordner
+
+            # Erst den ALTEN Ordner leeren, dann umziehen: sonst bleiben
+            # Segmente liegen, die niemand mehr ausliefert und niemand
+            # mehr wegraeumt.
+            self._stoppen_intern("Speicherort wechselt")
+            self._leeren()
+            try:
+                ziel.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                log.warning("Ordner %s nicht anlegbar (%s) - es bleibt bei %s",
+                            ziel, exc, self._ordner)
+                return self._ordner
+            self._ordner = ziel
+            log.info("Segmente liegen jetzt in %s (%s)", self._ordner,
+                     "Arbeitsspeicher" if im_speicher
+                     and str(self._ordner).startswith(str(SPEICHER_WURZEL))
+                     else "Platte")
+            return self._ordner
+
     def laeuft(self) -> bool:
         with self._lock:
             return self._prozess is not None and self._prozess.poll() is None
@@ -298,6 +365,11 @@ class Entflechter:
                 "idle": round(time.time() - self._beruehrt, 1) if an else 0.0,
                 "error": self._fehler,
                 "available": verfuegbar(),
+                # Welcher der beiden Wege laeuft gerade. Ohne das sieht
+                # ein Entflechter im Protokoll genauso aus wie ein blosses
+                # Umpacken - und die beiden kosten 60 gegen 40 Prozent.
+                "deinterlacing": self._entflechten if an else False,
+                "folder": str(self._ordner),
             }
 
     def beruehrt(self) -> None:
@@ -307,8 +379,15 @@ class Entflechter:
 
     # --- Starten und Beenden ------------------------------------------------
 
-    def starten(self, name: str, quelle: str) -> str | None:
+    def starten(self, name: str, quelle: str,
+                entflechten: bool = True) -> str | None:
         """Umwandlung beginnen und den Pfad der Playlist zurueckgeben.
+
+        entflechten: ob die Halbbilder geradegezogen werden muessen. False
+        packt nur um ("-c:v copy") - der Weg der Sender, die gar keine
+        Kaemme tragen, und damit der Weg des Entertain-Modus. Er wird
+        MITVERGLICHEN, wenn es um "laeuft schon": derselbe Sender mit
+        anderer Behandlung ist nicht dieselbe Umwandlung.
 
         Laeuft schon dieselbe Umwandlung, wird sie weiterbenutzt statt neu
         gestartet - beim Zurueckschalten auf denselben Sender ist das der
@@ -323,7 +402,9 @@ class Entflechter:
             return None
 
         with self._lock:
-            if self.laeuft() and self._name == name and self._quelle == quelle:
+            if (self.laeuft() and self._name == name
+                    and self._quelle == quelle
+                    and self._entflechten == entflechten):
                 self.beruehrt()
                 log.info("Entflechter laeuft schon fuer %s", name)
                 return self._playlist_pfad()
@@ -331,10 +412,11 @@ class Entflechter:
             self._fehler = ""
             self._leeren()
             self._name, self._quelle = name, quelle
+            self._entflechten = entflechten
             self._begonnen = self._beruehrt = time.time()
             try:
                 self._prozess = subprocess.Popen(
-                    self._befehl(quelle),
+                    self._befehl(quelle, entflechten),
                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                     stdin=subprocess.DEVNULL)
             except OSError as exc:
@@ -342,8 +424,9 @@ class Entflechter:
                 log.error("Entflechter fuer %s: %s", name, self._fehler)
                 self._prozess = None
                 return None
-            log.info("Entflechter fuer %s gestartet (PID %s)",
-                     name, self._prozess.pid)
+            log.info("Entflechter fuer %s gestartet (PID %s, %s)",
+                     name, self._prozess.pid,
+                     "entflechtet" if entflechten else "packt nur um")
 
         if not self._warten():
             grund = self._fehler or "keine Playlist in %.0f s" % VORLAUF_SEKUNDEN
@@ -363,25 +446,35 @@ class Entflechter:
     def _playlist_pfad(self) -> str:
         return "/%s/index.m3u8" % ORDNER
 
-    def _befehl(self, quelle: str) -> list[str]:
-        """Der ffmpeg-Aufruf, Stueck fuer Stueck begruendet."""
-        netz = _NETZ if quelle.lower().startswith(("http://", "https://")) else []
+    def _bild(self, entflechten: bool) -> list[str]:
+        """Die Bildschalter - entflechten oder nur umpacken.
+
+        DER KOPIER-WEG (19.12.2026, fuer die Zeitversetzung)
+
+        Ein Sender, der keine verwobenen Halbbilder traegt, braucht
+        weder Filter noch neuen Kodierer: sein Bild wandert unveraendert
+        in die Segmente. Das ist der Weg, den die uebrigen 201 Sender
+        nehmen, wenn der Entertain-Modus an ist.
+
+        An der Box gemessen, beides fuer denselben Zweck:
+
+            entflechten (idet,yadif + x264)   60 % eines Kerns
+            nur umpacken (-c:v copy)          35-41 %, Spitze 58 %
+
+        Die Differenz ist der Kodierer. Was der Kopier-Weg NICHT
+        einspart, ist der Startverzug: gemessen 3,2 s (Welt) bis 7,6 s
+        (BR Nord), bis zwei Segmente dastehen - genauso lange wie mit
+        Kodierer, denn die Zeit geht fuer das Oeffnen der Quelle drauf.
+
+        Der TON wird in beiden Faellen neu kodiert; warum, steht unten
+        bei "-c:a aac". Mit "-c copy" waere der Kopier-Weg billiger und
+        wuerde einen Wechsel der Tonkonfiguration unveraendert
+        weitertragen - und genau daran ist am 09.12.2026 eine
+        37-Minuten-Aufnahme gestorben.
+        """
+        if not entflechten:
+            return ["-c:v", "copy"]
         return [
-            ffmpeg_pfad(), "-nostdin", "-hide_banner", "-loglevel", "error",
-            *netz,
-            "-i", quelle,
-            # Harte Obergrenze. Die beiden anderen Abschaltungen sind
-            # besser, aber diese haelt auch, wenn beide versagen.
-            "-t", str(HOECHSTDAUER_SEKUNDEN),
-
-            # Ein Faden, nicht zwei.
-            #
-            # Die Box hat zwei Kerne, und einer davon gehoert Chrome.
-            # Mit "-threads 1" gemessen: 60 % eines Kerns, und das Bild
-            # blieb fluessig. Ohne Fessel nimmt x264 sich beide und die
-            # Wiedergabe konkurriert mit der Umwandlung um denselben Kern.
-            "-threads", "1",
-
             # "idet,yadif=deint=interlaced" - und nicht einfach "yadif".
             #
             # Am 09.12.2026 an der Box gemessen, dieselben drei Sender im
@@ -422,6 +515,28 @@ class Entflechter:
             # Feste Bildgruppen, damit die Segmente sauber schneiden.
             "-g", str(SEGMENT_SEKUNDEN * 25), "-keyint_min",
             str(SEGMENT_SEKUNDEN * 25), "-sc_threshold", "0",
+        ]
+
+    def _befehl(self, quelle: str, entflechten: bool = True) -> list[str]:
+        """Der ffmpeg-Aufruf, Stueck fuer Stueck begruendet."""
+        netz = _NETZ if quelle.lower().startswith(("http://", "https://")) else []
+        return [
+            ffmpeg_pfad(), "-nostdin", "-hide_banner", "-loglevel", "error",
+            *netz,
+            "-i", quelle,
+            # Harte Obergrenze. Die beiden anderen Abschaltungen sind
+            # besser, aber diese haelt auch, wenn beide versagen.
+            "-t", str(HOECHSTDAUER_SEKUNDEN),
+
+            # Ein Faden, nicht zwei.
+            #
+            # Die Box hat zwei Kerne, und einer davon gehoert Chrome.
+            # Mit "-threads 1" gemessen: 60 % eines Kerns, und das Bild
+            # blieb fluessig. Ohne Fessel nimmt x264 sich beide und die
+            # Wiedergabe konkurriert mit der Umwandlung um denselben Kern.
+            "-threads", "1",
+
+            *self._bild(entflechten),
 
             # Ton neu kodieren, nicht kopieren.
             #

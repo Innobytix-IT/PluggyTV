@@ -566,6 +566,67 @@
 
   // --- Verbindung -----------------------------------------------------------
 
+  /* Der Entertain-Modus: Zeitversetzung fuer alle Sender.
+   *
+   * Eigener Weg statt "t: set" ueber den WebSocket, und das mit Absicht:
+   * "set" traegt die Einstellungen der Bildvorschau, die im Speicher
+   * leben und erst auf "Als Standard speichern" in die Datei wandern.
+   * Dieser Schalter gehoert in die config.json, sobald er umgelegt wird -
+   * wer ihn anfasst, fasst ihn einmal im Jahr an und erwartet nicht, ihn
+   * danach noch speichern zu muessen.
+   */
+  const Zeitversetzung = {
+    async laden() {
+      try {
+        const antwort = await fetch("/api/zeitversetzung",
+                                    { credentials: "same-origin" });
+        if (!antwort.ok) return;
+        this.anwenden(await antwort.json());
+      } catch (err) { /* ohne Stand bleibt der Schalter, wie er steht */ }
+    },
+
+    anwenden(stand) {
+      const schalter = $("#opt-zeitversetzung");
+      if (schalter) schalter.checked = Boolean(stand.an);
+      const hinweis = $("#zeitversetzung-hinweis");
+      if (!hinweis || !stand.an) return;
+      // Wo die Segmente wirklich liegen, nicht wo sie liegen sollen:
+      // ohne Arbeitsspeicher-Ordner landen sie doch auf der Platte, und
+      // das darf hier nicht verschwiegen werden.
+      const sekunden = Number(stand.sekunden) || 0;
+      hinweis.innerHTML =
+        "An. R&uuml;cklauf " + Math.round(sekunden / 60) + " Minuten, "
+        + (stand.liegt_im_speicher
+           ? "im Arbeitsspeicher &ndash; die SSD wird nicht beschrieben."
+           : "auf der Platte &ndash; rund 1,9 GB je Stunde.")
+        + " Jeder Senderwechsel dauert <b>3 bis 8 Sekunden</b> l&auml;nger.";
+    },
+
+    async schalten(an) {
+      try {
+        const antwort = await fetch("/api/zeitversetzung", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ an: Boolean(an) }),
+        });
+        const stand = await antwort.json();
+        if (!antwort.ok || !stand.ok) {
+          toast("Zeitversetzung liess sich nicht umstellen");
+          this.laden();
+          return;
+        }
+        this.anwenden(stand);
+        toast(stand.an
+              ? "Zeitversetzung an – der Fernseher startet neu"
+              : "Zeitversetzung aus – Zappen ist wieder sofort");
+      } catch (err) {
+        toast("Zeitversetzung liess sich nicht umstellen");
+        this.laden();
+      }
+    },
+  };
+
   const Link = {
     ws: null,
     retry: 0,
@@ -1280,6 +1341,9 @@
               ? "Bild erlaubt – erscheint auf Touchfeld und Tastatur"
               : "Bild aus – spart Akku, Funk und Rechenzeit am Fernseher");
       });
+      $("#opt-zeitversetzung").addEventListener("change", (e) => {
+        Zeitversetzung.schalten(e.target.checked);
+      });
       $("#save-settings").addEventListener("click", () => {
         Link.send({ t: "set", save: true });
         toast("Als Standard gespeichert");
@@ -1807,6 +1871,7 @@
   Apps.init();
   Menu.init();
   Stick.init();
+  Zeitversetzung.laden();
   Link.connect();
   versionsWache(() => toast("Neue Fassung – wird geladen"));
 })();

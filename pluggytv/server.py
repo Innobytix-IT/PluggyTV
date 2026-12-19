@@ -889,6 +889,11 @@ def create_app(config: Config,
         # gemeinsamen Stand kennt und nicht bei ihrer eigenen Vorgabe
         # anfaengt.
         daten["tote"] = anzeige["tote"]
+        # Und der Entertain-Modus: die Portalseite muss beim Laden wissen,
+        # ob JEDER Sender ueber die Box laufen soll oder nur die
+        # verwobenen. Anders als "tote" ueberdauert er den Neustart - er
+        # ist eine Einstellung und kein Blick zum Nachsehen.
+        daten["zeitversetzung"] = bool(config.zeitversetzung.an)
         return flask.jsonify(daten)
 
     @app.post("/api/channels/tote")
@@ -1190,6 +1195,80 @@ def create_app(config: Config,
                              kamm_stand=frisch.kamm_stand,
                              befund=frisch.kamm_befund)
 
+    def _zeitversetzung_stand() -> dict:
+        """Was von der Zeitversetzung nach aussen sichtbar ist."""
+        ordner = entflechter_modul.DER.ordner
+        return {
+            "an": bool(config.zeitversetzung.an),
+            "im_speicher": bool(config.zeitversetzung.im_speicher),
+            # Nicht dasselbe wie "im_speicher": gewuenscht ist das eine,
+            # geworden das andere. Unter Windows gibt es keinen
+            # Arbeitsspeicher-Ordner, und dann liegt es doch auf der
+            # Platte - das darf die Oberflaeche nicht verschweigen.
+            "liegt_im_speicher": str(ordner).startswith(
+                str(entflechter_modul.SPEICHER_WURZEL)),
+            "ordner": str(ordner),
+            "sekunden": (entflechter_modul.SEGMENT_SEKUNDEN
+                         * entflechter_modul.FENSTER_SEGMENTE),
+        }
+
+    @app.get("/api/zeitversetzung")
+    @require_session
+    def api_zeitversetzung_lesen():
+        return flask.jsonify(**_zeitversetzung_stand())
+
+    @app.post("/api/zeitversetzung")
+    @require_origin
+    @require_session
+    def api_zeitversetzung_schalten():
+        """Den Entertain-Modus ein- oder ausschalten.
+
+        An heisst: JEDER Sender laeuft ueber die Box, nicht nur die zehn
+        verwobenen - und damit laesst sich ueberall zurueckspulen. Der
+        Preis steht in config.py bei ZeitversetzungConfig und ist
+        gemessen: drei bis acht Sekunden je Senderwechsel.
+
+        Gespeichert wird sofort. Wer den Schalter umlegt, meint ihn auch
+        morgen noch so; "Als Standard speichern" waere hier ein zweiter
+        Handgriff fuer etwas, das man einmal im Jahr anfasst.
+        """
+        daten = flask.request.get_json(silent=True) or {}
+        vorher = (config.zeitversetzung.an, config.zeitversetzung.im_speicher)
+
+        if "an" in daten:
+            config.zeitversetzung.an = bool(daten["an"])
+        if "im_speicher" in daten:
+            config.zeitversetzung.im_speicher = bool(daten["im_speicher"])
+
+        if (config.zeitversetzung.an, config.zeitversetzung.im_speicher) == vorher:
+            return flask.jsonify(ok=True, **_zeitversetzung_stand())
+
+        if config.zeitversetzung.im_speicher != vorher[1]:
+            # Das haelt die laufende Umwandlung an: sie schreibt sonst
+            # weiter in einen Ordner, den niemand mehr ausliefert.
+            entflechter_modul.DER.speicherort_waehlen(
+                config.zeitversetzung.im_speicher)
+
+        try:
+            config.save()
+        except OSError as exc:
+            # Nicht scheitern lassen: der Modus gilt trotzdem, nur eben
+            # nicht ueber den Neustart hinaus. Das ist besser als ein
+            # Schalter, der scheinbar nicht reagiert.
+            log.warning("config.json nicht schreibbar: %s", exc)
+
+        stand = _zeitversetzung_stand()
+        log.info("Zeitversetzung %s (Segmente in %s, Fenster %d s)",
+                 "an" if stand["an"] else "aus",
+                 "Arbeitsspeicher" if stand["liegt_im_speicher"] else "Platte",
+                 stand["sekunden"])
+        # Den Portalseiten sagen, dass ab jetzt ein anderer Weg gilt. Sie
+        # starten den laufenden Sender neu - sonst bliebe der Schalter bis
+        # zum naechsten Senderwechsel ohne sichtbare Wirkung, und niemand
+        # wuesste, ob er gegriffen hat.
+        tv.broadcast({"t": "zeitversetzung", **stand})
+        return flask.jsonify(ok=True, **stand)
+
     @app.post("/api/channels/entflechten")
     @require_origin
     @require_session
@@ -1207,7 +1286,18 @@ def create_app(config: Config,
         if not entflechter_modul.verfuegbar():
             return flask.jsonify(ok=False, error="ffmpeg fehlt")
 
-        ziel = entflechter_modul.DER.starten(kanal.name, kanal.url)
+        # Entflechten oder nur umpacken?
+        #
+        # Das entscheidet der Sender, nicht der Modus: Wer Kaemme traegt,
+        # braucht den Filter und den Kodierer (60 % eines Kerns); wer
+        # keine traegt, braucht nur das Umpacken (35-41 %). Im
+        # Entertain-Modus kommen hier auch die Sender an, die gar nichts
+        # zu entflechten haben - fuer sie waere yadif nicht nur unnoetig,
+        # sondern schaedlich: auf progressivem Material weicht er das Bild
+        # auf. Siehe _soll_entflechten in channels.py; die eine Stelle,
+        # an der das entschieden wird.
+        ziel = entflechter_modul.DER.starten(
+            kanal.name, kanal.url, entflechten=bool(kanal.entflechten))
         if not ziel:
             stand = entflechter_modul.DER.status()
             return flask.jsonify(ok=False,
@@ -2214,6 +2304,13 @@ def create_app(config: Config,
         tv.broadcast({"t": "play", "name": kanal.name, "url": kanal.url})
 
     entflechter_modul.DER.melder = _entflechter_gestorben
+
+    # Wohin die Segmente geschrieben werden, steht in der Konfiguration -
+    # und wird HIER einmal angewandt, nicht bei jedem Start einer
+    # Umwandlung. Sonst zoege der Ordner mitten im Betrieb um, und die
+    # Ausliefer-Route zeigte noch auf den alten.
+    entflechter_modul.DER.speicherort_waehlen(
+        bool(config.zeitversetzung.im_speicher))
 
     def ruhewache() -> None:
         """Aenderungen am Ruhezustand verkuenden, woher sie auch kommen.
