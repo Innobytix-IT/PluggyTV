@@ -166,7 +166,6 @@ RECORDER: recorder_modul.Recorder | None = None
 WECKER: erinnerung_modul.Wecker | None = None
 
 
-
 def aufnahmeordner(config: Config) -> Path:
     """Wohin aufgenommen wird - aus der Konfiguration oder daneben."""
     gewaehlt = (config.recording.folder or "").strip()
@@ -837,8 +836,6 @@ def create_app(config: Config,
                                     "programmes": sendungen}
         return flask.jsonify(epg=ergebnis, state=EPG.status(),
                              days=epg_modul.anzahl_tage(reichweiten))
-
-
 
     @app.get("/api/erinnerungen")
     @require_session

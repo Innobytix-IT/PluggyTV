@@ -235,15 +235,22 @@ schaut.
 
 ## Fernsehportal
 
-Auf dem Surface im Browser `http://<adresse>/tv` öffnen. Die Seite meldet sich
-beim Server an; danach schaltet das Handy im Reiter 📡 direkt um.
+Im Browser des Fernsehgeräts `http://<adresse>/tv` öffnen. Die Seite meldet
+sich beim Server an; danach schaltet das Handy im Reiter 📡 direkt um.
+
+> **Was „das Gerät an der Wand" ist, hat sich geändert.** Dieser Abschnitt
+> spricht teilweise noch vom Surface. Im Betrieb ist es seit Herbst 2026 eine
+> eigene Box (FUTRO S920 mit Debian 12), die den Fernseher über HDMI treibt
+> und den Browser im Kioskbetrieb startet. Für die Bedienung macht das keinen
+> Unterschied — die Maße und die vier Bedienwege gelten unverändert.
 
 Bedienbar ist das Portal auf vier Wegen, und alle vier müssen funktionieren:
-vom Handy, mit Tastatur am Surface (Pfeiltasten und Enter, Leertaste, `f`, `m`,
+vom Handy, mit Tastatur am Gerät (Pfeiltasten und Enter, Leertaste, `f`, `m`,
 `s`), über die **eingebauten Videobedienelemente** unten im Bild, und **direkt
-mit dem Finger** — das Surface hängt an der Wand. Der letzte
+mit dem Finger**, wo der Bildschirm das hergibt. Der letzte
 Fall bestimmt die Maße: Senderzeilen sind 64 Pixel hoch, Werkzeugtasten 56,
 das Suchfeld 52.
+
 
 ### Sendersuchlauf
 
@@ -304,6 +311,50 @@ gesehenen Sender, beim allerersten Mal den ersten der Liste. Tote Sender
 werden dabei übersprungen. Eine Startseite sieht man nur, wenn die Liste leer
 ist.
 
+### Programmübersicht über vier Tage
+
+Die Programmtaste öffnet den Zeitstrahl: Sender untereinander, Zeit nach
+rechts, ein Strich für den Augenblick. Am oberen Rand stehen **Datums-Reiter**
+— *Heute*, *Morgen*, *Übermorgen* und so weiter, so weit die Programmdaten
+der eigenen Sender reichen. Wie viele es sind, entscheidet der Server: der
+Tag, den noch mindestens die Hälfte der Sender trägt. Zur Zeit sind das vier.
+
+Mit der Fernbedienung: **Hoch** aus der obersten Zeile springt in die
+Reiterleiste, **Links/Rechts** blättert dort den Tag, **Runter** oder **OK**
+führt zurück ins Raster. Mit `+` und `−` lässt sich der Maßstab verstellen.
+
+### Erinnerungen an Sendungen
+
+Im Sendungsfenster stehen zwei Knöpfe: **🔔 Erinnern** und **🔔 Erinnern und
+umschalten**. Fünf Minuten vor Beginn erscheint oben rechts eine Einblendung
+— und wenn die Box umschalten wird, sagt sie es vorher an.
+
+Gezählt wird im Server, nicht in der Seite: Die Portalseite lädt sich selbst
+neu, sobald eine Oberflächendatei wechselt, und würde dabei jeden Zeitgeber
+verlieren. Die Liste liegt neben der `config.json` und übersteht einen
+Neustart.
+
+Zwei Regeln, die man kennen sollte:
+
+- **Zu einem Augenblick schaltet höchstens eine Erinnerung um**, und zwar die
+  zuerst vorgemerkte. Wer eine zweite auf dieselbe Zeit legt, bekommt sie
+  trotzdem — aber nur als Erinnerung, mit dem Grund dazu.
+- **Nach zehn Minuten wird nichts mehr nachgeholt.** Stand die Box die Nacht
+  aus, schaltet sie morgens nicht auf den Spielfilm von gestern Abend um.
+
+### Zeitversetzung
+
+In den Einstellungen abschaltbar, ab Werk aus. Eingeschaltet hält die Box den
+laufenden Sender vor, und ⏪ springt 30 Sekunden zurück.
+
+Das Bild kommt dabei weiter unmittelbar vom Sendernetz; die Box schreibt nur
+nebenher mit und übernimmt erst, wenn wirklich zurückgesprungen wird. Der
+Senderwechsel bleibt dadurch so schnell wie ohne.
+
+**33 Sender brauchen den Schalter gar nicht** — die ARD-Anstalten, ARTE und
+DW halten ihre letzten zwei Stunden selbst vor. Dort springt ⏪ direkt in der
+Quelle zurück, ohne Umweg über die Box.
+
 ### Wenn das Bild schwarz bleibt
 
 Browser lassen Ton erst zu, wenn jemand die Seite einmal berührt hat. Beim
@@ -312,8 +363,14 @@ nimmt den zuletzt gesehenen Sender wieder auf, ohne Zutun. Wird die Wiedergabe
 abgelehnt, versucht PluggyTV es stumm weiter und blendet groß
 **„Antippen zum Starten"** ein. Ein Tipp aufs Bild schaltet den Ton frei.
 
-Wer das ganz vermeiden will, startet den Browser auf dem Surface mit
+Wer das ganz vermeiden will, startet den Browser mit
 `--autoplay-policy=no-user-gesture-required`.
+
+**Auf der Box ist genau das eingerichtet.** Sie startet Chrome mit `--kiosk`
+und diesem Schalter; die Seite spielt dort mit Ton an, und „Antippen zum
+Starten" erscheint gar nicht erst. Der Abfangweg bleibt für jede andere
+Aufstellung trotzdem nötig.
+
 
 Die Notstummschaltung hält **nur so lange wie nötig**. Beim nächsten
 Senderwechsel wird wieder mit Ton versucht. Ein bewusst stumm geschalteter
@@ -477,7 +534,20 @@ vom eingestellten Tastaturlayout, bis hin zu Emoji.
 
 ### Neu hinzugekommen
 
+Seit dem Umzug auf die Box:
+
+- Antennenempfang (DVB-C und DVB-T2) mit eigenem Sendersuchlauf
+- Programmzeitschrift mit Zeitstrahl und Datums-Reitern über vier Tage
+- Aufnahme: sofort, bis Sendungsende oder über die Programmübersicht vorgemerkt
+- Erinnerungen an Sendungen, auf Wunsch mit selbsttätigem Umschalten
+- Zeitversetzung, abschaltbar in den Einstellungen
+- Entflechtung je Bild für die Sender, die verwoben senden
+- Ruhe: Bildsignal abschalten, ohne den Rechner schlafen zu legen
+
+Gegenüber dem Vorgängerprojekt:
+
 - Zugriffsschutz mit PIN
+
 - Ins Bild tippen setzt den Mauszeiger genau dorthin
 - Monitorauswahl bei mehreren Bildschirmen
 - Zwischenablage in beide Richtungen
@@ -520,18 +590,44 @@ von Eingaben aus Sicherheitsgründen gesperrt. Für die Zwischenablage wird
 
 ## Stand der Prüfung
 
-Entwickelt und gemessen unter Windows 11 mit Python 3.11. Dort sind
-Bildschirmaufnahme, Eingaben, Zugriffsschutz und WebSocket-Übertragung
-durchgemessen.
+**Linux ist die Plattform, auf der PluggyTV im Betrieb läuft.** Gemessen am
+19.12.2026 an der Box, die an der Wand hängt:
 
-Die Backends für **macOS und Linux sind geschrieben, aber auf diesen
-Plattformen noch nicht ausgeführt worden** — auf dem Entwicklungsrechner stand
-nur Windows zur Verfügung. Zu prüfen wäre dort:
+```
+Rechner      FUTRO S920, 2 Kerne, 7603 MB RAM
+System       Debian GNU/Linux 12 (bookworm), Kernel 6.1.0-58-amd64
+Oberfläche   Xorg auf :0, kein Wayland
+Antenne      /dev/dvb/adapter0, Demodulator MN88472
+Bildausgang  DisplayPort-0 auf 1920x1080
+```
 
-- Werden die Medientasten (Lautstärke, Play/Pause) von `pynput` umgesetzt?
-  Unter Linux hängt das vom Desktop ab, unter macOS von der Systemversion.
-- Liefert `mss` die richtige Auflösung auf Bildschirmen mit hoher Punktdichte?
-- Greift die Fensterfreigabe unter macOS wie erwartet?
+Dort sind im Dauerbetrieb bewiesen: Eingaben über `pynput` (steht bei jedem
+Start im Protokoll), Senderwechsel, Aufnahme, Antennenempfang,
+Programmzeitschrift, Zeitversetzung und Erinnerungen.
+
+**Windows** war der Entwicklungs- und Messplatz; dort sind Bildschirmaufnahme,
+Eingaben, Zugriffsschutz und WebSocket-Übertragung durchgemessen.
+
+**macOS ist nie ausgeführt worden.** Offen wären dort die Freigaben unter
+Systemeinstellungen → Datenschutz & Sicherheit und die Frage, ob `pynput` die
+Medientasten umsetzt.
+
+### Automatische Prüfungen
+
+**48 Prüfdateien**, alle ohne pytest und jede einzeln ausführbar:
+
+```bash
+python tests/test_erinnerung.py        # eine einzelne
+for f in tests/test_*.py; do python "$f"; done
+```
+
+Auf der Box liegen 25 davon, 23 sind dort grün. Die zwei roten sind bekannt
+und keine Fehler der Box: `test_geraete.py` braucht Flask, das dem
+System-Python fehlt, und `test_stick.py` stolpert über eine Dateisortierung.
+
+Drei Stellen sind bewusst noch unabgedeckt und in der [ROADMAP](ROADMAP.md)
+begründet: `display.py`, `inputs/base.py` und der PIN-Teil von `security.py`.
+
 ## Lizenz
 
 PluggyTV steht unter der **GNU General Public License, Version 3 oder

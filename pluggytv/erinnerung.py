@@ -342,8 +342,6 @@ class Wecker:
             return anderer.id == eintrag.id
         return False
 
-
-
     def _runde(self, jetzt: datetime) -> None:
         melden: list[tuple[Erinnerung, int, bool]] = []
 
@@ -391,8 +389,6 @@ class Wecker:
                     faellig.append(eintrag)
                     continue
 
-
-
                 # Fuenf Minuten vorher - genau einmal.
                 if (rest <= VORLAUF_MINUTEN * 60
                         and eintrag.status == STATUS_GEPLANT):
@@ -415,8 +411,6 @@ class Wecker:
                     # fuenf, die niemand mehr halten kann.
                     melden.append((eintrag, max(1, math.ceil(rest / 60)),
                                    self._darf_schalten(eintrag)))
-
-
 
             # Jetzt, mit unveraenderten Staenden, entscheiden - und erst
             # danach abhaken.

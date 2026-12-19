@@ -5,9 +5,89 @@ niemand — auch nicht ich — dieselbe Frage noch einmal von vorn durchdenken m
 
 ---
 
+## Lies zuerst: diese Datei kennt die Box noch nicht
+
+**Nachgetragen am 19.12.2026.** Alles unterhalb dieser Stelle ist zwischen dem
+22.08. und dem 24.10.2026 geschrieben worden. In diesen zwei Monaten ist das
+Produkt ein anderes geworden, und die Datei weiß nichts davon: Sie plant
+durchweg ein Gerät **auf dem Surface**. Die Wörter „Futro", „S920" und
+„Debian" kommen in ihr nicht ein einziges Mal vor.
+
+Inzwischen läuft das Fernsehen auf einer eigenen Box. Gemessen am
+19.12.2026, an dem Gerät, das an der Wand hängt:
+
+```
+Rechner      FUTRO S920, 2 Kerne, 7603 MB RAM
+System       Debian GNU/Linux 12 (bookworm), Kernel 6.1.0-58-amd64
+Oberfläche   Xorg auf :0, kein Wayland
+Antenne      /dev/dvb/adapter0, Demodulator MN88472
+Bildausgang  DisplayPort-0 auf 1920x1080, über Adapter an HDMI
+```
+
+Was das für die Abschnitte unten bedeutet, steht bei jedem einzeln. Gelöscht
+wird nichts: Die Einleitung dieser Datei verspricht, dass niemand dieselbe
+Frage zweimal durchdenken muss, und dazu gehört auch die Frage „warum ist das
+eigentlich nie passiert?". Überholte Punkte bekommen deshalb einen datierten
+Vermerk und bleiben stehen.
+
+### Was seit dem 24.10.2026 dazugekommen ist
+
+Keines davon steht unten, und alles davon läuft:
+
+- **Antennenempfang im Betrieb.** Der Tuner steckt in der Box, die
+  Verriegelung gegen gleichzeitige Nutzung ist bewiesen.
+- **Zeitversetzung.** Die Box hält den laufenden Sender vor, auf Wunsch für
+  alle Sender; abschaltbar in den Einstellungen.
+- **Programmübersicht über vier Tage** statt vier Stunden, mit Datums-Reitern.
+- **Erinnerungen an Sendungen**, auf Wunsch mit selbsttätigem Umschalten.
+- **48 Prüfdateien** statt keiner — siehe den Abschnitt „Automatisierte Tests",
+  der das Gegenteil behauptet.
+
+### Der eine neue Punkt, der wirklich offen ist: X11
+
+Die Box braucht X11. Wayland läuft dort nicht, und das ist keine Vorliebe,
+sondern eine Abhängigkeit mehrerer Teile zugleich — Eingaben einspeisen,
+Bildschirm abgreifen, Bildausgang schalten, Fenster steuern. Unter Wayland ist
+das Einspeisen von Eingaben gesperrt (siehe unten unter „macOS und Linux").
+
+Solange die Box ein Debian mit Xorg ist, trägt das. Für ein Produkt, das
+einmal auf anderer Hardware laufen soll, ist es die größte ungelöste Frage:
+Raspberry Pi OS hat X11 abgekündigt. Wer PluggyTV dorthin bringen will, muss
+vorher wissen, womit die vier Abhängigkeiten dann bedient werden — am ehesten
+`uinput` für die Eingaben und ein anderer Weg für den Rest.
+
+---
+
+
 ## Fernseher ein- und ausschalten, HDMI-Eingang wählen
 
 **Zurückgestellt am 22.08.2026.** Erst wird das Portal überarbeitet.
+
+> **Stand 19.12.2026 — weiter offen, aber die Voraussetzung ist da und der
+> Engpass ein anderer.**
+>
+> Das Portal ist überarbeitet; der Grund der Zurückstellung ist erledigt.
+> Dafür steht jetzt die Hardware im Weg, und zwar auf der Box, nicht am
+> Fernseher. Auf dem FUTRO S920 nachgesehen:
+>
+> ```
+> /dev/cec*            keiner vorhanden
+> cec-ctl --list       Failed to open /dev/cec0: No such file or directory
+> Grafik               AMD/ATI Mullins
+> Verbindung           DisplayPort-Adapter auf HDMI
+> ```
+>
+> `cec-ctl` ist installiert und findet nichts. Die Mullins-Grafik gibt keinen
+> CEC-Anschluss her, und über einen DisplayPort-auf-HDMI-Adapter käme CEC
+> ohnehin nicht hinüber. Von der Box aus ist diese Funktion also **ohne
+> zusätzliche Hardware nicht erreichbar** — es bräuchte einen USB-CEC-Adapter.
+> Das ist eine Kaufentscheidung, keine Programmieraufgabe.
+>
+> Unverändert gilt: Der unten beschriebene Kabeltest von Hand steht weiter
+> aus, und er ist es wert. Wacht der Fernseher auf, wenn man das HDMI-Kabel
+> an ihm abzieht und wieder einsteckt, lag es nie an ihm, sondern am Adapter —
+> und dann braucht die Box **gar keine** CEC-Hardware.
+
 
 **Worum es geht.** Der Sharp Aquos ist kein Smart-TV, und die Fernbedienung
 deckt bisher alles ab *außer* Einschalten und Eingangswahl. Dafür liegt noch
@@ -223,7 +303,35 @@ gewaehlt hat und der deshalb bewusst wartet:
 
 - **Senderlogos.** Noch offen. Das EPG steht (siehe unten).
 
+> **Stand 19.12.2026.** Senderlogos sind weiterhin offen und unberührt:
+> `channels.py` kennt bis heute kein Logo-Feld. Die Voraussetzung ist
+> inzwischen mehr als erfüllt — das EPG trägt vier Tage und speist
+> Programmübersicht, Erinnerungen und die Einblendung über dem Bild.
+>
+> Die beiden Punkte darunter gelten weiter, nur nicht mehr „auf dem
+> Surface", sondern **auf der Box**.
+>
+> **Autoplay ist dort beantwortet — und zwar mit der Notlösung, die unten
+> vorgeschlagen wird.** Die Box startet Chrome mit `--kiosk` und
+> `--autoplay-policy=no-user-gesture-required`. Am 19.12.2026 die Seite
+> selbst gefragt:
+>
+> ```
+> angehalten: False   stumm: False   lautstaerke: 1
+> #tapstart sichtbar: False
+> ```
+>
+> Es spielt also mit Ton, und der Hinweis „Antippen zum Starten" erscheint
+> gar nicht erst. Damit ist nicht geprüft, wie sich die Seite OHNE diesen
+> Schalter verhielte — der Abfangweg im Portal ist weiterhin ungetestet,
+> nur im Betrieb nie nötig.
+>
+> **Die Untertitel bleiben offen.** Es wurde bis heute kein Sender mit
+> echter Untertitelspur gefunden.
+
+
 Ausserdem beim Betrieb auf dem Surface zu pruefen:
+
 
 - **Autoplay.** Browser lassen Ton erst nach einer Beruehrung zu. Das Portal
   faengt das ab (stumm weiterspielen, gross "Antippen zum Starten"), aber
@@ -239,6 +347,10 @@ Ausserdem beim Betrieb auf dem Surface zu pruefen:
   geprueft; dass das Ein- und Ausschalten bei vorhandener Spur greift, nicht.
 
 ### Drei Sender warten auf eine bessere Quelle
+
+> **Teilweise überholt am 19.12.2026.** **Kabel Eins steht inzwischen in der
+> Liste** und wird benutzt — der Tonmangel kam von jener Quelle, nicht vom
+> Sender. SRF zwei fehlt weiterhin.
 
 **kabel eins** und **SRF zwei** stehen bewusst nicht in der Liste. Beide sind
 erreichbar und liefern Bild, aber der Ton taugt nicht: bei kabel eins klingt
@@ -887,10 +999,36 @@ vorhandene Dateien nach.
 
 ## Automatisierte Tests
 
-**Noch nicht angefangen.** Der ganze Umbau hatte zum Ziel, Änderungen billig zu
+> **Stand 19.12.2026 — „Noch nicht angefangen" stimmt nicht mehr, die drei
+> genannten Stellen aber schon.**
+>
+> Es gibt inzwischen **48 Prüfdateien**, alle ohne pytest, jede für sich
+> ausführbar. Auf der Box liegen 25 davon; dort sind 23 grün (die zwei roten
+> sind Altbefunde: `test_geraete.py` braucht Flask, das dem System-Python
+> fehlt, `test_stick.py` stolpert über eine Dateisortierung).
+>
+> Was dabei NICHT abgedeckt wurde, ist ausgerechnet die Liste unten. Keine
+> einzige Prüfdatei fasst `display.py` oder `inputs/base.py` an;
+> `security.py` wird nur über die Geräteliste berührt, nicht über PIN, Sperre
+> und Herkunftsprüfung.
+>
+> Und die Lage hat sich dabei verbessert, nicht verschlechtert: Der kritische
+> Fall von `display.py` — genau ein Bildschirm aktiv, aber unverändert —
+> **tritt auf der Box täglich ein** und steht dort im Protokoll:
+>
+> ```
+> 13:28:14 WARNING pluggytv.display  Nur ein Bildschirm aktiv -
+>                  Fernsehmodus waere ein schwarzer Schirm ohne Rueckweg
+> ```
+>
+> Er lässt sich dort also leichter festschreiben als damals auf dem Surface.
+> Die Schätzung unten gilt unverändert.
+
+Der ganze Umbau hatte zum Ziel, Änderungen billig zu
 machen — ohne Tests bleibt jede Änderung trotzdem eine Mutprobe. Nicht alles
 abdecken, sondern die drei Stellen, an denen Fehler teuer sind und die bisher
 nur von Hand geprüft wurden:
+
 
 - **Anzeigeerkennung** (`display.py`). Genau hier steckte der Fehler, der im
   Vorgängerprojekt sechs Skriptfassungen gekostet hat: verglichen wurde gegen
@@ -907,8 +1045,25 @@ Schätzung: rund 150 Zeilen für den höchsten Gegenwert im ganzen Projekt.
 
 ## Inbetriebnahme auf dem Surface
 
+> **Überholt am 19.12.2026: an der Wand hängt die Box, nicht das Surface.**
+>
+> Die drei Punkte unten betreffen Windows-Eigenheiten eines Geräts, das diese
+> Rolle nicht mehr spielt. `dxcam` gibt es unter Linux nicht; die Skalierung
+> von 200 % ist eine Windows-Frage; und der schwebende Knopf auf dem dunklen
+> Display löst ein Problem, das die Box nicht hat — sie wird mit dem Handy
+> bedient und zeigt nichts als das Fernsehbild.
+>
+> Der Abschnitt bleibt für den Fall stehen, dass PluggyTV wieder auf einem
+> Windows-Gerät laufen soll. **Für die Box ist nichts davon zu tun.**
+>
+> Was von der Sache übrig bleibt, ist auf die Box übertragen und dort
+> gemessen: Die Bildschirmaufnahme kostet sie 17 % verworfene Bilder; ohne
+> sie sind es 0,27 %. Das ist die Zahl, die hier zählt, nicht 26,6 gegen
+> 6,2 ms.
+
 Entwickelt und gemessen wurde auf einem Laptop. Auf dem Surface an der Wand
 sind drei Dinge ungeprüft:
+
 
 - **dxcam** auf der dortigen Grafikeinheit — fällt sonst auf mss zurück, das
   läuft, kostet aber 26,6 statt 6,2 ms je Bild
@@ -924,8 +1079,28 @@ sich beide Fassungen gegenseitig den Port. `autostart status` zeigt ihn an.
 
 ## macOS und Linux
 
+> **Stand 19.12.2026 — Linux ist beantwortet, macOS gehört woanders hin.**
+>
+> Linux läuft seit Monaten im Dauerbetrieb auf der Box. Von den vier Fragen
+> unten sind drei damit erledigt:
+>
+> - `pynput` setzt die Medientasten um. Bei jedem Start steht im Protokoll
+>   „Eingabe-Backend: pynput (macOS/Linux)", und die Fremd-Apps (Joyn, ARD
+>   und ZDF Mediathek) werden darüber bedient — sie haben keine eigene
+>   Fernbedienung.
+> - Die Auflösung stimmt: DisplayPort-0 auf 1920x1080.
+> - Die Freigaben sind eine macOS-Frage und bleiben offen.
+> - **Wayland bleibt die offene Frage**, und zwar die wichtigste des
+>   Projekts. Siehe ganz oben, „Der eine neue Punkt, der wirklich offen
+>   ist: X11".
+>
+> **macOS gehört nicht mehr hierher.** Dafür gibt es ZuseRemote als
+> Nachfolgeprojekt; dort ist „läuft auch unter Linux und macOS" eine
+> Anforderung von Anfang an. PluggyTV ist inzwischen eine Box mit Debian.
+
 Die Backends sind geschrieben, aber auf diesen Systemen nie ausgeführt worden.
 Zu prüfen wäre dort:
+
 
 - Setzt `pynput` die Medientasten um? Unter Linux hängt das vom Desktop ab,
   unter macOS von der Systemversion.
@@ -938,9 +1113,20 @@ Zu prüfen wäre dort:
 
 ## Tuner: kaufen, nicht bauen
 
+> **Entschieden und umgesetzt — Stand 19.12.2026.**
+>
+> Gekauft statt gebaut, wie unten empfohlen. Der Tuner steckt in der Box und
+> liefert Bild: `/dev/dvb/adapter0`, Demodulator **MN88472**. Die Überlegungen
+> unten bleiben als Begründung der Entscheidung stehen.
+>
+> Ein Nachtrag, der unten noch fehlt: Es ist ein MN88472 geworden, kein
+> Si2168 — und das ist kein Schönheitsfehler, sondern bestimmt mit, welche
+> Treiber und welche Firmware nötig sind.
+
 Recherchiert am 21.10.2026, nachdem die Frage aufkam, ob sich ein eigenes
 Board, ein Nachbau des Xbox-Tuners oder eine eigene Kleinserie rechnet.
 Antwort auf alle drei: nein — und der Grund hat mit der Platine nichts zu tun.
+
 
 ### Was in der Prototyp-Box steckt
 

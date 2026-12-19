@@ -182,7 +182,6 @@ def kaputt(eintrag, minuten, schaltet):
     raise RuntimeError("der Melder faellt um")
 
 
-
 w.melder = kaputt
 w.vormerken("ARD", "X", jetzt + timedelta(minutes=4), False)
 try:
@@ -307,10 +306,6 @@ pruefe("in der ersten Runde schaltet der frueher Beginnende",
 w6._runde(jetzt + timedelta(minutes=31, seconds=31))
 pruefe("und der zweite kommt danach trotzdem zum Zug",
        geschaltet6 == ["VOX", "RTL"], str(geschaltet6))
-
-
-
-
 
 
 print()

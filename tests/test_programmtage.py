@@ -125,10 +125,17 @@ speicher._sendungen["probe"] = [
     sendung(morgen + timedelta(days=3), 60, "in vier Tagen"),
 ]
 
-ohne = speicher.fenster("probe", 4.0)
-pruefe("ohne Angabe faengt das Fenster weiter bei jetzt an",
-       [s["title"] for s in ohne] == ["laeuft"],
-       str([s["title"] for s in ohne]))
+# Nicht auf Gleichheit pruefen. Die erste Fassung verlangte genau ["laeuft"]
+# und ging jeden Abend ab etwa 20:40 Ortszeit kaputt: dann reicht das
+# Vier-Stunden-Fenster von jetzt an bis ueber Mitternacht und nimmt die
+# Sendung mit, die dort beginnt. Das ist richtiges Verhalten, keine
+# Abweichung - die Behauptung lautet "faengt bei JETZT an", und belegt ist
+# sie dadurch, dass die laufende drin steht und der morgige Abend nicht.
+ohne = [s["title"] for s in speicher.fenster("probe", 4.0)]
+pruefe("ohne Angabe ist die laufende Sendung dabei",
+       "laeuft" in ohne, str(ohne))
+pruefe("und der morgige Abend nicht",
+       "morgen Abend" not in ohne, str(ohne))
 
 mit = speicher.fenster("probe", 24.0, morgen)
 titel = [s["title"] for s in mit]
