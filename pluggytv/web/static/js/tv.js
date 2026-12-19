@@ -1243,16 +1243,23 @@
     vorwaerts() { rueckwaerts(+SPRUNG_SEKUNDEN); },
     /* Zurueck an die Live-Kante - in einem Druck statt in Schritten.
      *
-     * Gesprungen wird an die Kante DER BOX, nicht zurueck aufs
-     * Sendernetz. Das ist nicht nur billiger (kein Neuaufbau des
-     * Abspielers), es ist meist sogar naeher an der Gegenwart: Die Box
-     * schneidet in 2-Sekunden-Stuecke und liegt rund 16 s hinter der
-     * Kante, der unmittelbare Weg je nach Sender 12 bis 80 s
+     * Gesprungen wird an die Kante DES LAUFENDEN STROMS, nicht zurueck
+     * aufs Sendernetz. Das ist nicht nur billiger (kein Neuaufbau des
+     * Abspielers), es ist bei der Box sogar naeher an der Gegenwart:
+     * Sie schneidet in 2-Sekunden-Stuecke und liegt rund 16 s hinter
+     * ihrer Kante, der unmittelbare Weg je nach Sender 12 bis 80 s
      * (gemessen 19.12.2026).
+     *
+     * Die erste Fassung fragte hier laeuftUeberBox() und meldete sonst
+     * "Schon live". Das war schon einen Tag spaeter falsch: Seit der
+     * Ruecklauf auch im eigenen Vorhalt eines Senders laeuft, kann man
+     * weit hinten stehen, ohne dass die Box beteiligt ist - und dann
+     * ist "Schon live" schlicht gelogen. Gefragt wird jetzt der
+     * Abstand, nicht die Herkunft.
      */
     live() {
       if (!current) return;
-      if (!laeuftUeberBox()) { overlay(current, "Schon live"); return; }
+      if (spielraumVor() <= 2) { overlay(current, "Schon live"); return; }
       const bereich = video.seekable;
       if (!bereich || bereich.length === 0) return;
       video.currentTime = bereich.end(bereich.length - 1);
@@ -1653,6 +1660,43 @@
     return eigeneEntflechtung(video.currentSrc || "");
   }
 
+  /* --- Wie weit der LAUFENDE Strom selbst zurueckreicht ---------------------
+   *
+   * Viele Sender halten ihre letzten Stunden in der eigenen Playlist vor,
+   * und zwar weit mehr, als die Box je koennte. Am 19.12.2026 bei allen
+   * 161 Netzquellen nachgezaehlt: 33 tragen fuenf Minuten oder mehr, 29
+   * davon volle zwei Stunden (saemtliche ARD-Anstalten, ARTE, DW), und
+   * RT DE sogar zwoelf. Die Box haelt fuenf Minuten.
+   *
+   * Dass daraus auch ein springbarer Bereich wird, ist gemessen und nicht
+   * angenommen - in einem echten Chrome, mit denselben hls.js-Werten wie
+   * das Portal:
+   *
+   *     ARD Das Erste   3600 Segmente / 7200 s   ->  seekable  7202 s
+   *     BR Nord         3600 Segmente / 7200 s   ->  seekable  7202 s
+   *     RT DE          10800 Segmente / 43200 s  ->  seekable 43204 s
+   *
+   * Darum fragt der Ruecklauf nicht mehr, OB die Box spielt, sondern wie
+   * weit der laufende Strom reicht. Das ist dieselbe Frage fuer beide
+   * Wege - und wo der Sender selbst genug mitbringt, wird die Box gar
+   * nicht erst bemueht: kein ffmpeg, keine doppelte Bandbreite, und
+   * zwei Stunden statt fuenf Minuten.
+   */
+
+  /** Wie viele Sekunden von der jetzigen Stelle aus zurueck moeglich sind. */
+  function spielraumZurueck() {
+    const b = video.seekable;
+    if (!b || !b.length) return 0;
+    return Math.max(0, video.currentTime - b.start(0));
+  }
+
+  /** Und wie viele nach vorn, bis zur Kante. */
+  function spielraumVor() {
+    const b = video.seekable;
+    if (!b || !b.length) return 0;
+    return Math.max(0, b.end(b.length - 1) - video.currentTime);
+  }
+
   /** Dem Vorhalt sagen, dass er noch gebraucht wird.
    *
    * Der Entflechter schaltet ab, wenn LEERLAUF_SEKUNDEN lang niemand
@@ -1788,18 +1832,32 @@
    */
   function rueckwaerts(sekunden) {
     if (!current) return;
-    if (laeuftUeberBox()) {
-      if (!springen(sekunden)) overlay(current, "Ruecklauf noch nicht bereit");
-      return;
-    }
+
+    // Vorwaerts: geht genau so weit, wie vorher zurueckgegangen wurde.
     if (sekunden > 0) {
-      // Vorwaerts geht nur, wo man vorher zurueckgegangen ist. Am
-      // Sendernetz ist "vor" die Gegenwart - da gibt es nichts.
+      if (spielraumVor() > 2) { springen(sekunden); return; }
       overlay(current, "Schon live");
       return;
     }
-    if (uebernehmen(sekunden)) return;
-    overlay(current, zeitversetzung
+
+    /* Zurueck: zuerst den Spielraum nutzen, den der laufende Strom
+     * mitbringt. Bei den ARD-Sendern sind das zwei Stunden, und die Box
+     * wird dafuer nie gebraucht. Reicht er nicht fuer diesen Schritt,
+     * kommt die Box dran - aber nur, wenn sie nicht ohnehin schon
+     * spielt: dann gibt es nichts zu uebernehmen, und ein Neuaufbau
+     * waere ein schwarzes Bild fuer nichts. */
+    if (spielraumZurueck() >= Math.abs(sekunden)) {
+      springen(sekunden);
+      return;
+    }
+    if (!laeuftUeberBox() && uebernehmen(sekunden)) return;
+
+    /* Weder der Strom noch die Box haben genug. Dann wenigstens so weit
+     * springen, wie es geht - zwei Sekunden Rest sind keine Reise wert,
+     * und ein Knopf, der sichtbar nichts tut, ist schlechter als einer,
+     * der sagt warum. */
+    if (spielraumZurueck() > 2) { springen(sekunden); return; }
+    overlay(current, laeuftUeberBox() || zeitversetzung
       ? "Ruecklauf noch nicht bereit"
       : "Zeitversetzung ist aus");
   }
@@ -2911,9 +2969,11 @@
      * eingenommen - ueber denselben Weg, den auch der Zurueck-Knopf
      * nimmt (sprungNachStart, relativ zur Position nach dem Start).
      *
-     * Das gelingt nur, wenn die Segmente noch da sind, also bei einem
-     * Sender ueber die Box. Spielt er unmittelbar vom Sendernetz, gibt
-     * es nichts zu bewahren - dort IST die Kante die Position.
+     * Das gelingt, solange der Strom den Platz noch hergibt - bei der
+     * Box aus ihren Segmenten, bei einem Sender mit eigenem Vorhalt aus
+     * dessen Playlist. Gefragt wird deshalb der Spielraum und nicht die
+     * Herkunft: Die ARD-Anstalten halten zwei Stunden vor, da waere es
+     * besonders aergerlich, jemanden an die Live-Kante zu werfen.
      */
     eingreifen() {
       const stelle = video.currentTime;
@@ -2932,7 +2992,7 @@
 
       // Abstand zur Kante merken, solange er noch abzulesen ist.
       let abstand = 0;
-      if (laeuftUeberBox() && video.seekable && video.seekable.length) {
+      if (video.seekable && video.seekable.length) {
         abstand = video.seekable.end(video.seekable.length - 1) - stelle;
         if (abstand < 2) abstand = 0;       // stand ohnehin an der Kante
       }

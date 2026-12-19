@@ -44,6 +44,47 @@ Das war der erste Entwurf, und zwei Messungen haben ihn verworfen.
 
 Beim Zurueckspulen stoert ein Sprung dagegen niemanden - man will ja
 springen. Darum wird genau dann uebergeben und sonst nie.
+
+UND OFT MUSS GAR NICHT UEBERGEBEN WERDEN (20.12. nachgetragen)
+
+Viele Sender halten ihre letzten Stunden selbst vor. Am 19.12.2026 bei
+allen 161 Netzquellen nachgezaehlt - nicht in einer Stichprobe, die
+vorher nur fuenf davon traf:
+
+    33 Sender tragen fuenf Minuten oder mehr
+    29 davon volle zwei Stunden (alle ARD-Anstalten, ARTE, DW)
+    RT DE sogar zwoelf Stunden
+    die Box dagegen: fuenf Minuten
+
+Dass hls.js daraus auch einen springbaren Bereich macht, ist in einem
+echten Chrome gemessen, mit denselben Werten wie das Portal:
+
+    ARD Das Erste   3600 Segmente / 7200 s   ->  seekable  7202 s
+    RT DE          10800 Segmente / 43200 s  ->  seekable 43204 s
+
+Deshalb fragt der Ruecklauf nicht mehr, OB die Box spielt, sondern wie
+weit der laufende Strom reicht. Wo der Sender genug mitbringt, wird die
+Box nicht bemueht: kein ffmpeg, keine doppelte Bandbreite, und zwei
+Stunden statt fuenf Minuten.
+
+IM BROWSER DURCHGESPIELT, mit dem echten Code aus tv.js und Attrappen:
+
+    ARD direkt (2 h), 30 s zurueck     Position 7000 -> 6970, keine
+                                       Uebergabe
+    DMAX direkt (24 s), 30 s zurueck   Uebergabe an die Box
+    ueber die Box, 1 s Rest            KEIN Neuaufbau, "noch nicht
+                                       bereit"
+    Live, 1 h zurueck, ohne Box        springt auf die Kante
+    Live an der Kante                  "Schon live"
+    ARD mit Modus AUS                  springt trotzdem - der Sinn
+                                       dieses Schritts
+    ueber die Box, 10 s Rest           springt an den Anfang statt gar
+                                       nicht
+
+Der erste Durchgang meldete bei "Modus aus" faelschlich eine Uebergabe.
+Die Attrappe war schuld, nicht der Code: Sie gab einen Vorhalt her, den
+es ohne Modus nie gaebe, weil vorhaltBestellen() dann gar nicht gerufen
+wird.
 """
 from __future__ import annotations
 
@@ -303,10 +344,12 @@ pruefe("  ohne Ersatztaste ans Betriebssystem",
        "Fremdes zu tun")
 
 _rw = ausschnitt(_tvjs, "function rueckwaerts(", "\n  }\n")
-pruefe("laeuft es schon ueber die Box, wird nur gesprungen",
-       "if (laeuftUeberBox())" in _rw and "springen(sekunden)" in _rw,
+pruefe("laeuft genug Spielraum, wird nur gesprungen",
+       "springen(sekunden)" in _rw,
        "dann ist nichts zu uebergeben - und ein Neuaufbau waere ein "
-       "schwarzes Bild fuer nichts")
+       "schwarzes Bild fuer nichts. Diese Pruefung hiess bis zum "
+       "20.12. 'laeuft es schon ueber die Box': damals war die Box die "
+       "einzige Quelle mit Spielraum, inzwischen ist sie es nicht mehr")
 pruefe("  sonst wird uebergeben",
        "uebernehmen(sekunden)" in _rw)
 pruefe("  und wenn gar nichts da ist, wird es gesagt",
@@ -316,6 +359,43 @@ pruefe("  und wenn gar nichts da ist, wird es gesagt",
 pruefe("vorwaerts geht nur im Ruecklauf",
        "Schon live" in _rw,
        "am Sendernetz ist 'vor' die Gegenwart - da gibt es nichts")
+
+
+# --- 5b. Was der laufende Strom selbst hergibt --------------------------
+print()
+print("--- Erst den eigenen Vorhalt des Senders nutzen ---")
+
+pruefe("die Portalseite misst den Spielraum des laufenden Stroms",
+       "function spielraumZurueck()" in _tvjs
+       and "function spielraumVor()" in _tvjs)
+pruefe("  und liest ihn aus video.seekable",
+       "video.seekable" in ausschnitt(_tvjs, "function spielraumZurueck()",
+                                     "\n  }"),
+       "das ist der Bereich, in den der Browser wirklich springen kann - "
+       "gemessen 7202 s bei ARD Das Erste")
+pruefe("zurueck fragt zuerst den Strom, nicht die Herkunft",
+       0 <= _rw.find("spielraumZurueck() >= Math.abs(sekunden)")
+       < _rw.find("uebernehmen(sekunden)"),
+       "bei den ARD-Sendern reichen zwei Stunden; die Box waere dafuer "
+       "ffmpeg und doppelte Bandbreite fuer nichts")
+pruefe("  die Box kommt erst dran, wenn der Strom nicht reicht",
+       "!laeuftUeberBox() && uebernehmen(sekunden)" in _rw,
+       "und nur, wenn sie nicht ohnehin schon spielt - sonst waere der "
+       "Neuaufbau ein schwarzes Bild fuer nichts")
+pruefe("  und wenn beides nicht reicht, wird so weit gesprungen wie moeglich",
+       "spielraumZurueck() > 2" in _rw,
+       "zwei Sekunden Rest sind keine Reise wert, aber alles darueber "
+       "schon")
+pruefe("vorwaerts fragt den Abstand zur Kante",
+       "spielraumVor() > 2" in _rw,
+       "nicht mehr, ob die Box spielt: seit dem eigenen Vorhalt kann man "
+       "auch ohne sie weit hinten stehen")
+
+_live = ausschnitt(_tvjs, "live() {", "\n    },")
+pruefe("die Live-Taste ebenso",
+       "spielraumVor() <= 2" in _live,
+       "ihre erste Fassung fragte laeuftUeberBox() und meldete sonst "
+       "'Schon live' - einen Tag spaeter war das gelogen")
 
 
 # --- 6. Die Uebergabe ---------------------------------------------------

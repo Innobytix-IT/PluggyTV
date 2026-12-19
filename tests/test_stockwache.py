@@ -190,10 +190,15 @@ pruefe("der Platz im Ruecklauf bleibt erhalten",
        "sprungNachStart = -abstand" in _eingriff,
        "wer im Ruecklauf stand, soll nicht an der Live-Kante wieder "
        "herauskommen - das waere ein zweiter Verlust nach dem ersten")
-pruefe("  gemerkt wird er nur, wo es etwas zu merken gibt",
-       "laeuftUeberBox()" in _eingriff,
-       "spielt der Sender unmittelbar vom Sendernetz, IST die Kante "
-       "die Position")
+pruefe("  gemerkt wird der Abstand, nicht die Herkunft",
+       "video.seekable" in _eingriff and "laeuftUeberBox()" not in _eingriff,
+       "bis zum 20.12.2026 stand hier laeuftUeberBox(). Seit der "
+       "Ruecklauf auch im eigenen Vorhalt eines Senders laeuft, waere "
+       "das falsch: Die ARD-Anstalten halten zwei Stunden vor, und wer "
+       "dort haengenbleibt, soll nicht an der Live-Kante herauskommen")
+pruefe("  und ein Abstand von null heisst, dass es nichts zu halten gab",
+       "if (abstand) sprungNachStart = -abstand;" in _eingriff,
+       "an der Live-Kante gibt es keinen Platz zu bewahren")
 pruefe("  und ein Abstand unter zwei Sekunden zaehlt als 'an der Kante'",
        "abstand < 2" in _eingriff,
        "an der Kante ist der Abstand nie genau null")
