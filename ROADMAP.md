@@ -1661,12 +1661,45 @@ verwoben gemessen worden. Die acht laufenden sind alle **1024x576** —
 RTL, RTL ZWEI, VOX, ntv, ProSieben, Kabel Eins, DMAX. Bei dieser
 Auflösung trägt die Box die Umwandlung.
 
-Gescheitert ist 3Sat mit **1280x720 bei 50 Bildern**. Noch offen:
-**Volksmusik TV steht mit 1920x1080 in der Liste und wird entflochten** —
-wenn das 1080i ist, dürfte er ebenso unspielbar sein. Ungeprüft.
+Gescheitert ist 3Sat mit **1280x720 bei 50 Bildern**.
 
 Die Regel lautet damit: **je besser der Sender, desto sicherer der
 Ausfall.**
+
+### Volksmusik TV: derselbe Ausfall, aber aus dem umgekehrten Grund
+
+Noch am selben Abend nachgemessen, und der Fall liegt anders als bei
+3Sat — er ist der schwerere von beiden.
+
+```
+Befund vom 12.12.      93 von 151 Bildern verwoben (TFF 93, progressiv 58)
+Messung am 19.12.       0 von 151 Bildern verwoben
+Auflösung              1920x1080
+Umwandlung             25 s Material -> 36 s Rechenzeit  =  0,69x Echtzeit
+```
+
+**93 von 151 bei TFF ist keine Fehlmessung.** Dieser Sender führt
+wirklich zeitweise verwobenes Material; an jenem Abend lief dort gerade
+etwas Progressives. Genau dafür ist der haftende Merker gedacht, und
+hier hat er recht.
+
+Nur kann die Box nicht danach handeln. 0,69× ist zwar schneller als die
+0,51× bei 3Sat — weil 25 statt 50 Bilder je Sekunde zu kodieren sind —,
+aber immer noch unter eins. Damit ist der Sender **in beiden Zuständen
+unspielbar**: wenn er verwoben sendet, weil die nötige Entflechtung
+nicht gelingt; und wenn er progressiv sendet, weil der haftende Merker
+die Umkodierung trotzdem erzwingt.
+
+**Das ist der wichtigere der beiden Fälle.** Bei 3Sat war die Messung
+falsch — ein Fehler, den bessere Software beheben kann. Hier ist die
+Messung richtig, und die Hardware kann trotzdem nicht, was der Entwurf
+verlangt. Dagegen hilft keine Umkehrbarkeit und keine Wache, sondern nur
+eine Maschine, die in Hardware kodiert.
+
+Am 19.12. um 23:05 auf `nie` gestellt — nicht weil der Befund falsch
+wäre, sondern weil ein Sender mit Kammartefakten mehr wert ist als
+einer, der gar nicht läuft. Auf einem Gerät mit Quick Sync wäre diese
+Wahl nicht nötig.
 
 ### Was daraus für Boxen folgt, die verkauft werden
 
