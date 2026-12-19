@@ -1751,3 +1751,94 @@ Damit werden auf der Box noch sieben Sender entflochten, alle mit
 **Für ein verkauftes Gerät ist beides keine Antwort.** Niemand wird im
 Haus des Kunden einen Sender nachmessen, und niemand sollte zwischen
 „läuft nicht" und „läuft mit Streifen" wählen müssen.
+
+---
+
+## Ton aufs Handy — entworfen am 19.12.2026, nicht gebaut
+
+Die Idee des Anwenders: *„man geht vor die Tür zum Rauchen oder an den
+Grill auf den Balkon und kann dann nicht nur bild sehen sondern auf
+wunsch auch ton hören."*
+
+Das Handy wird damit zum kabellosen Zweitfernseher — und abends zum
+Kopfhörerweg, ohne den Fernseher im Wohnzimmer stummzuschalten.
+
+### Übertragen wird der Systemton, nicht der Sendestrom
+
+Der naheliegende Weg wäre, dem Handy dieselbe HLS-Liste zu geben, die
+der Fernseher spielt. Er trägt nicht:
+
+* **Meistens gibt es sie gar nicht.** Nur wenn der Entflechter läuft,
+  liegt auf der Box eine Playlist. Ein progressiver Sender ohne
+  Zeitversetzung geht unmittelbar vom Sendernetz in den Browser — am
+  19.12. an 3Sat nachgesehen, kein ffmpeg beteiligt.
+* **Bei Antennensendern ist es unmöglich.** Dort zeigt die Adresse auf
+  die Box, und der Tuner ist einer. Eine zweite Verbindung bekäme
+  `409 Sender belegt`.
+* **Netflix und Joyn fielen heraus.** Die laufen in einer Fremd-App,
+  nicht im Portal.
+
+Der Systemton löst alle drei auf einmal: Was aus dem HDMI-Ausgang kommt,
+kommt mit — Fernsehportal, Antenne, Mediathek, abgespielte Aufnahme,
+Fremd-App.
+
+### Was er kostet — gemessen auf dem S920
+
+ffmpeg liest `pulse`, `libopus` und `aac` sind vorhanden, und die
+Monitorquelle des HDMI-Ausgangs steht bereit
+(`alsa_output.pci-0000_00_01.1.hdmi-stereo.monitor`).
+
+```
+Opus  64k    1,32 s CPU für 15 s  =  8 % eines Kerns     63 kbit/s
+Opus  96k    1,32 s CPU für 15 s  =  8 %                 92 kbit/s
+Opus 128k    1,39 s CPU für 15 s  =  8 %                123 kbit/s
+```
+
+Acht Prozent, und die Bitrate ändert daran nichts — die Arbeit steckt im
+Abgreifen, nicht im Kodieren. Zum Vergleich: ein umpackender Entflechter
+kostet 7 bis 10 %. Die Bandbreite ist für WLAN ohne Bedeutung.
+
+### Vier Entscheidungen, jede mit ihrem Grund
+
+**1. Ein gewöhnliches `<audio>`-Element, nicht der WebSocket.** Der Fall
+ist „Handy in der Tasche, Bildschirm gesperrt". Ein von JavaScript
+gefütterter Strom stirbt in diesem Moment, besonders auf iOS. Ein
+Medienelement spielt weiter und bringt die Bedienung im Sperrbildschirm
+mit.
+
+**2. HLS mit AAC, nicht Opus in WebM.** Opus spielt Chrome auf Android,
+iOS Safari nicht. HLS mit AAC spielt beides. Der Preis sind etwa sechs
+Sekunden Verzögerung — auf dem Balkon ohne Bedeutung, denn dort gibt es
+nichts, womit sich vergleichen ließe.
+
+**3. Der Schalter sitzt neben „Video anzeigen", nicht bei der
+Zeitversetzung.** Beide beantworten dieselbe Frage: *was geht ans
+Handy*. Die Zeitversetzung betrifft dagegen das Bild am Fernseher.
+
+**Und er gilt genau umgekehrt wie der für das Bild.** Bei `opt-video`
+steht: „Ob es tatsächlich fließt, entscheidet zusätzlich der offene
+Reiter — siehe videoPruefen()." Für ein Bild ist das richtig: Wer nicht
+hinsieht, braucht es nicht. Für den Ton wäre es das Gegenteil von
+brauchbar — er soll gerade dann laufen, wenn niemand hinsieht. Dieser
+Unterschied gehört als Kommentar an **beide** Schalter, sonst überträgt
+der nächste Leser die Logik des einen auf den anderen.
+
+**4. Der Schalter wird nie gespeichert.** Wer Ton will, setzt das
+Häkchen jedes Mal neu. Das ist kein Mangel, sondern die Lösung eines
+Problems: Browser lassen Ton nur nach einer Berührung anlaufen, und der
+Klick auf die Checkbox **ist** diese Berührung. Wird die Wiedergabe im
+`change`-Ereignis gestartet, läuft sie sofort — ohne einen zweiten Knopf
+und ohne ein „Antippen zum Hören" wie im Portal.
+
+Ein gespeichertes Häkchen stünde beim nächsten Öffnen auf „an", ohne
+dass jemand getippt hätte, und der Browser bliebe stumm. Deshalb bewusst
+ohne `checked`, wie bei „Video anzeigen".
+
+### Was dazugehört, aber noch nicht gemessen ist
+
+* **Ton und Entflechtung gleichzeitig.** Einzeln liegen 8 % und 60 %
+  eines Kerns vor, zusammen nicht. Neben Chrome könnte es eng werden.
+* **Eine Leerlaufwache**, wie der Entflechter sie hat: Hört niemand mehr
+  zu, hört der Ton auf. Sonst läuft er die Nacht durch.
+* **Welches Handy.** Stünde fest, dass nur Android im Haus ist, wäre
+  Opus in WebM der kürzere Weg mit weniger Verzögerung.
