@@ -279,10 +279,42 @@ pruefe("beide Knoepfe stehen im Sendungsfenster",
        'id="detail-merk"' in TV_HTML and 'id="detail-merk-um"' in TV_HTML, "")
 knoepfe = ausschnitt(TV_JS, "    merkKnoepfe(kanal, sendung) {",
                      "    /** Vormerken oder streichen")
-pruefe("liegt schon eine vor, steht dort das Streichen",
-       "streichen" in knoepfe, knoepfe[:400])
-pruefe("und es sagt dazu, dass das Umschalten mit gestrichen wird",
-       "mit Umschalten streichen" in knoepfe, knoepfe[:600])
+pruefe("liegt schon eine vor, nimmt der Knopf sie weg",
+       "Nicht mehr erinnern" in knoepfe, knoepfe[:400])
+
+# Die Beschriftung muss auf einen Knopf von 135 Pixeln passen. "Erinnerung
+# mit Umschalten streichen" waren 38 Zeichen und brachen am 19.12.2026 auf
+# dem Fernseher auf drei Zeilen - nachgemessen an scrollWidth > clientWidth.
+import re                                                      # noqa: E402
+beschriftungen = re.findall(r'"(\\u\{1F514\}[^"]*)"', knoepfe)
+lang = [b for b in beschriftungen if len(b.replace("\\u{1F514}", "X")) > 26]
+pruefe("keine Beschriftung ist laenger als ein Knopf breit ist",
+       not lang, str(lang))
+
+wann = ausschnitt(TV_JS, "    wannZeile(kanal, sendung) {",
+                  "    /** Die beiden Erinnerungsknoepfe")
+pruefe("ob umgeschaltet wird, steht in der Zeile unter dem Titel",
+       "erinnert und schaltet um" in wann, wann[:600])
+pruefe("und ohne Umschalten steht dort das andere",
+       '"\\u00b7 \\u{1F514} erinnert"' in wann.replace(" ", "")
+       or "\\u{1F514} erinnert\"" in wann, wann[:600])
+pruefe("die Zeile wird nach dem Vormerken erneuert",
+       "this.wannZeile(this.kanal, this.sendung);" in TV_JS, "")
+
+pruefe("die Knopfleiste des Sendungsfensters darf umbrechen",
+       "#detail .sheet-buttons { flex-wrap: wrap; }" in TV_CSS, "")
+# Es gab diese Regel schon einmal, 400 Zeilen weiter oben, mit "flex: 1".
+# Meine neue gewann nur durch die Reihenfolge im Stylesheet. Zwei Regeln
+# fuer denselben Selektor an zwei Orten gehen beim naechsten Mal
+# auseinander - am 19.12.2026 von der Gegenprobe aufgedeckt.
+pruefe("und es gibt diese Regel nur an einer Stelle",
+       TV_CSS.count("#detail .sheet-buttons .btn") == 1,
+       f"{TV_CSS.count('#detail .sheet-buttons .btn')} Stellen")
+
+pruefe("und die Knoepfe nehmen die Breite ihres Textes",
+       "flex: 1 1 auto;" in ausschnitt(TV_CSS, "#detail .sheet-buttons .btn {", "}"),
+       ausschnitt(TV_CSS, "#detail .sheet-buttons .btn {", "}"))
+
 # Nicht nach dem Wort "vorbei" und einem "display = none" irgendwo suchen:
 # beides steht auch dann noch da, wenn man den ganzen Block entfernt - das
 # eine in der Zuweisung, das andere im Zweig fuer die vorhandene Erinnerung.

@@ -812,9 +812,33 @@ body.collapsed #epgnow { bottom: 20px; }
   white-space: pre-wrap;
   font-size: .9rem; line-height: 1.5;
 }
-#detail .sheet-buttons .btn { flex: 1; }
+/* Die Knopfleiste des Sendungsfensters.
+ *
+ * Hier stand "flex: 1" - gleich breite Knoepfe. Das ging, solange es drei
+ * waren. Mit den beiden Erinnerungsknoepfen teilten sich vier bis fuenf
+ * Stueck 571 Pixel, also 135 je Knopf, und am 19.12.2026 brach auf dem
+ * Fernseher "Erinnerung mit Umschalten streichen" auf drei Zeilen und
+ * schob sich ueber die Nachbarn. Nachgemessen an der Seite selbst:
+ * scrollWidth groesser als clientWidth, bei genau diesem einen Knopf.
+ *
+ * Jetzt nimmt jeder Knopf die Breite seines Textes, und die Leiste bricht
+ * um, wenn es nicht mehr reicht. Zwei Reihen sind auf einem Fernseher kein
+ * Schaden: der Rahmen wandert in der Reihenfolge des Markups und weiss von
+ * Reihen nichts.
+ *
+ * Nur hier, nicht fuer alle Blaetter - anderswo stehen zwei oder drei kurze
+ * Knoepfe, und gleiche Breite sieht dort ruhiger aus.
+ */
+#detail .sheet-buttons { flex-wrap: wrap; }
+#detail .sheet-buttons .btn {
+  flex: 1 1 auto;
+  min-width: 124px;
+  padding: 0 18px;
+  white-space: nowrap;
+}
 
 /* Eine Aufnahme in der Liste. Fingerhoch, damit sie am Fernseher zu treffen
+
    ist - dort wird mit dem Daumen bedient, nicht mit der Maus. */
 .rec {
   display: flex; align-items: center; gap: 12px;
@@ -1190,6 +1214,8 @@ body.ruhe #stage  { background: #000; }
 
 
 /* --- Die Erinnerung auf dem Bild -----------------------------------------
+
+
  *
  * Oben rechts, nicht unten links: unten links sitzt die Einblendung der
  * laufenden Sendung (#epgnow), und beide zugleich haetten einander

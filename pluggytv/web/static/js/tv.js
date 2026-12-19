@@ -2727,11 +2727,9 @@
       this.kanal = kanal;
       this.sendung = sendung;
       $("#detail-titel").textContent = sendung.title || kanal.name;
-      $("#detail-wann").textContent =
-        `${kanal.name} \u00b7 ${datumZeit(sendung.start)}\u2013${uhrzeit(sendung.stop)}` +
-        (sendung.category ? ` \u00b7 ${sendung.category}` : "") +
-        (sendung.minutes ? ` \u00b7 ${sendung.minutes} Min.` : "");
+      this.wannZeile(kanal, sendung);
       $("#detail-text").textContent = sendung.desc || "Keine Beschreibung vorhanden.";
+
 
       // Was laeuft, kann man nicht mehr vormerken - nur noch sofort
       // mitschneiden, und dann fehlt der Anfang.
@@ -2741,7 +2739,28 @@
       $("#detail").classList.add("open");
     },
 
+    /** Die Zeile unter dem Titel: Sender, Zeitpunkt, Dauer - und ob eine
+     *  Erinnerung vorliegt.
+     *
+     * Ob mit oder ohne Umschalten, steht HIER und nicht auf dem Knopf.
+     * "Erinnerung mit Umschalten streichen" waren 38 Zeichen auf einem
+     * Knopf von 135 Pixeln; am 19.12.2026 brach die Beschriftung auf dem
+     * Fernseher auf drei Zeilen. Der Knopf nennt die Handlung, die Zeile
+     * den Zustand - so herum passt beides.
+     */
+    wannZeile(kanal, sendung) {
+      const merker = Erinnerungen.fuerSendung(kanal.name, sendung);
+      $("#detail-wann").textContent =
+        `${kanal.name} \u00b7 ${datumZeit(sendung.start)}\u2013${uhrzeit(sendung.stop)}` +
+        (sendung.category ? ` \u00b7 ${sendung.category}` : "") +
+        (sendung.minutes ? ` \u00b7 ${sendung.minutes} Min.` : "") +
+        (merker ? (merker.switch
+                   ? " \u00b7 \u{1F514} erinnert und schaltet um"
+                   : " \u00b7 \u{1F514} erinnert") : "");
+    },
+
     /** Die beiden Erinnerungsknoepfe in den richtigen Zustand bringen.
+
      *
      * Drei Lagen:
      *
@@ -2773,12 +2792,13 @@
       }
       nur.style.display = "";
       if (merker) {
-        nur.textContent = merker.switch
-          ? "\u{1F514} Erinnerung mit Umschalten streichen"
-          : "\u{1F514} Erinnerung streichen";
+        // Eine Beschriftung fuer beide Faelle. Was gestrichen wird - mit
+        // oder ohne Umschalten - steht in der Zeile unter dem Titel.
+        nur.textContent = "\u{1F514} Nicht mehr erinnern";
         um.style.display = "none";
         return;
       }
+
       nur.textContent = "\u{1F514} Erinnern";
       um.textContent = "\u{1F514} Erinnern und umschalten";
       um.style.display = "";
@@ -2798,7 +2818,9 @@
       // bequemer zu schreiben, nimmt aber die einzige Rueckmeldung weg, die
       // es ausser der kurzen Meldung gibt.
       this.merkKnoepfe(this.kanal, this.sendung);
+      this.wannZeile(this.kanal, this.sendung);
       if (Uebersicht.offen) Uebersicht.zeichnen();
+
     },
 
     schliessen() { $("#detail").classList.remove("open"); },
