@@ -1585,3 +1585,122 @@ gelesen. Die Ausnahme flog, **bevor** die Absage an die Fernbedienung
 hinausging; die schickte deshalb ihre Ersatztaste nie, und die
 Pfeiltasten taten nichts, solange kein Portal offen war.
 `tests/test_eigenschaften.py` schließt diese Fehlerart jetzt aus.
+
+---
+
+## Die Entflechtung entscheidet über mehr als die Bildqualität
+
+**Aufgefallen am 19.12.2026 abends, an 3Sat.** Der Anwender fragte: „was
+ist mit 3sat los? nur das logo habe ich gesehen. und der sender wird
+entflochten startet dann aber nicht."
+
+Der Sender war in Ordnung: Quelle antwortete mit HTTP 200 in 0,38 s,
+Programmdaten exakt zugeordnet, kein Fehlervermerk. Kaputt war der
+Eintrag.
+
+### Was wirklich geschah
+
+3Sat stand seit dem 10.12. als verwoben in der Liste — Befund „150 von
+151 Bildern verwoben (BFF 150)". Nachgemessen am 19.12., erst von Hand
+und dann von der Box selbst:
+
+```
+Multi frame detection:  TFF 0   BFF 0   Progressive 1001   Undetermined 1
+Stream:                 1280x720, 50 fps, progressive
+Kammprüfung der Box:    0 von 151 Bildern verwoben
+```
+
+3Sat sendet 720p50. Dort gibt es nichts zu entflechten. Der Befund vom
+10.12. war falsch.
+
+Die Folge war aber kein Schönheitsfehler, sondern ein toter Sender. Die
+Umwandlung mit `yadif` und `libx264` wurde auf der Box gemessen:
+
+```
+25 s Material  →  49 s Rechenzeit   =  0,51× Echtzeit
+```
+
+Ein Live-Signal holt das nie ein. Im Protokoll zweimal:
+
+```
+Entflechter fuer 3Sat gibt auf: keine Playlist in 20 s
+```
+
+Und beim dritten Mal nicht einmal das: Der Entflechter lief **sieben
+Minuten** mit halber Geschwindigkeit weiter, ohne aufzugeben. Der
+Zuschauer sah die ganze Zeit das Logo.
+
+### Drei Annahmen, die sich als falsch erwiesen
+
+**1. „Eine Umwandlung auf sauberem Material schadet nichts."** So steht
+es im Docstring von `kamm_messen`, und für den *Filter* stimmt es:
+`yadif=deint=interlaced` lässt progressive Bilder unangetastet. Für die
+*Kette* stimmt es nicht. Entflechten heißt immer auch neu kodieren, ganz
+gleich wie viele Bilder der Filter anfasst. Eine Fehlmessung kostet also
+nicht Rechenzeit, sondern den Sender.
+
+**2. „Das Kennzeichen darf haften, weil Material wechselt."** Der
+Gedanke ist richtig — Kammartefakte hängen am Material, nicht am Sender.
+Die Umsetzung ist eine Einbahnstraße: in `channels.py` steht
+
+```python
+je = kanal.kamm_je_verwoben or verwoben
+```
+
+Hundert saubere Messungen können das `True` nicht zurücknehmen. Nur die
+Wahl des Betreibers kann es. **Ein Kunde kennt diesen Schalter nicht.**
+
+**3. „Die 20-Sekunden-Wache fängt den Fall ab."** Sie prüft den Anlauf.
+Für „läuft, kommt aber nicht hinterher" gibt es keine Wache. Genau das
+ist der Zustand, in dem die Box sieben Minuten lang blieb.
+
+### Wen es trifft
+
+Am 19.12. standen 8 Sender auf „wird entflochten", 10 waren je als
+verwoben gemessen worden. Die acht laufenden sind alle **1024x576** —
+RTL, RTL ZWEI, VOX, ntv, ProSieben, Kabel Eins, DMAX. Bei dieser
+Auflösung trägt die Box die Umwandlung.
+
+Gescheitert ist 3Sat mit **1280x720 bei 50 Bildern**. Noch offen:
+**Volksmusik TV steht mit 1920x1080 in der Liste und wird entflochten** —
+wenn das 1080i ist, dürfte er ebenso unspielbar sein. Ungeprüft.
+
+Die Regel lautet damit: **je besser der Sender, desto sicherer der
+Ausfall.**
+
+### Was daraus für Boxen folgt, die verkauft werden
+
+**Hardware-Kodierung ist Voraussetzung, nicht Kür.** Bisher war Quick
+Sync die Antwort auf HEVC. Sie ist auch die Antwort auf Belastbarkeit:
+Mit 1,84× statt 0,51× kostet eine Fehlmessung Rechenzeit statt eines
+Senders. Die Abnahmemessung der S740 — „muss über 1,0× liegen" —
+entscheidet deshalb mehr als nur über DVB-T2.
+
+**Die Entscheidung muss umkehrbar werden.** Statt eines haftenden
+Wahrheitswerts eine Messgeschichte: „3 von 12 Messungen verwoben". Dann
+findet ein fehlgemessener Sender von allein zurück, ohne dass jemand
+einen Schalter kennen muss. Der haftende Wert bleibt sonst eine Falle,
+die mit jeder Messung nur zuschnappen, nie aufgehen kann.
+
+**Die Box muss sagen, wenn sie nicht hinterherkommt.** Eine Wache, die
+die erzeugte Spielzeit je Sekunde misst und bei dauerhaft unter 1,0×
+einblendet: „3Sat braucht eine Entflechtung, die diese Box nicht in
+Echtzeit schafft. Ohne Entflechtung abspielen?" Ein Druck, erledigt. Aus
+einem Rätsel wird eine Entscheidung — und aus einem stummen Ausfall ein
+Satz, den der Kunde versteht.
+
+**Messung und Wiedergabe müssen dieselbe Variante treffen.**
+`kamm_messen` ruft ffmpeg ohne `-map` auf. 3Sat bietet drei Varianten an:
+640x360 und 960x540 mit 25 Bildern, 1280x720 mit 50. Welche gemessen
+wurde, steht im Befund nicht — eine falsche Beurteilung lässt sich also
+nicht nachvollziehen. Dieselbe Falle hat im Oktober schon die
+Dekodier-Messungen verfälscht: ffmpeg griff sich aus der HLS-Liste die
+erste Variante, und gemessen wurde unbemerkt 640x360.
+
+### Sofortmaßnahme vom selben Abend
+
+3Sat steht jetzt auf `entflechten_wahl = nie`, auf Grundlage der frischen
+Messung. Das ist keine Umgehung, sondern der dafür vorgesehene Hebel —
+„die Wahl des Betreibers geht vor". Für ein verkauftes Gerät ist er
+trotzdem keine Antwort: Niemand wird im Haus des Kunden einen Sender
+nachmessen.
