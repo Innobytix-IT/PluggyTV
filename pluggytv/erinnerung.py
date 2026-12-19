@@ -52,7 +52,22 @@ VORLAUF_MINUTEN = 5
 #: genug fuer eine Einblendung "in 5 Minuten" und kosten nichts.
 TAKT_SEKUNDEN = 15.0
 
+#: Wie nah zwei Sendungen liegen duerfen, bevor sie als derselbe Augenblick
+#: gelten.
+#:
+#: Ein Fernseher zeigt einen Sender. Zwei Erinnerungen, die beide umschalten
+#: wollen, koennen also nicht beide recht bekommen - und zwei Senderwechsel
+#: binnen zwei Minuten sind auch dann Unfug, wenn sie nicht auf dieselbe
+#: Sekunde fallen: der zweite schneidet dem ersten den Anfang ab.
+#:
+#: Am 19.12.2026 standen genau so zwei Erinnerungen auf 20:15:00 - "Wer
+#: weiss wie wann was war?" auf RTL und "The Chosen" auf Bibel TV, beide mit
+#: Umschalten. Nachgestellt ergab das: erst RTL, dann sofort Bibel TV, und
+#: die RTL-Sendung war verloren, ohne dass jemand es erfahren haette.
+KOLLISION_SEKUNDEN = 120
+
 #: Ab wann ein verpasster Augenblick nicht mehr nachgeholt wird.
+
 #: Zehn Minuten decken einen traegen Augenblick ab - die Box war gerade mit
 #: einem Senderwechsel beschaeftigt -, nicht aber eine durchschlafene Nacht.
 VERFALL_MINUTEN = 10
@@ -69,7 +84,9 @@ STATUS_VERPASST = "verpasst"
 
 
 @dataclass
+
 class Erinnerung:
+
     """Eine vorgemerkte Sendung."""
 
     id: str
@@ -123,10 +140,25 @@ class Wecker:
         self._stop.set()
 
     def liste(self) -> list[dict]:
+        """Alle Eintraege - mit dem, was wirklich geschehen wird.
+
+        Neben "switch" (was vorgemerkt wurde) steht "switches": ob diese
+        Erinnerung ihren Augenblick auch wirklich bekommt. Beides kann
+        auseinanderfallen, wenn zwei auf denselben Augenblick zielen.
+
+        Ohne diese Unterscheidung behauptet die Plakette in der
+        Programmuebersicht "schaltet um" bei einer, die es nicht tut - und
+        das ist dieselbe Luege, die in der Einblendung schon behoben ist.
+        """
         with self._lock:
-            eintraege = [e.as_dict() for e in self._liste.values()]
+            eintraege = []
+            for e in self._liste.values():
+                daten = e.as_dict()
+                daten["switches"] = self._darf_schalten(e)
+                eintraege.append(daten)
         eintraege.sort(key=lambda e: e.get("start") or "")
         return eintraege
+
 
     def status(self) -> dict:
         with self._lock:
@@ -138,6 +170,25 @@ class Wecker:
             "lead_minutes": VORLAUF_MINUTEN,
         }
 
+    def _schaltet_schon(self, beginn: datetime,
+                        ausser: str = "") -> Erinnerung | None:
+        """Will um diese Zeit schon eine andere Erinnerung umschalten?
+
+        Nur unter dem Schloss aufrufen.
+        """
+        for eintrag in self._liste.values():
+            if eintrag.id == ausser or not eintrag.switch:
+                continue
+            if eintrag.status not in (STATUS_GEPLANT, STATUS_GEMELDET):
+                continue
+            try:
+                wann = datetime.fromisoformat(eintrag.start)
+            except ValueError:
+                continue
+            if abs((wann - beginn).total_seconds()) <= KOLLISION_SEKUNDEN:
+                return eintrag
+        return None
+
     def vormerken(self, kanal: str, titel: str, beginn: datetime,
                   umschalten: bool) -> tuple[Erinnerung | None, str]:
         """Eine Sendung vormerken.
@@ -146,11 +197,23 @@ class Wecker:
         bietet den Knopf dort gar nicht erst an; diese Pruefung ist die
         zweite Reihe, denn zwischen Antippen und Ankommen koennen Minuten
         liegen - der Zuschauer liest in Ruhe die Beschreibung.
+
+        Will um dieselbe Zeit schon eine andere Erinnerung umschalten, wird
+        die neue trotzdem angelegt - aber ohne Umschalten, und die zweite
+        Rueckgabe sagt warum. Zwei Gruende, es so herum zu machen:
+
+          Die vorhandene steht laenger und der Zuschauer hat sie im Kopf;
+          wer sie lieber haette fallen lassen, streicht sie mit einem Druck.
+
+          Und niemand verliert still eine Vormerkung. Dass hier nur erinnert
+          wird, steht sofort in der Meldung und danach in der Zeile unter
+          dem Sendungstitel.
         """
         jetzt = datetime.now(timezone.utc)
         if beginn <= jetzt:
             return None, "Die Sendung laeuft bereits"
 
+        hinweis = ""
         with self._lock:
             schon = next((e for e in self._liste.values()
                           if e.channel == kanal and e.start == beginn.isoformat()
@@ -158,6 +221,16 @@ class Wecker:
                          None)
             if schon:
                 return schon, "schon vorgemerkt"
+
+            if umschalten:
+                andere = self._schaltet_schon(beginn)
+                if andere:
+                    umschalten = False
+                    hinweis = (
+                        f"{andere.title} schaltet um "
+                        f"{datetime.fromisoformat(andere.start).astimezone():%H:%M}"
+                        f" schon auf {andere.channel} um - "
+                        f"hier wird nur erinnert")
 
             eintrag = Erinnerung(
                 id=uuid.uuid4().hex[:12],
@@ -169,8 +242,10 @@ class Wecker:
         self._sichern()
         log.info("Erinnerung vorgemerkt: %s auf %s um %s%s", eintrag.title,
                  kanal, beginn.astimezone().strftime("%d.%m. %H:%M"),
-                 " (schaltet um)" if eintrag.switch else "")
-        return eintrag, ""
+                 " (schaltet um)" if eintrag.switch
+                 else (f" (nur erinnern - {hinweis})" if hinweis else ""))
+        return eintrag, hinweis
+
 
     def streichen(self, kennung: str) -> tuple[bool, str]:
         with self._lock:
@@ -215,12 +290,71 @@ class Wecker:
                 # keine Erinnerungen mehr - ohne eine Zeile im Protokoll.
                 log.exception("Weckerrunde fehlgeschlagen: %s", exc)
 
+    def _darf_schalten(self, eintrag: Erinnerung) -> bool:
+        """Darf DIESE Erinnerung umschalten, oder war eine andere zuerst da?
+
+        Ein Fernseher zeigt einen Sender. Fallen zwei Umschaltwuensche auf
+        denselben Augenblick, gewinnt die aelter vorgemerkte - sie steht
+        laenger und der Zuschauer hat sie im Kopf.
+
+        vormerken() verhindert diesen Fall seit dem 19.12.2026 schon beim
+        Anlegen. Diese zweite Reihe ist trotzdem noetig: in der gesicherten
+        Liste koennen Eintraege von vorher stehen (genau zwei standen es),
+        und eine von Hand bearbeitete Datei kommt auch hier vorbei.
+
+        Gilt fuer die Einblendung ebenso wie fuer die Tat. Sonst stuende
+        fuenf Minuten vorher "wird dann eingeschaltet" bei einer, die gar
+        nicht umschalten wird - eine Zusage, die niemand haelt.
+
+        Nur unter dem Schloss aufrufen.
+        """
+        if not eintrag.switch:
+            return False
+        try:
+            wann = datetime.fromisoformat(eintrag.start)
+        except ValueError:
+            return False
+
+        # Gewinner ist der ERSTE in der Liste, der zu diesem Augenblick
+        # umschalten will - und das ist der zuerst Vorgemerkte: Woerterbuecher
+        # behalten in Python die Reihenfolge des Einfuegens, und _laden fuellt
+        # sie in der Reihenfolge der gesicherten Datei.
+        #
+        # NICHT nach dem Feld "created" vergleichen. Das war der erste
+        # Entwurf und er war falsch: datetime.now() hat unter Windows rund
+        # eine Millisekunde Aufloesung, zwei Vormerkungen unmittelbar
+        # nacheinander bekommen denselben Zeitstempel, und dann entschied
+        # die zufaellige Kennung. Die eigene Pruefung fiel am 19.12.2026
+        # deshalb mal so und mal so aus - und die Gegenprobe meldete
+        # faelschlich "die Pruefung haelt nicht", obwohl sie nur eine Muenze
+        # warf.
+        for anderer in self._liste.values():
+            if not anderer.switch:
+                continue
+            if anderer.status not in (STATUS_GEPLANT, STATUS_GEMELDET):
+                continue
+            try:
+                seiner = datetime.fromisoformat(anderer.start)
+            except ValueError:
+                continue
+            if abs((seiner - wann).total_seconds()) > KOLLISION_SEKUNDEN:
+                continue
+            return anderer.id == eintrag.id
+        return False
+
+
+
     def _runde(self, jetzt: datetime) -> None:
-        melden: list[tuple[Erinnerung, int]] = []
+        melden: list[tuple[Erinnerung, int, bool]] = []
+
         schalten: list[Erinnerung] = []
+        #: Eintraege, deren Augenblick da ist. Werden erst nach der Schleife
+        #: abgearbeitet - siehe dort.
+        faellig: list[Erinnerung] = []
         geaendert = False
 
         with self._lock:
+
             for eintrag in list(self._liste.values()):
                 if eintrag.status not in (STATUS_GEPLANT, STATUS_GEMELDET):
                     continue
@@ -243,12 +377,21 @@ class Wecker:
                     continue
 
                 # Der Augenblick ist da.
+                #
+                # Wer umschalten darf, wird HIER noch nicht entschieden.
+                # _darf_schalten fragt die anderen Eintraege, und die
+                # muessen dafuer noch ihren alten Status tragen. Setzte man
+                # den Status schon in dieser Schleife, saehe der zweite
+                # Eintrag den ersten bereits als "erledigt" an, fände keinen
+                # Zusammenstoss mehr - und schaltete ebenfalls um. Genau das
+                # ist am 19.12.2026 in der eigenen Pruefung passiert, und
+                # zwar mal so und mal so, je nach Reihenfolge im
+                # Woerterbuch.
                 if rest <= 0:
-                    if eintrag.switch:
-                        schalten.append(eintrag)
-                    eintrag.status = STATUS_ERLEDIGT
-                    geaendert = True
+                    faellig.append(eintrag)
                     continue
+
+
 
                 # Fuenf Minuten vorher - genau einmal.
                 if (rest <= VORLAUF_MINUTEN * 60
@@ -270,29 +413,52 @@ class Wecker:
                     # die Box erst zwei Minuten vorher wach, soll dort
                     # "in 2 Minuten" stehen und nicht die Zusage von
                     # fuenf, die niemand mehr halten kann.
-                    melden.append((eintrag, max(1, math.ceil(rest / 60))))
+                    melden.append((eintrag, max(1, math.ceil(rest / 60)),
+                                   self._darf_schalten(eintrag)))
 
+
+
+            # Jetzt, mit unveraenderten Staenden, entscheiden - und erst
+            # danach abhaken.
+            for eintrag in faellig:
+                if eintrag.switch:
+                    if self._darf_schalten(eintrag):
+                        schalten.append(eintrag)
+                    else:
+                        log.info(
+                            "Erinnerung: %s auf %s schaltet NICHT um - eine "
+                            "aeltere Vormerkung hat denselben Augenblick",
+                            eintrag.title, eintrag.channel)
+            for eintrag in faellig:
+                eintrag.status = STATUS_ERLEDIGT
+                geaendert = True
 
             if geaendert:
                 self._aufraeumen(jetzt)
+
 
         if geaendert:
             self._sichern()
 
         # Ausserhalb des Schlosses: beides greift auf den Server zu, und der
         # ruft womoeglich zurueck.
-        for eintrag, minuten in melden:
-            self._melden(eintrag, minuten)
+        for eintrag, minuten, schaltet in melden:
+            self._melden(eintrag, minuten, schaltet)
         for eintrag in schalten:
             self._umschalten(eintrag)
 
-    def _melden(self, eintrag: Erinnerung, minuten: int) -> None:
+
+    def _melden(self, eintrag: Erinnerung, minuten: int,
+                schaltet: bool) -> None:
+        """`schaltet` ist das, was wirklich geschehen wird - nicht
+        eintrag.switch. Siehe _darf_schalten."""
         if not self.melder:
             log.warning("Kein Melder gesetzt - Erinnerung %s bleibt stumm",
                         eintrag.title)
             return
         try:
-            self.melder(eintrag, minuten)
+            self.melder(eintrag, minuten, schaltet)
+
         except Exception as exc:                           # noqa: BLE001
             log.exception("Erinnerung %s nicht meldbar: %s", eintrag.title, exc)
 

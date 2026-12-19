@@ -2672,19 +2672,25 @@
       // Punkt, nicht an seiner Stelle: beides kann zugleich gelten.
       const merker = Erinnerungen.fuerSendung(kanal.name, sendung);
       if (merker) {
+        // "switches" und nicht "switch": was wirklich geschehen wird, nicht
+        // was vorgemerkt wurde. Zielen zwei auf denselben Augenblick,
+        // bekommt ihn nur eine - und die andere darf hier nichts anderes
+        // behaupten.
         const glocke = document.createElement("span");
-        glocke.className = "merkmark" + (merker.switch ? " schaltet" : "");
-        glocke.textContent = merker.switch ? "\u{1F514}\u25b6" : "\u{1F514}";
+        glocke.className = "merkmark" + (merker.switches ? " schaltet" : "");
+        glocke.textContent = merker.switches ? "\u{1F514}\u25b6" : "\u{1F514}";
         knopf.appendChild(glocke);
       }
+
 
       knopf.title = (sendung.title || "") +
         (auftrag ? (auftrag.status === "laeuft"
                     ? UMBRUCH + "Aufnahme laeuft"
                     : UMBRUCH + "Fuer die Aufnahme vorgemerkt") : "") +
-        (merker ? UMBRUCH + (merker.switch
+        (merker ? UMBRUCH + (merker.switches
                              ? "Erinnerung - schaltet dann um"
                              : "Erinnerung 5 Minuten vorher") : "") +
+
         (sendung.desc ? "\n\n" + sendung.desc : "");
 
       knopf.addEventListener("click", () => Detail.zeigen(kanal, sendung));
@@ -2754,9 +2760,10 @@
         `${kanal.name} \u00b7 ${datumZeit(sendung.start)}\u2013${uhrzeit(sendung.stop)}` +
         (sendung.category ? ` \u00b7 ${sendung.category}` : "") +
         (sendung.minutes ? ` \u00b7 ${sendung.minutes} Min.` : "") +
-        (merker ? (merker.switch
+        (merker ? (merker.switches
                    ? " \u00b7 \u{1F514} erinnert und schaltet um"
                    : " \u00b7 \u{1F514} erinnert") : "");
+
     },
 
     /** Die beiden Erinnerungsknoepfe in den richtigen Zustand bringen.
@@ -3283,9 +3290,16 @@
           toast(inhalt.error || "Erinnerung nicht moeglich");
           return false;
         }
-        toast(umschalten
+        // Der Server kann das Umschalten abgelehnt haben, weil zur selben
+        // Zeit schon eine andere Erinnerung umschaltet. Dann steht der
+        // Grund in "note", und der gehoert dem Zuschauer gesagt - sonst
+        // waehlt er "erinnern und umschalten" und bekommt still nur die
+        // Haelfte davon.
+        toast(inhalt.note || (umschalten
           ? `${sendung.title || kanalName}: erinnert und schaltet um`
-          : `${sendung.title || kanalName}: erinnert 5 Minuten vorher`);
+          : `${sendung.title || kanalName}: erinnert 5 Minuten vorher`),
+          null, inhalt.note ? 7000 : 2600);
+
         await this.pruefen();
         return true;
       } catch (err) { toast("Erinnerung nicht moeglich"); return false; }
@@ -3318,23 +3332,50 @@
    */
   const Wecker = {
     MS: 60000,
+    HOECHSTENS: 3,
     timer: null,
+
+    //: Was gerade eingeblendet ist. Mehrzahl, weil zwei Sendungen zur
+    //: selben Minute anfangen koennen - am 19.12.2026 standen zwei
+    //: Erinnerungen auf 20:15:00. Vorher ueberschrieb die zweite die
+    //: erste, und von der einen erfuhr der Zuschauer nie etwas.
+    eintraege: [],
 
     zeigen(msg) {
       const feld = $("#wecker");
-      if (!feld) return;
-      const minuten = Number(msg.minuten) || 1;
-      $("#wecker-titel").textContent = msg.titel || msg.kanal || "Sendung";
-      // "in 1 Minuten" hat im Trockenlauf dagestanden, als der Rest unter
-      // eine Minute fiel.
-      $("#wecker-zeile").textContent =
-        `${msg.kanal || ""} \u00b7 beginnt in ${minuten} `
-        + `${minuten === 1 ? "Minute" : "Minuten"}`
-        + (msg.umschalten ? " \u00b7 wird dann eingeschaltet" : "");
+      const liste = $("#wecker-liste");
+      if (!feld || !liste) return;
+
+      this.eintraege.push({
+        titel: msg.titel || msg.kanal || "Sendung",
+        kanal: msg.kanal || "",
+        minuten: Number(msg.minuten) || 1,
+        // Was WIRKLICH geschieht, nicht was vorgemerkt wurde: fallen zwei
+        // Umschaltwuensche auf denselben Augenblick, gewinnt nur einer,
+        // und der Server schickt das hier schon entschieden mit.
+        umschalten: Boolean(msg.umschalten),
+      });
+      // Aus drei Metern liest ohnehin niemand mehr als drei.
+      while (this.eintraege.length > this.HOECHSTENS) this.eintraege.shift();
+
+      $("#wecker-kopf").textContent =
+        this.eintraege.length > 1 ? "Erinnerungen" : "Erinnerung";
+      liste.innerHTML = this.eintraege.map((e) => {
+        // "in 1 Minuten" hat im Trockenlauf dagestanden, als der Rest
+        // unter eine Minute fiel.
+        const wann = `${e.minuten} ${e.minuten === 1 ? "Minute" : "Minuten"}`;
+        return `<div class="w-eintrag">`
+          + `<div class="w-titel">${escape(e.titel)}</div>`
+          + `<div class="w-zeile">${escape(e.kanal)} \u00b7 beginnt in ${wann}`
+          + `${e.umschalten ? " \u00b7 wird dann eingeschaltet" : ""}</div>`
+          + `</div>`;
+      }).join("");
+
       // Schaltet die Box gleich selbst um, sagt das auch die Farbe. Ein
       // Fernseher, der von sich aus den Sender wechselt, muss es vorher
       // angesagt haben - sonst ist es ein Geist in der Maschine.
-      feld.classList.toggle("schaltet", Boolean(msg.umschalten));
+      feld.classList.toggle("schaltet",
+                            this.eintraege.some((e) => e.umschalten));
       feld.classList.add("show");
       clearTimeout(this.timer);
       this.timer = setTimeout(() => this.verbergen(), this.MS);
@@ -3342,10 +3383,12 @@
 
     verbergen() {
       clearTimeout(this.timer);
+      this.eintraege = [];
       const feld = $("#wecker");
       if (feld) feld.classList.remove("show");
     },
   };
+
 
   /** Datum und Uhrzeit, kurz. */
 

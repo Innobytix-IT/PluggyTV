@@ -390,20 +390,25 @@ def create_app(config: Config,
         WECKER = erinnerung_modul.Wecker(app_dir())
         WECKER.starten()
 
-    def erinnerung_melden(eintrag, minuten: int) -> None:
+    def erinnerung_melden(eintrag, minuten: int, schaltet: bool) -> None:
         """Die Einblendung auf dem Fernseher anstossen.
 
         Geschickt wird auch, OB umgeschaltet wird. Ein Fernseher, der von
         selbst den Sender wechselt, ist sonst ein Geist in der Maschine -
         die Einblendung muss es vorher ansagen.
+
+        `schaltet` kommt vom Wecker und ist NICHT eintrag.switch: fallen
+        zwei Umschaltwuensche auf denselben Augenblick, gewinnt nur einer,
+        und die Einblendung der anderen darf nichts versprechen.
         """
         tv.broadcast({
             "t": "erinnerung",
             "titel": eintrag.title,
             "kanal": eintrag.channel,
             "minuten": minuten,
-            "umschalten": bool(eintrag.switch),
+            "umschalten": bool(schaltet),
         })
+
 
     WECKER.melder = erinnerung_melden
     WECKER.umschalter = tv.switch_to

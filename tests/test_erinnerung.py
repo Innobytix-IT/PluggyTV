@@ -72,7 +72,11 @@ def frischer_wecker():
     w = Wecker(ziel)
     gemeldet: list[tuple[str, int, bool]] = []
     geschaltet: list[str] = []
-    w.melder = lambda e, m: gemeldet.append((e.title, m, bool(e.switch)))
+    # Drei Argumente: der dritte ist, was WIRKLICH geschieht. Bei zwei
+    # Umschaltwuenschen auf denselben Augenblick gewinnt nur einer, und
+    # eintrag.switch sagt darueber nichts mehr.
+    w.melder = lambda e, m, s: gemeldet.append((e.title, m, bool(s)))
+
 
     def schalten(name: str):
         geschaltet.append(name)
@@ -174,8 +178,9 @@ print("--- Ein Fehler im Melder bleibt nicht unsichtbar ---")
 w, _g, _s, _o = frischer_wecker()
 
 
-def kaputt(eintrag, minuten):
+def kaputt(eintrag, minuten, schaltet):
     raise RuntimeError("der Melder faellt um")
+
 
 
 w.melder = kaputt
@@ -189,7 +194,128 @@ pruefe("und der Eintrag gilt als gemeldet, nicht als offen",
        w.liste()[0]["status"] == STATUS_GEMELDET, w.liste()[0]["status"])
 
 print()
+print("--- Zwei Umschaltwuensche auf denselben Augenblick ---")
+# Am 19.12.2026 standen zwei Erinnerungen auf 20:15:00, beide mit
+# Umschalten: "Wer weiss wie wann was war?" auf RTL und "The Chosen" auf
+# Bibel TV. Nachgestellt ergab das: erst RTL, dann sofort Bibel TV, und die
+# RTL-Sendung war verloren, ohne dass jemand es erfahren haette.
+w, gemeldet, geschaltet, _ = frischer_wecker()
+gleich = jetzt + timedelta(minutes=30)
+erste, hinweis1 = w.vormerken("RTL", "Wer weiss wie wann was war?",
+                              gleich, True)
+pruefe("die erste darf umschalten", erste.switch is True, str(erste))
+pruefe("und bekommt keinen Hinweis", hinweis1 == "", repr(hinweis1))
+
+zweite, hinweis2 = w.vormerken("Bibel TV", "The Chosen", gleich, True)
+pruefe("die zweite wird trotzdem angelegt", zweite is not None, str(zweite))
+pruefe("aber ohne Umschalten", zweite.switch is False, str(zweite))
+pruefe("und sagt, wer ihr zuvorgekommen ist",
+       "RTL" in hinweis2 and "nur erinnert" in hinweis2, repr(hinweis2))
+
+w._runde(jetzt + timedelta(minutes=26))
+pruefe("beide werden eingeblendet", len(gemeldet) == 2, str(gemeldet))
+pruefe("aber nur eine verspricht das Umschalten",
+       sorted(m[2] for m in gemeldet) == [False, True], str(gemeldet))
+
+w._runde(jetzt + timedelta(minutes=30, seconds=1))
+pruefe("und es wird genau einmal umgeschaltet", geschaltet == ["RTL"],
+       str(geschaltet))
+
+# Zwei Minuten auseinander zaehlt noch als derselbe Augenblick: der zweite
+# Wechsel schnitte dem ersten den Anfang ab.
+w2, _g, _s, _o = frischer_wecker()
+w2.vormerken("RTL", "A", jetzt + timedelta(minutes=30), True)
+_e, h = w2.vormerken("VOX", "B", jetzt + timedelta(minutes=31), True)
+pruefe("eine Minute spaeter gilt noch als Zusammenstoss", h != "", repr(h))
+_e2, h2 = w2.vormerken("ntv", "C", jetzt + timedelta(minutes=40), True)
+pruefe("zehn Minuten spaeter nicht mehr", h2 == "", repr(h2))
+
+# Die zweite Reihe: eine Liste von der Platte kann zwei Umschalter
+# enthalten, die vormerken() nie gesehen hat - genau zwei standen es.
+w3, gemeldet3, geschaltet3, ordner3 = frischer_wecker()
+a3, _ = w3.vormerken("RTL", "Alt", jetzt + timedelta(minutes=30), True)
+b3, _ = w3.vormerken("Bibel TV", "Neu", jetzt + timedelta(minutes=30), False)
+with w3._lock:                                     # von Hand, wie frueher
+    w3._liste[b3.id].switch = True
+
+# Schon die Einblendung muss die Wahrheit sagen. Hier faellt zum ersten Mal
+# auseinander, was vorgemerkt ist (beide switch=True) und was geschieht
+# (nur RTL) - der einzige Fall, der das trennt.
+w3._runde(jetzt + timedelta(minutes=26))
+versprechen = {t: s for t, _m, s in gemeldet3}
+pruefe("die Einblendung der aelteren verspricht das Umschalten",
+       versprechen.get("Alt") is True, str(gemeldet3))
+pruefe("die der juengeren verspricht es NICHT",
+       versprechen.get("Neu") is False, str(gemeldet3))
+
+w3._runde(jetzt + timedelta(minutes=30, seconds=1))
+pruefe("auch dann wird nur einmal umgeschaltet",
+       len(geschaltet3) == 1, str(geschaltet3))
+pruefe("und zwar auf die zuerst vorgemerkte",
+       geschaltet3 == ["RTL"], str(geschaltet3))
+
+# Die Gegenseite: zwei Umschalter zu VERSCHIEDENEN Zeiten duerfen beide.
+# Ohne diese Pruefung haelt alles auch dann, wenn das Zeitfenster in
+# _darf_schalten gar nicht abgefragt wird - dann gewinnt der erste
+# Umschalter der Liste fuer immer, und jede spaetere Erinnerung waere
+# stumm. Genau das hat die Gegenprobe am 19.12.2026 offengelegt.
+w4, _g4, geschaltet4, _o4 = frischer_wecker()
+w4.vormerken("RTL", "Frueh", jetzt + timedelta(minutes=30), True)
+_e4, h4 = w4.vormerken("VOX", "Spaet", jetzt + timedelta(minutes=50), True)
+pruefe("zwanzig Minuten Abstand sind kein Zusammenstoss", h4 == "", repr(h4))
+w4._runde(jetzt + timedelta(minutes=30, seconds=1))
+w4._runde(jetzt + timedelta(minutes=50, seconds=1))
+pruefe("beide schalten um, jede zu ihrer Zeit",
+       geschaltet4 == ["RTL", "VOX"], str(geschaltet4))
+
+# Und derselbe Fall rueckwaerts: die SPAETERE Sendung zuerst vorgemerkt.
+#
+# Das ist der Fall, der das Zeitfenster in _darf_schalten wirklich braucht.
+# Ohne es gewinnt schlicht der erste offene Umschalter der Liste - und der
+# ist hier der, dessen Augenblick noch gar nicht gekommen ist. Die frueher
+# beginnende Sendung bliebe stumm. Die Reihenfolge oben deckt das nicht
+# auf, weil der erste Eintrag dort beim zweiten Durchgang schon erledigt
+# ist und gar nicht mehr mitzaehlt.
+w5, _g5, geschaltet5, _o5 = frischer_wecker()
+w5.vormerken("RTL", "Spaeter Abend", jetzt + timedelta(minutes=50), True)
+w5.vormerken("VOX", "Frueher Abend", jetzt + timedelta(minutes=30), True)
+w5._runde(jetzt + timedelta(minutes=30, seconds=1))
+pruefe("die frueher beginnende schaltet, obwohl sie spaeter vorgemerkt wurde",
+       geschaltet5 == ["VOX"], str(geschaltet5))
+w5._runde(jetzt + timedelta(minutes=50, seconds=1))
+pruefe("und die andere danach ebenfalls",
+       geschaltet5 == ["VOX", "RTL"], str(geschaltet5))
+
+# Zwei von Hand gesetzte Umschalter, 90 Sekunden auseinander - also knapp
+# innerhalb des Kollisionsfensters, aber in zwei verschiedenen Runden
+# faellig. Nach der ersten Runde ist der eine erledigt; zaehlte er dann
+# noch mit, verloere auch der zweite, und es schaltete UEBERHAUPT keiner
+# um. Das ist der Fall, fuer den _darf_schalten den Status abfragt.
+# Der frueher Beginnende steht auch zuerst in der Liste und gewinnt die
+# erste Runde. In der zweiten muss der andere drankommen - dafuer darf der
+# inzwischen erledigte Erste nicht mehr mitzaehlen.
+w6, _g6, geschaltet6, _o6 = frischer_wecker()
+e6, _ = w6.vormerken("VOX", "Faengt frueher an",
+                     jetzt + timedelta(minutes=30), True)
+f6, _ = w6.vormerken("RTL", "Neunzig Sekunden spaeter",
+                     jetzt + timedelta(minutes=31, seconds=30), False)
+with w6._lock:                                     # von Hand, wie frueher
+    w6._liste[f6.id].switch = True
+w6._runde(jetzt + timedelta(minutes=30, seconds=1))
+pruefe("in der ersten Runde schaltet der frueher Beginnende",
+       geschaltet6 == ["VOX"], str(geschaltet6))
+w6._runde(jetzt + timedelta(minutes=31, seconds=31))
+pruefe("und der zweite kommt danach trotzdem zum Zug",
+       geschaltet6 == ["VOX", "RTL"], str(geschaltet6))
+
+
+
+
+
+
+print()
 print("--- Die Liste ueberlebt einen Neustart ---")
+
 w, _g, _s, ziel = frischer_wecker()
 w.vormerken("ARD", "Tatort", jetzt + timedelta(hours=5), True)
 w._runde(jetzt)                      # noch nichts faellig, aber gesichert
@@ -270,6 +396,42 @@ pruefe("sie kuendigt das Umschalten an",
        "wird dann eingeschaltet" in zeigen, zeigen[:400])
 pruefe("sie steht eine Minute, nicht vier Sekunden",
        "MS: 60000" in TV_JS, "")
+pruefe("mehrere zugleich ueberschreiben einander nicht",
+       "this.eintraege.push(" in zeigen, zeigen[:400])
+pruefe("und die Ueberschrift wird dann zur Mehrzahl",
+       '"Erinnerungen" : "Erinnerung"' in zeigen, zeigen[:800])
+pruefe("mehr als drei zeigt sie nicht",
+       "HOECHSTENS" in zeigen, zeigen[:800])
+pruefe("der Rahmen faerbt sich, wenn EINE von ihnen umschaltet",
+       "this.eintraege.some((e) => e.umschalten)" in zeigen, zeigen[:900])
+pruefe("beim Verbergen wird die Liste geleert",
+       "this.eintraege = [];" in ausschnitt(TV_JS, "    verbergen() {\n"
+                                            "      clearTimeout(this.timer);\n"
+                                            "      this.eintraege", "  };"),
+       "")
+pruefe("die Seite hat einen Platz fuer mehrere",
+       'id="wecker-liste"' in TV_HTML, "")
+pruefe("und ein Strich trennt sie",
+       "#wecker .w-eintrag + .w-eintrag" in TV_CSS, "")
+pruefe("die Einblendung nennt, was wirklich geschieht - nicht was vorgemerkt war",
+       "umschalten: Boolean(msg.umschalten)" in zeigen, zeigen[:600])
+
+print()
+print("--- Ein abgelehntes Umschalten wird gesagt ---")
+setzen = ausschnitt(TV_JS, "    async setzen(kanalName, sendung, umschalten) {",
+                    "    async streichen(")
+# Nicht nur "inhalt.note" suchen: das steht auch in der Angabe der Dauer,
+# und die Pruefung hielt deshalb noch, nachdem der Grund aus dem Text
+# entfernt war. Von der Gegenprobe am 19.12.2026 aufgedeckt.
+pruefe("der Grund aus der Antwort wird gezeigt",
+       "toast(inhalt.note || (umschalten" in setzen, setzen[:600])
+
+pruefe("und laenger als eine gewoehnliche Meldung",
+       "7000" in setzen, setzen[:800])
+melden_server = ausschnitt(SERVER_PY, "def erinnerung_melden(", "WECKER.melder =")
+pruefe("der Server schickt das entschiedene Umschalten, nicht das vorgemerkte",
+       "bool(schaltet)" in melden_server, melden_server[:400])
+
 pruefe("die Nachricht kommt vom Server an",
        'msg.t === "erinnerung"' in TV_JS, "")
 
@@ -343,6 +505,24 @@ pruefe("die Uebersicht traegt eine eigene Plakette",
        "merkmark" in TV_JS and ".merkmark" in TV_CSS, "")
 pruefe("mit eigener Farbe, wenn die Box umschaltet",
        ".merkmark.schaltet" in TV_CSS, "")
+
+# Plakette und Zeile zeigen "switches" - was wirklich geschieht -, nicht
+# "switch" - was vorgemerkt wurde. Zielen zwei auf denselben Augenblick,
+# bekommt ihn nur eine, und die andere darf nichts anderes behaupten.
+glocke = ausschnitt(TV_JS, "      const merker = Erinnerungen.fuerSendung(",
+                    "      knopf.title =")
+pruefe("die Plakette zeigt, was wirklich geschieht",
+       "merker.switches" in glocke and "merker.switch ?" not in glocke,
+       glocke[:500])
+pruefe("der Tooltip ebenso",
+       "merker.switches" in ausschnitt(TV_JS, "      knopf.title =",
+                                       "      knopf.addEventListener"), "")
+pruefe("und die Zeile unter dem Sendungstitel auch",
+       "merker.switches" in wann, wann[:600])
+pruefe("der Server liefert das Feld",
+       'daten["switches"] = self._darf_schalten(e)' in
+       (WURZEL / "pluggytv" / "erinnerung.py").read_text(encoding="utf-8"), "")
+
 
 print()
 print("--- Die Routen ---")

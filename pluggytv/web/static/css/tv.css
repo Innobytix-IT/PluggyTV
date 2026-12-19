@@ -1257,6 +1257,15 @@ body.ruhe #stage  { background: #000; }
 }
 #wecker .w-zeile { color: var(--text-dim); font-size: .85rem; }
 
+/* Mehrere Erinnerungen zugleich: ein Strich dazwischen, damit nicht zwei
+   Titel wie einer gelesen werden. */
+#wecker .w-eintrag + .w-eintrag {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #ffffff22;
+}
+
+
 /* Schaltet die Box gleich selbst um, sagt das der Rand mit - dieselbe Farbe
    wie die Plakette in der Uebersicht. */
 #wecker.schaltet { border-color: var(--tv); }

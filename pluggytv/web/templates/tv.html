@@ -400,10 +400,13 @@
        dann zu sehen sein, wenn gerade die Programmuebersicht offen steht -
        und genau dort sitzt man, wenn man Sendungen vormerkt. -->
   <div id="wecker">
-    <div class="w-kopf">Erinnerung</div>
-    <div class="w-titel" id="wecker-titel"></div>
-    <div class="w-zeile" id="wecker-zeile"></div>
+    <div class="w-kopf" id="wecker-kopf">Erinnerung</div>
+    <!-- Eine Liste, kein einzelnes Feld: zwei Sendungen koennen zur selben
+         Minute anfangen, und vorher ueberschrieb die zweite Einblendung
+         die erste. -->
+    <div id="wecker-liste"></div>
   </div>
+
 
   <div id="toast"></div>
 
