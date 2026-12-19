@@ -716,6 +716,13 @@
     $("#idle").style.display = "none";
     generation += 1;
     entflechterNeu = 0;
+    /* Das Eingriffsbudget der Stockwache gilt je Sender, nicht je
+     * Sendung. Darum NUR beim echten Wechsel von vorn zaehlen: Baut die
+     * Wache selbst das Bild neu auf, laeuft sie hier durch - und wuerde
+     * sich dabei ihr eigenes Budget zuruecksetzen. Aus der Grenze von
+     * drei Versuchen waeren damit unendlich viele geworden, alle 25
+     * Sekunden einer. */
+    if (name !== current) StockWache.zuruecksetzen();
     current = name;
     markPlaying(name);
     store("pluggytv.lastChannel", name);
@@ -2794,16 +2801,69 @@
    * zutreffen: es soll laufen, es gibt Daten im Puffer, und die Zeit steht
    * trotzdem. Dann wird in den Puffer gesprungen. Ein Sprung von zwei
    * Sekunden faellt niemandem auf; ein schwarzes Bild schon.
+   *
+   * ZWEITER FALL, seit dem 19.12.2026: Es gibt gar kein Loch.
+   *
+   * Dann liegt der Kopf am Ende des Puffers und es kommt nichts mehr nach.
+   * Dafuer hatte diese Wache bisher nur ein Achselzucken - sie setzte den
+   * Zaehler zurueck und sah weiter zu. Das reichte, solange ein stehender
+   * Kopf von selbst aus der Playlist rutschte: hls.js warf dann einen
+   * Fehler, und der Sender startete neu. Seit FENSTER_SEGMENTE = 150 umfasst
+   * die Playlist der Box aber fuenf Minuten - der Kopf bleibt darin
+   * gueltig, es gibt keinen Fehler, und das Bild steht, bis jemand von Hand
+   * umschaltet.
+   *
+   * WORAN EIN HAENGER ZU ERKENNEN IST - und woran nicht
+   *
+   * Nicht am Rueckstand zur Live-Kante. Das war meine erste Vermutung und
+   * sie ist falsch: Wer zurueckspult, steht absichtlich weit hinten, und
+   * seit es den Ruecklauf gibt (Weg B), ist das der Normalfall und kein
+   * Fehler. Eine Obergrenze fuer den Rueckstand wuerde genau den Zuschauer
+   * stoeren, der die Funktion benutzt.
+   *
+   * Sondern daran, ob die ABSPIELPOSITION laeuft. Das trifft alle drei
+   * Faelle richtig, ohne sie zu unterscheiden:
+   *
+   *     im Ruecklauf, laufend     Position laeuft   -> kein Haenger
+   *     im Ruecklauf, pausiert    paused            -> kein Haenger
+   *     live, Bild steht          Position steht    -> Haenger
    */
   const StockWache = {
     LETZTE_CHANCE_S: 3,       // so lange darf die Zeit stehen
+    //: So lange darf gar nichts nachkommen, bevor eingegriffen wird.
+    //:
+    //: Grosszuegig, und das mit Absicht: hls.js holt bis zu vier Mal
+    //: nach, mit wachsenden Pausen dazwischen, und ein Segment hat
+    //: gemessen schon 19,4 Sekunden gebraucht und war dann vollstaendig
+    //: da (siehe fragLoadingMaxRetry weiter oben). Wer frueher
+    //: eingreift, wirft ein Bild weg, das von selbst wiedergekommen
+    //: waere - und ein Neustart kostet mehr als zehn Sekunden Warten.
+    //:
+    //: Gemessen im Trockenlauf greift der Eingriff nach 26 Takten, nicht
+    //: nach 25: Der erste Takt stellt nur "letzteZeit" ein und kann noch
+    //: gar nichts vergleichen. Die eine Sekunde Unterschied ist
+    //: gleichgueltig - hier steht sie, damit niemand sie fuer einen
+    //: Fehler haelt und "korrigiert".
+    GEDULD_S: 25,
+    //: So oft wird eingegriffen, dann ist Schluss. Ein Sender, dessen
+    //: Quelle wirklich tot ist, soll nicht alle 25 Sekunden das Bild
+    //: neu aufbauen - dann steht lieber ein Hinweis da.
+    EINGRIFFE_HOECHSTENS: 3,
     letzteZeit: -1,
     steht: 0,
+    eingriffe: 0,
     timer: null,
 
     start() {
       clearInterval(this.timer);
       this.timer = setInterval(() => this.pruefen(), 1000);
+    },
+
+    /** Von vorn zaehlen - nach jedem Senderwechsel. */
+    zuruecksetzen() {
+      this.letzteZeit = -1;
+      this.steht = 0;
+      this.eingriffe = 0;
     },
 
     pruefen() {
@@ -2824,13 +2884,67 @@
 
       // Gibt es weiter vorn Daten? Dann liegt der Kopf in einem Loch.
       const ziel = this.naechsterPuffer(video.currentTime);
-      if (ziel === null) { this.steht = 0; return; }
+      if (ziel !== null) {
+        console.warn(`PluggyTV: Abspielkopf steht bei ${video.currentTime.toFixed(1)}, `
+                     + `springe auf ${ziel.toFixed(1)}`);
+        video.currentTime = ziel;
+        this.steht = 0;
+        this.letzteZeit = ziel;
+        return;
+      }
 
-      console.warn(`PluggyTV: Abspielkopf steht bei ${video.currentTime.toFixed(1)}, `
-                   + `springe auf ${ziel.toFixed(1)}`);
-      video.currentTime = ziel;
+      /* Kein Loch: Der Kopf liegt am Ende des Puffers und es kommt nichts
+       * nach. Hier wird der Zaehler bewusst NICHT zurueckgesetzt - er ist
+       * die einzige Uhr, die misst, wie lange das Bild schon steht. Genau
+       * das tat die alte Fassung, und damit konnte dieser Fall nie
+       * auffallen.
+       */
+      if (this.steht < this.GEDULD_S) return;
+      this.eingreifen();
+    },
+
+    /** Das Bild steht zu lange. Neu aufbauen - und den Platz behalten.
+     *
+     * Wer im Ruecklauf stand, soll nicht an der Live-Kante wieder
+     * herauskommen: Das waere ein zweiter Verlust nach dem ersten. Darum
+     * wird der Abstand zur Kante gemerkt und nach dem Neuaufbau wieder
+     * eingenommen - ueber denselben Weg, den auch der Zurueck-Knopf
+     * nimmt (sprungNachStart, relativ zur Position nach dem Start).
+     *
+     * Das gelingt nur, wenn die Segmente noch da sind, also bei einem
+     * Sender ueber die Box. Spielt er unmittelbar vom Sendernetz, gibt
+     * es nichts zu bewahren - dort IST die Kante die Position.
+     */
+    eingreifen() {
+      const stelle = video.currentTime;
       this.steht = 0;
-      this.letzteZeit = ziel;
+      this.eingriffe += 1;
+
+      if (this.eingriffe > this.EINGRIFFE_HOECHSTENS) {
+        console.warn("PluggyTV: Bild steht weiterhin - %d Versuche waren "
+                     + "genug", this.EINGRIFFE_HOECHSTENS);
+        overlay(current || "TV", "Sender liefert kein Bild");
+        return;
+      }
+
+      const eintrag = channels.find((c) => c.name === current);
+      if (!eintrag) return;
+
+      // Abstand zur Kante merken, solange er noch abzulesen ist.
+      let abstand = 0;
+      if (laeuftUeberBox() && video.seekable && video.seekable.length) {
+        abstand = video.seekable.end(video.seekable.length - 1) - stelle;
+        if (abstand < 2) abstand = 0;       // stand ohnehin an der Kante
+      }
+
+      console.warn(`PluggyTV: Bild steht seit ${this.GEDULD_S} s bei `
+                   + `${stelle.toFixed(1)}, baue neu auf`
+                   + (abstand ? ` (${Math.round(abstand)} s vor der Kante)` : ""));
+      overlay(current, abstand
+        ? "Bild stand \u2013 zur\u00fcck zur Stelle\u2026"
+        : "Bild stand \u2013 neuer Versuch\u2026");
+      if (abstand) sprungNachStart = -abstand;
+      play(eintrag.name, eintrag.url);
     },
 
     /** Anfang des naechsten Pufferbereichs hinter der aktuellen Stelle. */
