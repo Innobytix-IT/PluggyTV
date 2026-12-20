@@ -38,6 +38,7 @@ from . import channels
 from . import epg as epg_modul
 from . import erinnerung as erinnerung_modul
 from . import recorder as recorder_modul
+from . import ton as ton_modul
 
 from . import stick as stick_modul
 from . import entflechter as entflechter_modul
@@ -2255,6 +2256,52 @@ def create_app(config: Config,
         })
 
     # --- MJPEG als Rueckfallebene -------------------------------------------
+
+    @app.get("/api/ton")
+    @require_session
+    def api_ton_stand():
+        """Kann diese Box Ton geben, und hoert gerade jemand zu?"""
+        return flask.jsonify(ton_modul.DER.status())
+
+    @app.get("/api/ton.<weg>")
+    @require_session
+    def api_ton_strom(weg: str):
+        """Der Systemton der Box, laufend.
+
+        Gedacht fuer ein gewoehnliches <audio>-Element, NICHT fuer den
+        WebSocket. Der Fall ist "Handy in der Tasche, Bildschirm
+        gesperrt" - ein von JavaScript gefuetterter Strom stirbt in
+        diesem Moment, besonders auf iOS. Ein Medienelement spielt
+        weiter und bringt die Bedienung im Sperrbildschirm mit.
+
+        Dasselbe Muster wie /stream.mjpg daneben: eine lange Antwort,
+        die laeuft, solange jemand hinhoert. So arbeitet auch jedes
+        Internetradio - erprobter geht es nicht.
+
+        WELCHEN WEG, ENTSCHEIDET DER BROWSER. Er wird nicht an seiner
+        Kennungszeichenkette erkannt, sondern gefragt: remote.js prueft
+        mit canPlayType, was er wirklich abspielt, und holt entsprechend
+        .opus oder .aac. Eine Kennung ist eine Behauptung - dieselbe
+        Lehre wie bei field_order und den Kammartefakten.
+        """
+        angaben = ton_modul.WEGE.get(weg)
+        if angaben is None:
+            return flask.jsonify(error="Unbekannter Weg"), 404
+        moeglich, grund = ton_modul.verfuegbar()
+        if not moeglich:
+            return flask.jsonify(error=grund), 503
+        if ton_modul.DER.zuhoerer >= ton_modul.HOECHSTENS:
+            return flask.jsonify(error="Schon %d Zuhoerer"
+                                 % ton_modul.HOECHSTENS), 503
+
+        antwort = flask.Response(ton_modul.DER.stuecke(weg),
+                                 mimetype=angaben["mime"])
+        # Kein Zwischenspeicher irgendwo auf dem Weg: Dies ist ein
+        # laufender Strom, keine Datei. Ohne das haelt ein Proxy ihn an,
+        # bis er "fertig" ist - und das wird er nie.
+        antwort.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+        antwort.headers["X-Accel-Buffering"] = "no"
+        return antwort
 
     @app.get("/stream.mjpg")
     @require_session

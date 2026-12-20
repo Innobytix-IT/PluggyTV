@@ -575,6 +575,87 @@
    * wer ihn anfasst, fasst ihn einmal im Jahr an und erwartet nicht, ihn
    * danach noch speichern zu muessen.
    */
+  /* --- Der Systemton der Box -----------------------------------------------
+   *
+   * Der Anwender geht vor die Tuer und moechte weiterhoeren. Uebertragen
+   * wird nicht der Sendestrom, sondern was aus dem HDMI-Ausgang kommt -
+   * damit traegt es auch Netflix, Joyn und abgespielte Aufnahmen. Die
+   * Begruendung im Einzelnen steht in pluggytv/ton.py.
+   *
+   * DREI DINGE, DIE HIER ANDERS SIND ALS BEIM BILD
+   *
+   *   1. Ein gewoehnliches <audio>-Element, kein WebSocket. Der Fall ist
+   *      "Handy in der Tasche, Bildschirm gesperrt"; ein von JavaScript
+   *      gefuetterter Strom stirbt dann, besonders auf iOS.
+   *
+   *   2. Kein Blick auf den offenen Reiter. Beim Bild entscheidet
+   *      videoPruefen() zusaetzlich, ob gerade jemand hinsieht - beim Ton
+   *      waere das genau verkehrt.
+   *
+   *   3. Der Browser wird GEFRAGT, nicht erkannt. canPlayType sagt, was
+   *      er wirklich abspielt; eine Kennungszeichenkette ist eine
+   *      Behauptung. Dieselbe Lehre wie bei field_order und den
+   *      Kammartefakten: nicht die Beschriftung lesen, sondern messen.
+   */
+  const Ton = {
+    //: Welchen Weg dieser Browser kann. Einmal ermittelt, dann gemerkt.
+    _weg: null,
+
+    weg() {
+      if (this._weg) return this._weg;
+      const a = $("#ton");
+      // canPlayType gibt "probably", "maybe" oder "" zurueck. Alles
+      // ausser "" zaehlt: "maybe" heisst, der Browser traut es sich zu,
+      // und mehr kann er vor dem ersten Byte nicht wissen.
+      const kannOpus = a && (a.canPlayType('audio/ogg; codecs="opus"')
+                             || a.canPlayType('audio/webm; codecs="opus"'));
+      this._weg = kannOpus ? "opus" : "aac";
+      return this._weg;
+    },
+
+    laeuft() {
+      const a = $("#ton");
+      return Boolean(a && a.src && !a.paused);
+    },
+
+    /** Anschalten. MUSS aus einem Klick heraus gerufen werden.
+     *
+     * Browser lassen Ton nur nach einer Beruehrung anlaufen. Der Klick
+     * auf das Kaestchen ist diese Beruehrung - deshalb braucht es weder
+     * einen zweiten Knopf noch ein "Antippen zum Hoeren" wie im Portal,
+     * und deshalb wird der Schalter auch nicht gemerkt.
+     */
+    async an() {
+      const a = $("#ton");
+      if (!a) return false;
+      // Mit Zeitstempel, damit ein zweiter Versuch nicht die
+      // abgebrochene Antwort von eben aus dem Zwischenspeicher holt.
+      a.src = `/api/ton.${this.weg()}?t=${Date.now()}`;
+      try {
+        await a.play();
+        return true;
+      } catch (err) {
+        this.aus();
+        return false;
+      }
+    },
+
+    /** Ausschalten - und zwar wirklich.
+     *
+     * pause() allein genuegt NICHT: die Verbindung bliebe offen, und auf
+     * der Box liefe der ffmpeg weiter. Erst das Entfernen der Quelle und
+     * load() legen sie auf, und dann faellt drueben das finally in
+     * ton.py.
+     */
+    aus() {
+      const a = $("#ton");
+      if (!a) return;
+      a.pause();
+      a.removeAttribute("src");
+      try { a.load(); } catch (err) { /* nichts zu laden ist in Ordnung */ }
+    },
+  };
+
   const Zeitversetzung = {
     async laden() {
       try {
@@ -1340,6 +1421,34 @@
         toast(e.target.checked
               ? "Bild erlaubt – erscheint auf Touchfeld und Tastatur"
               : "Bild aus – spart Akku, Funk und Rechenzeit am Fernseher");
+      });
+      $("#opt-ton").addEventListener("change", async (e) => {
+        // Der Ton wird HIER angeworfen, im Klick selbst - nicht spaeter
+        // und nicht aus einer Meldung heraus. Nur dann zaehlt er dem
+        // Browser als erlaubte Geste.
+        if (!e.target.checked) {
+          Ton.aus();
+          toast("Ton aus");
+          return;
+        }
+        if (await Ton.an()) {
+          toast("Ton laeuft \u2013 bleibt an, auch wenn das Handy sperrt");
+          return;
+        }
+        // Lief es nicht an, dann meistens, weil die Box keinen Ton geben
+        // kann - oder weil schon zwei zuhoeren. Den Grund holen, statt
+        // "ging nicht" zu sagen.
+        e.target.checked = false;
+        let grund = "Ton nicht moeglich";
+        try {
+          const antwort = await fetch("/api/ton", { credentials: "same-origin" });
+          const stand = await antwort.json();
+          if (!stand.moeglich && stand.grund) grund = stand.grund;
+          else if (stand.zuhoerer >= stand.hoechstens) {
+            grund = `Schon ${stand.hoechstens} Zuh\u00f6rer`;
+          }
+        } catch (err) { /* dann bleibt es beim allgemeinen Satz */ }
+        toast(grund);
       });
       $("#opt-zeitversetzung").addEventListener("change", (e) => {
         Zeitversetzung.schalten(e.target.checked);

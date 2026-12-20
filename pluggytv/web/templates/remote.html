@@ -216,6 +216,28 @@
         <input type="checkbox" id="opt-video">
       </div>
       <div class="switch">
+        <span>Ton auf dem Handy</span>
+        <!-- Steht hier, direkt neben dem Bild, weil beide Schalter
+             dieselbe Frage beantworten: was geht ans Handy. Die
+             Zeitversetzung weiter unten betrifft dagegen das Bild am
+             Fernseher.
+
+             ABER ER GILT UMGEKEHRT. Beim Bild entscheidet zusaetzlich
+             der offene Reiter, ob es wirklich flieszt (videoPruefen) -
+             wer nicht hinsieht, braucht es nicht. Der Ton soll gerade
+             dann laufen, wenn niemand hinsieht: Handy in der Tasche,
+             Bildschirm gesperrt, Anwender am Grill.
+
+             Bewusst OHNE "checked" UND bewusst nicht gespeichert. Das
+             ist kein Mangel, sondern die Loesung eines Problems:
+             Browser lassen Ton nur nach einer Beruehrung anlaufen, und
+             der Klick auf dieses Kaestchen IST diese Beruehrung. Ein
+             gemerktes Haekchen stuende beim naechsten Oeffnen auf "an",
+             ohne dass jemand getippt haette - und der Browser bliebe
+             stumm. -->
+        <input type="checkbox" id="opt-ton">
+      </div>
+      <div class="switch">
         <span>Mauszeiger einzeichnen</span>
         <input type="checkbox" id="opt-cursor" checked>
       </div>
@@ -425,6 +447,13 @@
       </div>
     </div>
   </div>
+
+  <!-- Der Systemton der Box. Ein gewoehnliches Medienelement, kein
+       WebSocket: nur so spielt es weiter, wenn das Handy den Bildschirm
+       sperrt, und nur so gibt es die Bedienung im Sperrbildschirm.
+       Welche Fassung geholt wird, entscheidet canPlayType - siehe
+       remote.js. -->
+  <audio id="ton" preload="none"></audio>
 
   <div id="toast"></div>
   <script src="{{ url_for('static', filename='js/remote.js', v=assets) }}"></script>
