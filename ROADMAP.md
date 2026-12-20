@@ -1754,7 +1754,21 @@ Haus des Kunden einen Sender nachmessen, und niemand sollte zwischen
 
 ---
 
-## Ton aufs Handy — entworfen am 19.12.2026, nicht gebaut
+## Ton aufs Handy — gebaut am 20.12.2026
+
+**Erledigt.** Entworfen am 19.12., gebaut und am Gerät bewiesen in der
+Nacht zum 20.12. (Commit „Der Systemton der Box geht aufs Handy"). Der
+Abschnitt bleibt stehen, weil die Begründungen weiter gelten — was
+unten als Überlegung steht, ist jetzt Code in `pluggytv/ton.py`.
+
+Der Anwender hat den Schalter eine Minute nach dem Aufspielen selbst
+angetippt; sein Handy wählte Opus. Gemessen kostet der Ton **6 bis 8 %
+eines Kerns**, unabhängig von der Bitrate.
+
+> **Noch nicht gemessen:** Ton *und* Entflechtung zugleich. In der Nacht
+> zum 20.12. lief SAT.1, das nur umgepackt wird (7,8 % eines Kerns), nicht
+> entflochten. Einzeln kostet die Entflechtung rund 60 %; ob beides
+> nebeneinander passt, ist damit nicht beantwortet.
 
 Die Idee des Anwenders: *„man geht vor die Tür zum Rauchen oder an den
 Grill auf den Balkon und kann dann nicht nur bild sehen sondern auf
