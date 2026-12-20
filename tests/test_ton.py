@@ -145,6 +145,12 @@ try:
             self.geschlossen = False
 
         def read(self, n):
+            # Absichtlich NICHT benutzt: read() wartet, bis die volle
+            # Menge da ist. Wer hierher geraet, hat den Verzug wieder
+            # eingebaut.
+            raise AssertionError("read() statt read1() - das puffert")
+
+        def read1(self, n):
             return self._rest.pop(0) if self._rest else b""
 
         def close(self):
@@ -183,6 +189,20 @@ try:
         pruefe("und sagt pulse als Eingabeart",
                gebaut and "pulse" in gebaut[0], str(gebaut[:1]))
 
+        # Diese vier am WIRKLICH GEBAUTEN Befehl pruefen, nicht am
+        # Dateitext: die Worte stehen auch in den Kommentaren darueber.
+        # Genau daran ist die erste Fassung dieser Pruefung
+        # vorbeigelaufen - sie blieb gruen, als ich die Schalter entfernte.
+        b = gebaut[0] if gebaut else []
+        pruefe("der Befehl haelt nichts zurueck",
+               "nobuffer" in b, str(b))
+        pruefe("und bittet um geringe Verzoegerung",
+               "low_delay" in b, str(b))
+        pruefe("PulseAudio bekommt die Haeppchengroesse wirklich mit",
+               "-fragment_size" in b and ton.HAEPPCHEN in b, str(b))
+        pruefe("und jedes Paket geht sofort hinaus",
+               "-flush_packets" in b, str(b))
+
         # Der wichtigere Fall: der Browser legt mitten im Strom auf.
         # Dann wird der Generator geschlossen, ohne erschoepft zu sein -
         # und genau dort muss das finally greifen.
@@ -213,6 +233,24 @@ try:
 finally:
     ton.ffmpeg_pfad, ton.monitorquelle = echt_ffmpeg, echt_quelle
     ton.WEGE = echte_wege
+
+print()
+print("--- Nichts puffert laenger als ein Rahmen ---")
+# Gemessen am 20.12.2026: ohne page_duration kamen die Opus-Daten in
+# Schueben von 1,03 s. Das ist der Standardwert des Ogg-Packers, und er
+# ist fuer Dateien gedacht. Mit 20000 us: 22 ms im Mittel.
+pruefe("der Ogg-Packer bekommt eine Seitendauer gesagt",
+       "-page_duration" in ton.WEGE["opus"]["args"],
+       str(ton.WEGE["opus"]["args"]))
+pruefe("und zwar hoechstens 50 ms",
+       int(ton.SEITE_US) <= 50000, ton.SEITE_US)
+pruefe("PulseAudio bekommt eine Haeppchengroesse",
+       int(ton.HAEPPCHEN) <= 8192, ton.HAEPPCHEN)
+pruefe("read1 statt read - sonst wartet es auf volle 4096 Bytes",
+       "stdout.read1(" in inhalt and "stdout.read(" not in inhalt, "")
+# nobuffer, low_delay, fragment_size und flush_packets stehen weiter
+# oben, am wirklich gebauten Befehl - im Dateitext stuenden sie auch in
+# den Kommentaren, und dann prueft man nichts.
 
 print()
 print("--- Der Zustand sagt, was Sache ist ---")

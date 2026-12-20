@@ -60,12 +60,29 @@ BROCKEN = 4096
 #:
 #: Opus ist der kuerzere Weg: weniger Verzoegerung, weniger Bytes. iOS
 #: Safari spielt ihn nicht, deshalb gibt es AAC daneben.
+# 20 ms, in Mikrosekunden. So lang ist ein Opus-Rahmen ohnehin; kuerzer
+# zu packen bringt nichts, laenger kostet genau diese Zeit an Verzug.
+SEITE_US = "20000"
+
+# Was PulseAudio am Stueck herausgibt, in Bytes. 48000 Hz, zwei Kanaele,
+# zwei Bytes je Wert, 20 ms: 48000 * 2 * 2 * 0,02 = 3840.
+HAEPPCHEN = "3840"
+
 WEGE = {
     "opus": {
-        "args": ["-c:a", "libopus", "-b:a", "96k", "-f", "ogg"],
+        # page_duration MUSS hier stehen. Ohne das sammelt der
+        # Ogg-Packer eine volle SEKUNDE in eine Seite, bevor er sie
+        # herausgibt - gemessen am 20.12.2026: Schuebe im Takt von
+        # 1,03 s. Der Standardwert ist 1000000, und er ist fuer Dateien
+        # gedacht, nicht fuer einen laufenden Strom.
+        "args": ["-c:a", "libopus", "-b:a", "96k",
+                 "-f", "ogg", "-page_duration", SEITE_US],
         "mime": "audio/ogg",
     },
     "aac": {
+        # ADTS kennt keine Seiten; jeder Rahmen steht fuer sich und ist
+        # rund 21 ms lang. Hier war nichts zu bremsen - gemessen floss
+        # es gleichmaessig.
         "args": ["-c:a", "aac", "-b:a", "96k", "-f", "adts"],
         "mime": "audio/aac",
     },
@@ -162,8 +179,17 @@ class Tonstrom:
             log.info("Ton abgelehnt: schon %d Zuhoerer", HOECHSTENS)
             return
 
+        # Drei Dinge gegen den Verzug, von vorn nach hinten:
+        #   fragment_size  wie viel PulseAudio sammelt, bevor es etwas
+        #                  herausrueckt (ohne Angabe: deutlich mehr)
+        #   nobuffer       ffmpeg soll nichts zurueckhalten
+        #   flush_packets  jedes Paket sofort hinausschreiben, statt auf
+        #                  einen vollen Schreibpuffer zu warten
         befehl = [pfad, "-nostdin", "-hide_banner", "-loglevel", "error",
-                  "-f", "pulse", "-i", quelle, "-ac", "2",
+                  "-fflags", "nobuffer", "-flags", "low_delay",
+                  "-f", "pulse", "-fragment_size", HAEPPCHEN,
+                  "-i", quelle, "-ac", "2",
+                  "-flush_packets", "1",
                   *angaben["args"], "-"]
         prozess = None
         try:
@@ -172,7 +198,11 @@ class Tonstrom:
             log.info("Ton an die Fernbedienung: %s (PID %d, %d Zuhoerer)",
                      weg, prozess.pid, self.zuhoerer)
             while True:
-                brocken = prozess.stdout.read(BROCKEN)
+                # read() wartet, BIS die volle Menge da ist - bei
+                # 96 kbit/s sind 4096 Bytes ein Drittel einer Sekunde
+                # Verzug, den ich selbst eingebaut haette. read1()
+                # gibt heraus, was gerade da ist.
+                brocken = prozess.stdout.read1(BROCKEN)
                 if not brocken:
                     break
                 yield brocken
