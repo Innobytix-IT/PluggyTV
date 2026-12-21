@@ -398,6 +398,56 @@ fi
 fi
 
 # --------------------------------------------------------------------
+if lauf 9; then
+titel "9. Die Erweiterung fuer die Fremd-Apps"
+# In Netflix, Disney+, Joyn und den Mediatheken soll beim Start einer
+# Wiedergabe dieselbe Einblendung stehen wie im Portal. Die laufen in
+# einem eigenen Chrome-Fenster, das der Server nicht sieht - also muss
+# eine Erweiterung IN der Seite sie zeichnen.
+#
+# Gepackt wird HIER, auf dem Geraet, und nicht im Lager: so liegt der
+# private Signierschluessel nie in einem oeffentlichen Repository. Jede
+# Box bekommt ihren eigenen, und die Richtlinie unten nennt die daraus
+# errechnete Kennung.
+#
+# --load-extension waere einfacher gewesen, aber Google hat den Schalter
+# ab Chrome 137 aus den eigenen Builds entfernt. Bleibt die Richtlinie.
+if [ -d "$ZIEL/box/erweiterung" ] && [ -x "$ZIEL/.venv/bin/python" ]; then
+  if [ "$TROCKEN" = 1 ]; then
+    sagen "  [waere] Erweiterung packen und Richtlinie schreiben"
+  else
+    KENNUNG=$(su "$NUTZER" -c "cd '$ZIEL' && .venv/bin/python -m pluggytv.erweiterung packen" 2>&1 | tail -1)
+    case "$KENNUNG" in
+      [a-p][a-p]*)
+        sagen "gepackt, Kennung $KENNUNG"
+        python3 - "$KENNUNG" <<'PY' > /etc/opt/chrome/policies/managed/pluggytv-erweiterung.json
+import json, sys
+k = sys.argv[1]
+b = "http://127.0.0.1:5000"
+print(json.dumps({
+    "_kommentar": [
+        "Von box/einrichten.sh erzeugt - NICHT von Hand aendern.",
+        "Die Kennung gehoert zum Signierschluessel DIESER Box.",
+        "Neu erzeugen: python -m pluggytv.erweiterung packen",
+    ],
+    "ExtensionInstallForcelist": [k + ";" + b + "/erweiterung/update.xml"],
+    "ExtensionInstallSources": [b + "/*"],
+}, indent=2, ensure_ascii=False))
+PY
+        sagen "Richtlinie: /etc/opt/chrome/policies/managed/pluggytv-erweiterung.json"
+        GETAN=$((GETAN+1))
+        ;;
+      *)
+        sagen "Packen fehlgeschlagen: $KENNUNG"
+        ;;
+    esac
+  fi
+else
+  sagen "(box/erweiterung oder venv noch nicht da - uebersprungen)"
+fi
+fi
+
+# --------------------------------------------------------------------
 titel "Was noch von Hand bleibt"
 offen "WLAN einrichten:  nmtui   (oder nmcli device wifi connect ...)"
 offen "Rechnername setzen: hostnamectl set-hostname pluggytv-01"

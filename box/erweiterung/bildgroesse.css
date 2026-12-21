@@ -1,0 +1,40 @@
+/* Die Einblendung der Bildgroesse in den Fremd-Apps.
+ *
+ * Als Datei und nicht als style-Attribut: Inhaltsskripte duerfen eigene
+ * Stylesheets mitbringen, und die unterliegen NICHT der
+ * Inhaltssicherheitsrichtlinie der fremden Seite. Netflix und Disney+
+ * verbieten eingebettete Stile - ein style="..." waere dort wirkungslos
+ * geblieben.
+ *
+ * Das Aussehen ist bewusst dasselbe wie im Portal: dunkler Kasten, oben
+ * links, abgerundet. Wer von Joyn auf das Fernsehportal wechselt, soll
+ * nicht zwei verschiedene Gestaltungen sehen.
+ */
+.pluggytv-bildgroesse {
+  position: fixed;
+  top: 2.2rem;
+  left: 2.2rem;
+  z-index: 2147483647;          /* ueber allem, was die Seite selbst legt */
+  padding: 0.7rem 1.2rem;
+  border-radius: 0.6rem;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font: 500 1.5rem/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  pointer-events: none;         /* darf keinen Klick abfangen */
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.pluggytv-bildgroesse.pluggytv-sichtbar {
+  opacity: 1;
+}
+
+.pluggytv-bildgroesse .pluggytv-klein {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 1.05rem;
+  font-weight: 400;
+  opacity: 0.85;
+}

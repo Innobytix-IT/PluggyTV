@@ -37,6 +37,7 @@ from . import apps
 from . import channels
 from . import epg as epg_modul
 from . import erinnerung as erinnerung_modul
+from . import erweiterung as erweiterung_modul
 from . import recorder as recorder_modul
 from . import ton as ton_modul
 
@@ -2256,6 +2257,35 @@ def create_app(config: Config,
         })
 
     # --- MJPEG als Rueckfallebene -------------------------------------------
+
+    @app.get("/erweiterung/update.xml")
+    def erweiterung_verzeichnis():
+        """Wo Chrome nachsieht, ob es die Erweiterung holen soll.
+
+        OHNE Sitzungspruefung, und das muss so sein: Chrome fragt hier
+        als Aktualisierungsdienst an, ohne Keks und ohne PIN. Preisgegeben
+        wird dabei nichts - der Inhalt ist unser eigener Quelltext, und
+        die Kennung steht ohnehin in der Richtlinie auf dem Geraet.
+        """
+        if not erweiterung_modul.kennung():
+            return flask.Response("noch nicht gepackt", status=503,
+                                  mimetype="text/plain")
+        basis = flask.request.url_root.rstrip("/")
+        antwort = flask.Response(erweiterung_modul.update_xml(basis),
+                                 mimetype="text/xml")
+        antwort.headers["Cache-Control"] = "no-store"
+        return antwort
+
+    @app.get("/erweiterung/pluggytv.crx")
+    def erweiterung_datei():
+        """Die gepackte Erweiterung selbst."""
+        pfad = erweiterung_modul.CRX
+        if not pfad.exists():
+            return flask.Response("noch nicht gepackt", status=503,
+                                  mimetype="text/plain")
+        return flask.send_file(
+            str(pfad), mimetype="application/x-chrome-extension",
+            as_attachment=False, max_age=0)
 
     @app.get("/api/ton")
     @require_session

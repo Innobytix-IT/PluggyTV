@@ -222,7 +222,22 @@ GEMEINSAM = [
 #: Das Portal bekommt diesen Schalter nicht. Es laeuft im gewoehnlichen
 #: Profil des Anwenders, und dort ungefragt die Erweiterungen abzuschalten
 #: waere ein Uebergriff.
-OHNE_BEIWERK = ["--disable-extensions"]
+#:
+#: AUSNAHME AUF DER BOX, seit dem 21.12.2026
+#:
+#: Dort soll genau EINE Erweiterung laufen: die, die beim Start einer
+#: Wiedergabe die Bildgroesse einblendet (siehe erweiterung.py).
+#: "--disable-extensions" schaltet das Erweiterungswesen ganz ab und
+#: haette auch sie erwischt - auch die, die Chrome ueber die Richtlinie
+#: zwangsweise installiert.
+#:
+#: Das ist gefahrlos, denn der Grund fuer den Schalter liegt woanders:
+#: Die sechzehn Erweiterungen des Anwenders kamen aus einem
+#: SYNCHRONISIERTEN Profil unter Windows. Die Box benutzt ein eigenes,
+#: leeres Profil (~/.pluggytv-kiosk), in dem nie eines angemeldet war -
+#: dort gibt es nichts abzuschalten. Unter Windows bleibt der Schalter
+#: deshalb, wo er war.
+OHNE_BEIWERK = [] if platform.system() == "Linux" else ["--disable-extensions"]
 
 #: Eigener Profilordner - zugleich das Erkennungsmerkmal unserer Fenster.
 PROFIL = Path(os.path.expanduser("~")) / ".pluggytv-kiosk"
