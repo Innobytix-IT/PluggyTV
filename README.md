@@ -315,6 +315,14 @@ Gerät und wich voneinander ab.
 - Gruppen lassen sich antippen und zuklappen
 - Tote Sender sind am Handy standardmäßig ausgeblendet
 
+**Senderlogos gibt es bewusst nicht.** Ein Senderlogo ist die eingetragene
+Marke des Senders; eine Box, die verkauft wird, kann fremde Marken nicht
+einfach mitliefern — und eine Lizenz wie die GPLv3, die jedem das
+Weiterverbreiten erlaubt, kann für sie gar nicht gelten. Ausgeliefert wird
+deshalb nur, was dem Projekt gehört. Wer in seiner eigenen Wohnung Logos
+möchte, trägt sie in seine eigene `channels.json` ein. Die Begründung steht
+ausführlich in der [ROADMAP](ROADMAP.md).
+
 ### Wo die Senderliste liegt
 
 Beim ersten Start wird `channels.json` **neben der `config.json`** angelegt,

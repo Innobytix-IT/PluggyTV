@@ -318,7 +318,9 @@ abgeglichen.
 Offen geblieben ist der Punkt, den der Anwender bei der Richtungswahl NICHT
 gewaehlt hat und der deshalb bewusst wartet:
 
-- **Senderlogos.** Noch offen. Das EPG steht (siehe unten).
+- ~~**Senderlogos.** Noch offen. Das EPG steht (siehe unten).~~
+  **Gestrichen am 21.12.2026 — aus rechtlichen Gründen.** Entschieden vom
+  Anwender. Siehe den Vermerk unten.
 
 > **Stand 19.12.2026.** Senderlogos sind weiterhin offen und unberührt:
 > `channels.py` kennt bis heute kein Logo-Feld. Die Voraussetzung ist
@@ -327,6 +329,45 @@ gewaehlt hat und der deshalb bewusst wartet:
 >
 > Die beiden Punkte darunter gelten weiter, nur nicht mehr „auf dem
 > Surface", sondern **auf der Box**.
+
+### Senderlogos: gestrichen, nicht verschoben
+
+**Entschieden am 21.12.2026 vom Anwender: „Die Senderlogos sind aus
+rechtlichen Gründen gestrichen."** Das ist kein Warten mehr und keine
+Frage der Reihenfolge — der Punkt ist zu.
+
+Der Grund liegt nicht an PluggyTV, sondern daran, was ein Senderlogo
+**ist**: die eingetragene Marke des Senders. Solange eine Software nur
+auf dem eigenen Rechner läuft, stellt die Frage kaum jemand. Sobald aber
+eine **Box verkauft** wird — und genau das ist das Geschäftsmodell —, ist
+das ein gewerblicher Vertrieb, der fremde Marken mitliefert. Dann hängen
+daran Fragen, die niemand hier beantworten kann und die auch kein
+Quelltext löst.
+
+Dazu kommt die Herkunft. Es gibt drei Wege an Logos, und jeder bringt
+dasselbe Problem mit, nur an anderer Stelle:
+
+* **Mitliefern** heißt, fremde Marken im eigenen Auslieferzustand zu
+  haben — und das Lager liegt öffentlich auf GitHub, unter GPLv3. Eine
+  Lizenz, die jedem das Weiterverbreiten erlaubt, kann für fremde Marken
+  gar nicht gelten; man verspräche etwas, das einem nicht gehört.
+* **Aus der Playlist nehmen** (`tvg-logo`) verlagert die Frage nur auf
+  den, der die Playlist gepflegt hat. Woher der sie hat, steht nirgends.
+* **Von einem Logo-Dienst holen** macht die Box von einem Dritten
+  abhängig, der dieselbe Frage auch nicht geklärt hat — und der jederzeit
+  abschalten kann (siehe den EPG-Ausfall über Cloudflare).
+
+**Zurückzubauen ist nichts.** Am 21.12.2026 nachgesehen: `channels.py`
+kennt kein Logo-Feld, der M3U-Import liest zwar `tvg-id`, aber **nicht**
+`tvg-logo`, und in der Senderliste auf der Box steht bei 193 Sendern kein
+einziges Logo-Feld. Der Punkt war nie angefangen worden — die
+Entscheidung streicht einen Plan, keinen Code.
+
+**Was an seine Stelle tritt.** Die Senderliste zeigt den Namen, und das
+genügt für das, wofür die Logos gedacht waren: schneller erkennen, was
+man anwählt. Wer in seiner eigenen Wohnung Logos will, trägt sie in seine
+eigene `channels.json` ein — dafür muss PluggyTV nichts mitbringen.
+Ausgeliefert wird nur, was dem Projekt gehört.
 >
 > **Autoplay ist dort beantwortet — und zwar mit der Notlösung, die unten
 > vorgeschlagen wird.** Die Box startet Chrome mit `--kiosk` und
