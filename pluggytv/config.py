@@ -179,6 +179,40 @@ def _standard_apps() -> list["AppEntry"]:
     Alles hier ist nur ein Anfang - die Liste steht in der config.json und
     laesst sich beliebig aendern. Genau dafuer ist sie eine Liste: ein
     weiterer Dienst ist ein Eintrag, kein Umbau am Bedienfeld.
+
+    WAS DIE BEZAHLDIENSTE UNTEN HERGEBEN
+    ------------------------------------
+    Sie brauchen alle ein Konto des Anwenders - die Box bringt keines mit
+    und soll auch keines mitbringen. Eingetragen sind sie, damit sie da
+    sind, wenn jemand sein Konto hat; wer keines hat, sieht einen Eintrag,
+    der nach Anmeldung fragt. Genau so halten es Fernseher auch.
+
+    Entscheidend ist der Kopierschutz. Am 21.12.2026 auf der Box gemessen,
+    ueber requestMediaKeySystemAccess:
+
+        com.widevine.alpha / SW_SECURE_CRYPTO    JA
+        com.widevine.alpha / SW_SECURE_DECODE    JA
+        com.widevine.alpha / HW_SECURE_*         nein
+        com.microsoft.playready / alle Stufen    nein
+
+    Das ist Widevine L3, reine Software. Es REICHT fuer die Wiedergabe -
+    aber die Anbieter begrenzen daraufhin die Aufloesung, jeder anders:
+
+        Netflix      laut Netflix bis Full HD in Chrome unter Linux;
+                     aeltere Quellen nennen 720p. Mit eigenem Konto zu pruefen.
+        waipu.tv     deutscher Live-Dienst, Widevine. Grenze unbekannt.
+        Disney+      720p - und zwar in JEDEM Rechnerbrowser, nicht nur
+                     unter Linux.
+        Prime Video  laut Amazon im Browser unter Linux nur SD. Das ist
+                     der schwaechste der vier; auf einem 1080p-Schirm
+                     sieht man es.
+
+    "Fire TV" gibt es hier bewusst nicht: das ist Amazons Geraet und
+    Betriebssystem, keine Webseite, die sich oeffnen liesse. Was man davon
+    im Browser bekommt, ist Prime Video - und das steht in der Liste.
+
+    Die Adressen sind am 21.12.2026 geprueft. www.waipu.tv antwortet,
+    web.waipu.tv NICHT - das war die naheliegende falsche Faehrte.
     """
     return [
         AppEntry(id="joyn", name="Joyn", url="https://www.joyn.de/", symbol="\u25b6"),
@@ -186,6 +220,14 @@ def _standard_apps() -> list["AppEntry"]:
                  url="https://www.ardmediathek.de/", symbol="\U0001f4fa"),
         AppEntry(id="zdf", name="ZDF Mediathek",
                  url="https://www.zdf.de/", symbol="\U0001f4fa"),
+        AppEntry(id="waipu", name="waipu.tv",
+                 url="https://www.waipu.tv/", symbol="\U0001f4fa"),
+        AppEntry(id="netflix", name="Netflix",
+                 url="https://www.netflix.com/", symbol="\U0001f3ac"),
+        AppEntry(id="disneyplus", name="Disney+",
+                 url="https://www.disneyplus.com/", symbol="\U0001f3ac"),
+        AppEntry(id="primevideo", name="Prime Video",
+                 url="https://www.primevideo.com/", symbol="\U0001f3ac"),
     ]
 
 
