@@ -40,8 +40,25 @@ Keines davon steht unten, und alles davon läuft:
   alle Sender; abschaltbar in den Einstellungen.
 - **Programmübersicht über vier Tage** statt vier Stunden, mit Datums-Reitern.
 - **Erinnerungen an Sendungen**, auf Wunsch mit selbsttätigem Umschalten.
-- **48 Prüfdateien** statt keiner — siehe den Abschnitt „Automatisierte Tests",
+- **53 Prüfdateien** statt keiner — siehe den Abschnitt „Automatisierte Tests",
   der das Gegenteil behauptet.
+
+Und seit dem 19.12.2026 kam weiter dazu:
+
+- **Der Systemton der Box geht aufs Handy** (20.12.) — ein Häkchen in der
+  Fernbedienung, und man hört auf dem Balkon, was am Fernseher läuft. Siehe
+  „Ton aufs Handy" unten.
+- **Sieben Fremd-Dienste statt drei** (21.12.) — waipu.tv, Netflix, Disney+
+  und Prime Video sind dazugekommen.
+- **Die Bildgröße steht vier Sekunden im Bild** (21.12.) — „Full HD ·
+  1920×1080", im Portal wie in den Fremd-Apps, mit einer Nachprüfung nach
+  zwei Minuten.
+- **Eine eigene Chrome-Erweiterung** (21.12.), auf der Box gepackt und über
+  die Chrome-Richtlinie installiert. Sie trägt die Einblendung in Netflix
+  und die anderen Apps.
+
+Die letzten drei stehen im Abschnitt *Bezahldienste, Bildgröße und eine
+Erweiterung* am Ende dieser Datei.
 
 ### Der eine neue Punkt, der wirklich offen ist: X11
 
@@ -453,6 +470,13 @@ die Kennung eines ganz anderen Senders.
 ---
 
 ## Fremd-Apps: Joyn, Mediatheken, Netflix
+
+> **Fortgeschrieben am 21.12.2026.** Aus drei Diensten sind **sieben**
+> geworden: dazu kamen waipu.tv, Netflix, Disney+ und Prime Video. Was
+> dabei über Kopierschutz, Auflösungsgrenzen und die Einblendung der
+> Bildgröße gelernt wurde, steht im Abschnitt *Bezahldienste, Bildgröße
+> und eine Erweiterung* am Ende dieser Datei. Die Überlegungen hier
+> gelten unverändert — sie waren der Entwurf, dem die vier gefolgt sind.
 
 Besprochen, aber nie aufgeschrieben - das wird hiermit nachgeholt.
 
@@ -1002,8 +1026,9 @@ vorhandene Dateien nach.
 > **Stand 19.12.2026 — „Noch nicht angefangen" stimmt nicht mehr, die drei
 > genannten Stellen aber schon.**
 >
-> Es gibt inzwischen **48 Prüfdateien**, alle ohne pytest, jede für sich
-> ausführbar. Auf der Box liegen 25 davon; dort sind 23 grün (die zwei roten
+> Es gibt inzwischen **53 Prüfdateien**, alle ohne pytest, jede für sich
+> ausführbar (Stand 21.12.2026: 53 von 53 grün im Lager; am 19.12. waren
+> es 48). Auf der Box liegen 25 davon; dort sind 23 grün (die zwei roten
 > sind Altbefunde: `test_geraete.py` braucht Flask, das dem System-Python
 > fehlt, `test_stick.py` stolpert über eine Dateisortierung).
 >
@@ -1825,6 +1850,28 @@ iOS Safari nicht. HLS mit AAC spielt beides. Der Preis sind etwa sechs
 Sekunden Verzögerung — auf dem Balkon ohne Bedeutung, denn dort gibt es
 nichts, womit sich vergleichen ließe.
 
+> **So ist es nicht gebaut worden — überholt am 20.12.2026 abends.** Der
+> Anwender meldete: *„der ton kommt nicht in echtzeit auf dem handy
+> an."* HLS wäre der Umweg gewesen; gebaut sind **zwei unmittelbare
+> Ströme**, und der Browser wählt selbst (siehe `WEGE` in `ton.py`):
+> Ogg/Opus, wo der Browser es kann, ADTS/AAC für iOS Safari. Die
+> Erkennung steht in `remote.js`.
+>
+> Die sechs Sekunden gibt es damit nicht. Gemessen am Abstand der
+> ankommenden Brocken: **1000 ms vorher, 22 ms nachher** (Commit
+> `a6c0006`). Drei Puffer waren schuld, jeder für sich harmlos:
+>
+> * Der **Ogg-Packer** sammelt voreingestellt eine volle Sekunde in eine
+>   Seite — `-page_duration` steht ab Werk auf 1000000 µs, gedacht für
+>   Dateien. Jetzt 20000 µs, so lang wie ein Opus-Rahmen ohnehin ist.
+> * `read(4096)` **wartet**, bis der Puffer voll ist; bei 96 kbit/s ist
+>   das eine Drittelsekunde. Jetzt `read1()`, das nimmt, was da ist.
+> * **PulseAudio** gab zu große Häppchen heraus. Jetzt
+>   `-fragment_size 3840`, also genau 20 ms bei 48 kHz in stereo.
+>
+> ADTS kennt keine Seiten; dort war nichts zu bremsen. Der Mangel traf
+> also nur Opus — und damit nur Android.
+
 **3. Der Schalter sitzt neben „Video anzeigen", nicht bei der
 Zeitversetzung.** Beide beantworten dieselbe Frage: *was geht ans
 Handy*. Die Zeitversetzung betrifft dagegen das Bild am Fernseher.
@@ -1852,7 +1899,229 @@ ohne `checked`, wie bei „Video anzeigen".
 
 * **Ton und Entflechtung gleichzeitig.** Einzeln liegen 8 % und 60 %
   eines Kerns vor, zusammen nicht. Neben Chrome könnte es eng werden.
-* **Eine Leerlaufwache**, wie der Entflechter sie hat: Hört niemand mehr
-  zu, hört der Ton auf. Sonst läuft er die Nacht durch.
+* ~~**Eine Leerlaufwache**, wie der Entflechter sie hat: Hört niemand
+  mehr zu, hört der Ton auf. Sonst läuft er die Nacht durch.~~
+  **Braucht es nicht.** Jeder Zuhörer bekommt seinen eigenen ffmpeg, und
+  der endet, wenn die Verbindung schließt — steht so in `ton.py`. Die
+  Leerlaufwache des Entflechters gibt es nur, weil der Entflechter einen
+  gemeinsamen Strom für alle schreibt.
 * **Welches Handy.** Stünde fest, dass nur Android im Haus ist, wäre
   Opus in WebM der kürzere Weg mit weniger Verzögerung.
+
+---
+
+## Bezahldienste, Bildgröße und eine Erweiterung — gebaut am 21.12.2026
+
+**Erledigt.** Sechs Commits an einem Tag, jeder am Gerät nachgesehen:
+`9787f65` vier weitere Dienste, `07e4e13` die Bildgröße im Portal,
+`83aee5b` die Nachprüfung nach zwei Minuten, `150d73b` dieselbe
+Einblendung in den Fremd-Apps, `40d2796` der PIN-Knopf räumt die App
+beiseite, `5a5f72b` die Erweiterung hält sich aus dem Portal heraus.
+
+### Sieben Dienste statt drei
+
+Der Auftrag des Anwenders: *„folgende apps genau so in der selben art wie
+joyn integriert werden; Netflix, Waipu TV, Disney+, Amazon Prime Vodeo/
+Fire TV."*
+
+Dazugekommen sind vier Einträge in `_standard_apps()` — kein Umbau,
+sondern genau das, wofür die Liste eine Liste ist. Drei Dinge waren dabei
+zu klären:
+
+**„Fire TV" gibt es bewusst nicht.** Das ist Amazons Gerät und
+Betriebssystem, keine Webseite, die sich öffnen ließe. Was man davon im
+Browser bekommt, ist Prime Video — und das steht jetzt in der Liste.
+
+**Die Adresse von waipu.tv war die naheliegende falsche Fährte.**
+`www.waipu.tv` antwortet, `web.waipu.tv` **nicht**. Am 21.12.2026
+geprüft.
+
+**Der Kopierschutz entscheidet, nicht die Rechenleistung.** Am 21.12.2026
+auf der Box über `requestMediaKeySystemAccess` gemessen:
+
+```
+com.widevine.alpha / SW_SECURE_CRYPTO    JA
+com.widevine.alpha / SW_SECURE_DECODE    JA
+com.widevine.alpha / HW_SECURE_*         nein
+com.microsoft.playready / alle Stufen    nein
+```
+
+Das ist Widevine L3, reine Software. Es **reicht** für die Wiedergabe —
+aber die Anbieter begrenzen daraufhin die Auflösung, jeder anders. Was
+die Anbieter dazu selbst angeben (nicht gemessen, dafür fehlt ein Konto):
+Netflix bis Full HD in Chrome unter Linux, Disney+ 720p in jedem
+Rechnerbrowser, Prime Video unter Linux nur SD. waipu.tv nennt keine
+Grenze.
+
+Prime Video ist damit der schwächste der vier. Auf einem 1080p-Schirm
+sieht man das.
+
+> **Nicht geprüft ist, ob dort wirklich etwas läuft.** Geprüft ist, dass
+> die Einträge erscheinen, das Fenster aufgeht und die Tasten ankommen.
+> Jeder der vier verlangt ein Konto des Anwenders; die Box bringt keines
+> mit und soll auch keines mitbringen. Derselbe Vorbehalt stand schon bei
+> Joyn und gilt weiter.
+
+### Wie groß ist das Bild — vier Sekunden lang
+
+Der Auftrag: *„die Box soll immer für 4 sekunden einbelnden/ anzeigen
+wenn ein stream startet (egal welche quelle, IPTV, Streamingdienst,
+mediathek oder aufnahme) ob das gezeigte Bild SD, HD, Full HD, 2k oder 4k
+ist."* Und nachgereicht: *„die pixeltahlen sollen dennoch erhalten
+bleiben."*
+
+Beides zusammen ergibt eine Zeile wie **„Full HD · 1920×1080"**. Die
+Benennung allein hätte verschwiegen, was der Schirm wirklich bekommt; die
+Pixelzahlen allein verlangen vom Zuschauer, sie im Kopf einzuordnen.
+
+Eingestuft wird nach dem **größeren** der beiden Maße. Ein 2560×1080-Bild
+ist 2K, obwohl seine Höhe für HD reicht — nach der Höhe allein wäre es
+falsch benannt. Die Schwellen stehen in `benennung()` und sind in beide
+Richtungen geprüft: 960×720, 1920×1440 und 2880×2160 über die Höhe,
+1280×544, 2560×1080 und 3840×1600 über die Breite.
+
+**Warum es überhaupt gewartet wird.** `videoWidth` ist beim Umschalten
+noch 0; die Größe steht erst, wenn der erste Rahmen dekodiert ist. Das
+`resize`-Ereignis meldet genau diesen Moment. Nach 2,5 Sekunden wird
+aufgegeben und wenigstens der Sendername eingeblendet — besser als gar
+nichts.
+
+### Ein Sender ist eine Leiter, keine Auflösung
+
+Die Frage des Anwenders: *„wie kommt es das Sender in HD oder Full HD
+angezeigt werden, obwohl sie vom Sender selbst nur als SD ausgetrahlt
+werden?"*
+
+Weil in einer HLS-Playlist nicht eine Auflösung steht, sondern mehrere.
+Am 21.12.2026 an den Mediatheken gemessen:
+
+```
+1920×1080   8,50 Mbit/s
+1280× 720   5,49 Mbit/s
+ 960× 540   2,82 Mbit/s
+ 640× 360   2,15 Mbit/s
+ 480× 270   1,31 Mbit/s
+```
+
+hls.js kennt kein `startLevel`; es fängt mit einer Schätzung an und
+klettert, sobald es die Leitung einschätzen kann. Die erste gemessene
+Größe ist deshalb eine Momentaufnahme der ersten Sekunden, nicht die
+Eigenschaft des Senders. Genau dieselbe Verwechslung wie bei den
+Kammartefakten.
+
+**Die Lösung kam vom Anwender:** *„man könnte es so lassen wie es gerade
+ist und ungefähr 2 minuten nach umschalten dann prüfen wie es wirklich
+ist. so wird ein sendender zubeginn vielleicht als HD angezeigt, aber
+dann nach 2 Minuten als SD."*
+
+So ist es gebaut. `NACHPRUEFEN_MS` steht auf 120000. Nach zwei Minuten
+wird noch einmal hingesehen; hat sich die **Benennung** geändert,
+erscheint „jetzt: Full HD · 1920×1080". Hat sich nur die Pixelzahl
+innerhalb derselben Stufe verschoben, bleibt es still — sonst meldete
+sich die Box bei jedem Sprosse der Leiter.
+
+### Dieselbe Einblendung in Netflix und den anderen
+
+Die Fremd-Apps laufen in einem eigenen Chrome-Fenster mit eigenem Profil.
+Dort gibt es kein `tv.js`, keine eigene Seite, kein `#overlay` — die
+Einblendung muss von außen hinein. Drei Wege, zwei verworfen:
+
+**`--load-extension` ist tot.** Google hat den Schalter ab Chrome 137 aus
+den eigenen Builds entfernt, weil Schadsoftware ihn missbrauchte. An
+Chrome 155 auf der Box gemessen: er wird **stillschweigend ignoriert**,
+kein Fehler, keine Warnung, die Erweiterung lädt nicht. In Chromium wirkt
+er weiter — aber Debians Chromium bringt kein Widevine mit, dort liefe
+Netflix gar nicht erst.
+
+**Der Debug-Anschluss wäre ein Einfallstor.** Man könnte dem App-Browser
+`--remote-debugging-port` mitgeben und die Einblendung von außen
+hineinschreiben. Dann aber kann jeder Prozess auf der Box diesen Browser
+fernsteuern — samt der dort angemeldeten Konten des Anwenders. Für ein
+Gerät, das verkauft wird, ist das keine Option.
+
+**Was bleibt, ist die Richtlinie.** `ExtensionInstallForcelist` in
+`/etc/opt/chrome/policies/managed/`. Am 21.12.2026 mit einer
+Wegwerf-Erweiterung **bewiesen, bevor gebaut wurde**: die Kennung
+erschien im Profil, und das Inhaltsskript lief.
+
+Gepackt wird auf dem Gerät, nicht im Lager — so liegt der private
+Signierschlüssel nie in einem öffentlichen Repository. Jede Box hat ihren
+eigenen; die Kennung unterscheidet sich deshalb von Gerät zu Gerät
+(diese: `gpboigfgfjldjejhnfphjodhfmcfdigj`), und `box/einrichten.sh`
+schreibt die Richtlinie mit der jeweiligen Kennung.
+
+**Drei Eigenheiten fremder Seiten**, die der Portal-Code nicht kennt:
+
+* Das Stylesheet liegt als **Datei** daneben, nicht eingebettet —
+  Netflix und Disney+ verbieten eingebettete Stile über ihre
+  Content-Security-Policy.
+* Welches `<video>` die Wiedergabe ist, muss geraten werden:
+  `istDieWiedergabe()` nimmt das Vollbildelement oder ein Rechteck über
+  60 % der Fensterfläche. Eine Vorschaukachel soll nichts auslösen.
+* Der Kasten wandert beim Wechsel ins Vollbild mit. Sonst läge er hinter
+  dem Bild, denn im Vollbild sieht man nur noch das eine Element.
+
+### Die Richtlinie gilt systemweit — und das sah man
+
+Der Anwender meldete: *„jetzt werden im Portal links oben zwei
+einbeldungen übereinander eingebelndet, so das man den unteren nicht
+richtig lesen kann."*
+
+Richtig, und der Grund steht im Wort „systemweit": Chrome installiert
+eine erzwungene Erweiterung in **jedes** Profil, auch in das des Portals.
+Dort sagte sie dasselbe, was `tv.js` ohnehin schon sagt.
+
+Der Anwender schlug vor, die beiden nacheinander einzublenden. Das wäre
+die falsche Antwort gewesen — zwei Kästen mit demselben Inhalt
+nacheinander sind nicht besser als zwei übereinander. Im Portal soll das
+Portal melden, sonst niemand. Gebaut wurden deshalb zwei Riegel:
+
+1. **Die Erweiterung steigt selbst aus**, wenn sie
+   `<meta name="pluggytv-assets">` findet — die Marke, die nur die
+   eigenen Seiten tragen. Ab Fassung **1.0.1**.
+2. **`app.css` blendet den Kasten aus.** Die Regel wirkt **sofort**, über
+   die Versionswache; Chrome holt eine neue Erweiterungsfassung dagegen
+   erst nach Stunden.
+
+Dabei fiel ein Fehler auf, der später teuer geworden wäre: **die
+Fassungsnummer stand doppelt** — im Manifest und fest verdrahtet in
+`update_xml()`. Wer nur eine davon erhöht, wartet vergeblich auf eine
+Aktualisierung, die Chrome nie anfordert, weil es noch dieselbe Nummer
+angeboten bekommt.
+
+> **Stand 21.12.2026 abends, auf der Box gemessen:** die Erweiterung
+> steht im Kioskprofil auf **1.0.0**, der Server bietet **1.0.1** an. Die
+> laufende Portalseite gefragt: der Kasten steckt weiterhin im DOM, es
+> ist allein die `app.css`-Regel, die ihn ausblendet. Der eingebaute
+> Ausstieg wartet auf Chromes nächsten Aktualisierungslauf. Danach bleibt
+> die Regel wirkungslos liegen — kein Mangel, aber man sollte wissen,
+> welcher der beiden Riegel gerade trägt.
+
+### „PIN am Fernseher zeigen" räumt erst die App beiseite
+
+Der Anwender: *„wenn eine App geöffnet ist und ich die Fernbedienung neu
+verbinden möchte funktioniert ‚PIN am Fernseher zeigen' nicht korrekt,
+denn solange die App offen und im Vordergrund ist, wird die PIN nicht
+angezeigt."*
+
+Der Knopf zeigt die PIN im Portal an. Steht davor ein Kioskfenster mit
+Netflix, nützt das niemandem — die PIN erscheint hinter einem Fenster,
+das man ohne Fernbedienung nicht wegbekommt. **Eine Schlange, die sich in
+den Schwanz beißt:** um die App zu schließen, braucht man die
+Fernbedienung; um die Fernbedienung zu verbinden, die PIN; um die PIN zu
+sehen, muss die App zu sein.
+
+Deshalb schließt der Knopf jetzt selbst, was im Weg steht, und meldet es
+zurück: *„Netflix wurde geschlossen – die PIN steht jetzt am
+Fernseher."* Läuft keine App, bleibt alles wie zuvor.
+
+### Was noch nicht geprüft ist
+
+* **Ob in den vier Bezahldiensten wirklich etwas spielt.** Dafür braucht
+  es ein Konto des Anwenders.
+* **Welche Auflösung sie unter Widevine L3 tatsächlich hergeben.** Die
+  Zahlen oben sind Anbieterangaben, keine Messung.
+* **Ob die Einblendung in jeder der sieben Apps erscheint.** Bewiesen ist
+  sie an einer selbstgebauten Probeseite im Kioskprofil — dort stand
+  „Probe HD" in der Ecke, vom Anwender gesehen. In Netflix selbst ist sie
+  nie aufgetreten, weil dort nie jemand angemeldet war.

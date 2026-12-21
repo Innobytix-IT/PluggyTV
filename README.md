@@ -211,7 +211,7 @@ Fünf Reiter am unteren Bildrand:
 
 | Reiter | Inhalt |
 |---|---|
-| 📺 | Fernsehtasten: Lautstärke, Untertitel, Play/Pause, Steuerkreuz, Vollbild, Kiosk |
+| 📺 | Fernsehtasten: Lautstärke, Untertitel, Play/Pause, Steuerkreuz, Vollbild, Kiosk — dazu **Apps**, **Programm** und **Aufnahmen** |
 | 👆 | Touchpad, Maustasten, häufige Tastenkombinationen |
 | ⌨ | Texteingabe **mit Umlauten**, Sondertasten, Zwischenablage |
 | 📡 | Senderliste mit Suche und Favoriten |
@@ -230,6 +230,26 @@ mehr. Nochmal drücken holt sie zurück.
 **Video aus** (Reiter ⚙) schaltet die Bildübertragung ab. Die Tasten
 funktionieren weiter — spart Akku und Funk, wenn man ohnehin auf den Fernseher
 schaut.
+
+**Ton an** (Reiter ⚙) macht das Gegenstück: Der Systemton des Geräts geht ans
+Handy — alles, was aus dem HDMI-Ausgang kommt, also Fernsehportal, Antenne,
+Mediathek, abgespielte Aufnahme und Fremd-App gleichermaßen. Gedacht für den
+Balkon oder den Grill, wo man das Bild über die Fernbedienung zwar sieht, aber
+nichts hört.
+
+Das Häkchen wird **nie gespeichert** und muss jedes Mal neu gesetzt werden.
+Das ist kein Mangel, sondern die Lösung eines Problems: Browser lassen Ton nur
+nach einer Berührung anlaufen, und der Klick auf das Kästchen **ist** diese
+Berührung. Deshalb läuft der Ton sofort, ohne einen zweiten Knopf.
+
+Welches Format übertragen wird, entscheidet der Browser selbst — Opus, wo er
+es kann, AAC auf iOS Safari. Auf der Box kostet das 6 bis 8 % eines Kerns,
+unabhängig von der Bitrate; mehr als zwei Zuhörer gleichzeitig nimmt sie
+nicht an.
+
+Abgegriffen wird über **PulseAudio**, also unter Linux. Der Schalter ist
+überall sichtbar, aber wo keine Mithörquelle zu finden ist, springt das
+Häkchen zurück und meldet den Grund, statt stumm zu bleiben.
 
 ---
 
@@ -355,6 +375,25 @@ Senderwechsel bleibt dadurch so schnell wie ohne.
 DW halten ihre letzten zwei Stunden selbst vor. Dort springt ⏪ direkt in der
 Quelle zurück, ohne Umweg über die Box.
 
+### Wie groß das Bild ist
+
+Beim Start jeder Wiedergabe steht vier Sekunden lang in der Ecke, was gerade
+läuft — zum Beispiel **„Full HD · 1920×1080"**. Das gilt für alles: IPTV,
+Antennenfernsehen, Mediathek und abgespielte Aufnahme. Eingestuft wird nach
+dem größeren der beiden Maße, also ist ein 2560×1080-Bild 2K, obwohl seine
+Höhe nur für HD reicht.
+
+**Nach zwei Minuten wird noch einmal nachgesehen.** Das ist kein Beiwerk,
+sondern nötig: In einer HLS-Playlist steht nicht eine Auflösung, sondern eine
+Leiter von 480×270 bis 1920×1080. Der Abspieler fängt mit einer Schätzung an
+und klettert, sobald er die Leitung einschätzen kann. Die erste Angabe ist
+deshalb eine Momentaufnahme der ersten Sekunden. Hat sich die Stufe inzwischen
+geändert, meldet sich die Box noch einmal mit „jetzt: …"; ist es dieselbe
+geblieben, bleibt es still.
+
+Daher kommt es auch, dass ein Sender als HD erscheint, der nur SD ausstrahlt —
+zu Beginn ist die Schätzung schlicht optimistisch.
+
 ### Wenn das Bild schwarz bleibt
 
 Browser lassen Ton erst zu, wenn jemand die Seite einmal berührt hat. Beim
@@ -378,6 +417,66 @@ Player bleibt dagegen stumm — auch über Senderwechsel und Neuladen hinweg. De
 Unterschied zwischen „der Browser hat uns stummgeschaltet" und „der Anwender
 wollte es so" wird getrennt geführt; ohne das blieb nach einer einzigen
 abgelehnten Wiedergabe alles Weitere tonlos, ohne jeden Hinweis.
+
+---
+
+## Fremd-Apps
+
+Nicht alles liegt als offener Stream vor. kabel eins, SAT.1 Gold, sixx und
+ProSieben veröffentlichen keine HLS-Adressen; ihr freies Live-Programm läuft
+über Joyn. Dafür gibt es die Fremd-Apps: Einträge, die am Fernseher ein
+eigenes Browserfenster im Kioskbetrieb öffnen. Bedient werden sie mit der
+Fernbedienung wie jedes andere Programm — Steuerkreuz, OK, ESC, Maus und
+Tastatur gehen als echte Eingaben ans Betriebssystem.
+
+Ab Werk sind **sieben** eingetragen:
+
+| Dienst | Konto nötig |
+|---|---|
+| Joyn | nein (für das freie Live-Programm) |
+| ARD Mediathek | nein |
+| ZDF Mediathek | nein |
+| waipu.tv | ja |
+| Netflix | ja |
+| Disney+ | ja |
+| Prime Video | ja |
+
+Die Liste steht in der `config.json` und lässt sich ändern: Ein weiterer
+Dienst ist ein Eintrag, kein Umbau am Bedienfeld.
+
+**Die Box bringt kein Konto mit und soll auch keines mitbringen.** Wer eines
+hat, meldet sich einmal am Fernseher an; wer keines hat, sieht einen Eintrag,
+der nach Anmeldung fragt. Genau so halten es Fernseher auch.
+
+> **„Fire TV" gibt es bewusst nicht.** Das ist Amazons Gerät und
+> Betriebssystem, keine Webseite. Was man davon im Browser bekommt, ist Prime
+> Video — und das steht in der Liste.
+
+### Kopierschutz und Auflösung
+
+Die Box kann **Widevine L3**, reine Software. Das reicht für die Wiedergabe,
+aber die Anbieter begrenzen daraufhin die Auflösung, jeder anders. Nach ihren
+eigenen Angaben: Netflix bis Full HD in Chrome unter Linux, Disney+ 720p in
+jedem Rechnerbrowser, Prime Video unter Linux nur SD. Nachgemessen ist das
+nicht — dafür braucht es ein Konto.
+
+Hardware-gestützten Kopierschutz (Widevine L1, PlayReady) gibt es auf der Box
+nicht. Wer 4K von einem Bezahldienst erwartet, bekommt es dort nicht.
+
+### Die Bildgröße steht auch dort im Bild
+
+Die Fremd-Apps laufen in einem eigenen Chrome-Fenster mit eigenem Profil; die
+Einblendung des Portals erreicht sie nicht. Dafür gibt es eine kleine eigene
+**Chrome-Erweiterung**, die beim Start einer Wiedergabe dasselbe meldet.
+
+Sie wird beim Einrichten **auf der Box selbst** gepackt und über die
+Chrome-Richtlinie installiert. Damit liegt der private Signierschlüssel nie in
+einem öffentlichen Repository — jede Box hat ihren eigenen, und die Kennung
+der Erweiterung unterscheidet sich deshalb von Gerät zu Gerät.
+
+Der naheliegende Weg `--load-extension` trägt nicht: Google hat den Schalter
+ab Chrome 137 aus den eigenen Builds entfernt, und er wird seitdem
+stillschweigend ignoriert.
 
 ---
 
@@ -435,6 +534,11 @@ davor und setzt `trust_proxy` in der `config.json`.
                 "button_x": -1, "button_y": -1 }
 }
 ```
+
+**Das ist nicht alles.** Drei weitere Abschnitte legen sich genauso an und
+sind oben an ihrer Stelle beschrieben: `apps` (die sieben Fremd-Dienste),
+`recording` (Ordner, Vor- und Nachlauf) und `zeitversetzung`. Sie stehen hier
+nicht, weil sie länger sind als der Rest zusammen.
 
 `display.normal_mode` ist nur der Ausgangswert. Sobald einmal umgeschaltet
 wurde, merkt sich das Programm die tatsächlich vorgefundene Anordnung und
@@ -543,11 +647,13 @@ Seit dem Umzug auf die Box:
 - Zeitversetzung, abschaltbar in den Einstellungen
 - Entflechtung je Bild für die Sender, die verwoben senden
 - Ruhe: Bildsignal abschalten, ohne den Rechner schlafen zu legen
+- Fremd-Apps: sieben Dienste, vom Joyn-Livestream bis Netflix
+- Der Systemton der Box geht aufs Handy
+- Die Bildgröße steht beim Start vier Sekunden im Bild
 
 Gegenüber dem Vorgängerprojekt:
 
 - Zugriffsschutz mit PIN
-
 - Ins Bild tippen setzt den Mauszeiger genau dorthin
 - Monitorauswahl bei mehreren Bildschirmen
 - Zwischenablage in beide Richtungen
@@ -603,7 +709,13 @@ Bildausgang  DisplayPort-0 auf 1920x1080
 
 Dort sind im Dauerbetrieb bewiesen: Eingaben über `pynput` (steht bei jedem
 Start im Protokoll), Senderwechsel, Aufnahme, Antennenempfang,
-Programmzeitschrift, Zeitversetzung und Erinnerungen.
+Programmzeitschrift, Zeitversetzung, Erinnerungen, der Ton aufs Handy und die
+Einblendung der Bildgröße.
+
+**Bei den Fremd-Apps endet der Beweis beim Fenster.** Dass die Einträge
+erscheinen, das Kioskfenster aufgeht und die Tasten ankommen, ist geprüft.
+Dass in Netflix, Disney+, Prime Video oder waipu.tv wirklich etwas spielt,
+nicht — dafür braucht es ein Konto, und die Box bringt keines mit.
 
 **Windows** war der Entwicklungs- und Messplatz; dort sind Bildschirmaufnahme,
 Eingaben, Zugriffsschutz und WebSocket-Übertragung durchgemessen.
@@ -614,7 +726,7 @@ Medientasten umsetzt.
 
 ### Automatische Prüfungen
 
-**48 Prüfdateien**, alle ohne pytest und jede einzeln ausführbar:
+**53 Prüfdateien**, alle ohne pytest und jede einzeln ausführbar:
 
 ```bash
 python tests/test_erinnerung.py        # eine einzelne
