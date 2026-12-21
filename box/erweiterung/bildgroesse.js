@@ -27,6 +27,21 @@
 (function () {
   "use strict";
 
+  /* AUF UNSEREN EIGENEN SEITEN NICHTS TUN.
+   *
+   * Die Chrome-Richtlinie gilt SYSTEMWEIT, nicht nur fuer das
+   * Kioskprofil der Fremd-Apps. Die Erweiterung laeuft damit auch im
+   * Fernsehportal und in der Fernbedienung - und dort gibt es die
+   * Einblendung schon. Der Anwender hat es am 21.12.2026 gesehen: zwei
+   * Kaesten oben links uebereinander, der untere nicht mehr lesbar.
+   *
+   * Erkannt wird die eigene Seite an der Marke, die der Server in jede
+   * Seite schreibt - nicht an der Adresse. Das Portal ist unter
+   * mehreren Namen erreichbar (127.0.0.1, pluggytv.local, die
+   * LAN-Adresse), und eine Liste davon waere irgendwann unvollstaendig.
+   */
+  if (document.querySelector('meta[name="pluggytv-assets"]')) return;
+
   //: Wie lange die Einblendung steht. Dasselbe wie im Portal.
   var VIER_SEKUNDEN = 4000;
 

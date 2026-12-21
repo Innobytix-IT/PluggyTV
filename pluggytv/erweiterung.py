@@ -39,6 +39,7 @@ Kennung geschrieben.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -53,6 +54,7 @@ ORDNER = Path(os.path.expanduser("~")) / ".pluggytv-erweiterung"
 CRX = ORDNER / "pluggytv.crx"
 SCHLUESSEL = ORDNER / "pluggytv.pem"
 KENNUNG_DATEI = ORDNER / "kennung.txt"
+FASSUNG_DATEI = ORDNER / "fassung.txt"
 
 #: Woher die Quelle kommt, wenn nichts anderes gesagt wird.
 QUELLE = Path(__file__).resolve().parent.parent / "box" / "erweiterung"
@@ -136,6 +138,19 @@ def packen(quelle: Path | None = None) -> tuple[bool, str]:
 
     kennung = kennung_aus_schluessel(SCHLUESSEL)
     KENNUNG_DATEI.write_text(kennung + "\n", encoding="utf-8")
+
+    # Die Fassung kommt aus dem Manifest und wird NICHT noch einmal
+    # hingeschrieben. Chrome holt eine Erweiterung nur dann neu, wenn das
+    # Verzeichnis eine hoehere Fassung nennt als die installierte - stuende
+    # sie an zwei Stellen, wuerde eine davon frueher oder spaeter vergessen,
+    # und dann bliebe die alte Fassung fuer immer stehen.
+    try:
+        fassung = json.loads(
+            (arbeit / "manifest.json").read_text(encoding="utf-8")
+        ).get("version", "1.0.0")
+    except (OSError, ValueError):
+        fassung = "1.0.0"
+    FASSUNG_DATEI.write_text(fassung + "\n", encoding="utf-8")
     return True, kennung
 
 
@@ -145,6 +160,14 @@ def kennung() -> str:
         return KENNUNG_DATEI.read_text(encoding="utf-8").strip()
     except OSError:
         return ""
+
+
+def fassung() -> str:
+    """Welche Fassung gepackt wurde. Steht im Manifest, nicht hier."""
+    try:
+        return FASSUNG_DATEI.read_text(encoding="utf-8").strip() or "1.0.0"
+    except OSError:
+        return "1.0.0"
 
 
 def update_xml(basis: str) -> str:
@@ -159,7 +182,7 @@ def update_xml(basis: str) -> str:
         " protocol='2.0'>\n"
         f"  <app appid='{kennung()}'>\n"
         f"    <updatecheck codebase='{basis}/erweiterung/pluggytv.crx'"
-        " version='1.0.0' />\n"
+        f" version='{fassung()}' />\n"
         "  </app>\n"
         "</gupdate>\n"
     )

@@ -736,3 +736,23 @@ body.login {
   color: var(--text, #eee);
 }
 .login-hilfe .footnote { min-height: 2.6em; }
+
+/* --- Die Erweiterung der Fremd-Apps haelt sich hier heraus -------------
+ *
+ * In Netflix, Joyn und den Mediatheken blendet eine Chrome-Erweiterung
+ * die Bildgroesse ein (box/erweiterung/). Die Chrome-Richtlinie, die sie
+ * installiert, gilt SYSTEMWEIT - also laeuft sie auch im Portal und in
+ * der Fernbedienung, wo es diese Einblendung laengst gibt. Der Anwender
+ * sah am 21.12.2026 zwei Kaesten oben links uebereinander, der untere
+ * nicht mehr lesbar.
+ *
+ * Ab Fassung 1.0.1 steigt die Erweiterung auf unseren eigenen Seiten von
+ * selbst aus. Bis die ueberall angekommen ist, dauert es aber: Chrome
+ * sieht nur alle paar Stunden nach Aktualisierungen, und ein Neustart
+ * des Dienstes aendert daran nichts.
+ *
+ * Diese Regel wirkt sofort und bleibt danach wirkungslos - sie kostet
+ * nichts und schuetzt auch den Fall, dass irgendwann eine alte Fassung
+ * auf einem Geraet liegenbleibt.
+ */
+.pluggytv-bildgroesse { display: none !important; }

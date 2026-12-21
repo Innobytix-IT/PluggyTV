@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PluggyTV Bildgroesse",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Blendet beim Start einer Wiedergabe vier Sekunden lang ein, wie gross das Bild ist.",
   "content_scripts": [
     {

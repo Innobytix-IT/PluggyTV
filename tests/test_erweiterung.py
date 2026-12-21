@@ -54,6 +54,11 @@ def pruefe(name: str, bedingung: bool, gefunden: str = "") -> None:
         fehler.append(f"{name}{': ' + gefunden if gefunden else ''}")
 
 
+def quelltext_vorab() -> str:
+    """Der Quelltext von erweiterung.py - wird mehrfach gebraucht."""
+    return (WURZEL / "pluggytv" / "erweiterung.py").read_text(encoding="utf-8")
+
+
 def herausschneiden(quelle: str, anfang: str) -> str:
     i = quelle.find(anfang)
     if i < 0:
@@ -118,6 +123,56 @@ pruefe("spaeter angelegte Spieler werden gefunden",
        "MutationObserver" in EXT_JS, "")
 pruefe("vier Sekunden wie im Portal",
        "VIER_SEKUNDEN = 4000" in EXT_JS, "")
+
+print()
+print("--- Auf unseren eigenen Seiten schweigt sie ---")
+# Die Chrome-Richtlinie gilt systemweit, also laeuft die Erweiterung auch
+# im Portal und in der Fernbedienung - und dort gibt es die Einblendung
+# schon. Der Anwender sah am 21.12.2026 zwei Kaesten uebereinander.
+MARKE = 'meta[name="pluggytv-assets"]'
+pruefe("sie erkennt die eigene Seite",
+       MARKE in EXT_JS, "")
+pruefe("und steigt dann sofort aus",
+       f"if (document.querySelector('{MARKE}')) return;" in EXT_JS, "")
+# Der Ausstieg muss VOR der Arbeit stehen - danach waere er wirkungslos.
+pruefe("der Ausstieg steht vor allem anderen",
+       EXT_JS.find(MARKE) < EXT_JS.find("MutationObserver"),
+       f"{EXT_JS.find(MARKE)} vs {EXT_JS.find('MutationObserver')}")
+# Und die Marke muss in den Seiten auch wirklich stehen. Wird sie dort
+# einmal entfernt, schweigt die Erweiterung nicht mehr - ohne dass es
+# irgendwo auffiele.
+for seite in ("tv.html", "remote.html"):
+    text = (WURZEL / "pluggytv" / "web" / "templates"
+            / seite).read_text(encoding="utf-8")
+    pruefe(f"{seite} traegt die Marke",
+           'name="pluggytv-assets"' in text, "")
+
+# Zweite Sicherung, und sie wirkt sofort: Chrome sieht nur alle paar
+# Stunden nach Aktualisierungen. Bis 1.0.1 ueberall angekommen ist,
+# blendet das Portal den fremden Kasten aus. app.css laden BEIDE Seiten.
+APP_CSS = (WURZEL / "pluggytv" / "web" / "static" / "css"
+           / "app.css").read_text(encoding="utf-8")
+pruefe("app.css blendet den fremden Kasten aus",
+       ".pluggytv-bildgroesse { display: none !important; }" in APP_CSS, "")
+for seite in ("tv.html", "remote.html"):
+    text = (WURZEL / "pluggytv" / "web" / "templates"
+            / seite).read_text(encoding="utf-8")
+    pruefe(f"{seite} laedt app.css", "css/app.css" in text, "")
+
+print()
+print("--- Die Fassung steht nur im Manifest ---")
+# Chrome holt eine Erweiterung nur neu, wenn das Verzeichnis eine
+# hoehere Fassung nennt. Stuende sie an zwei Stellen, wuerde eine davon
+# vergessen - und die alte Fassung bliebe fuer immer stehen.
+# Nicht nach "version='1.0" suchen - das steht auch in der XML-Kopfzeile
+# <?xml version='1.0'?>, und die hat damit nichts zu tun.
+pruefe("die updatecheck-Zeile setzt sie ein, statt sie zu wiederholen",
+       "f\" version='{fassung()}' />\\n\"" in quelltext_vorab(),
+       "")
+pruefe("sondern fragt beim Packen das Manifest",
+       '(arbeit / "manifest.json")' in quelltext_vorab(), "")
+pruefe("und es gibt eine fassung()",
+       "def fassung() -> str:" in quelltext_vorab(), "")
 
 print()
 print("--- Packen, Kennung, Auslieferung ---")
