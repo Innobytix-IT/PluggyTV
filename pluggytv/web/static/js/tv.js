@@ -230,6 +230,100 @@
     overlayTimer = setTimeout(() => el.classList.remove("show"), 4000);
   }
 
+  /* --- Wie gross ist das Bild? -------------------------------------------
+   *
+   * Der Anwender wollte beim Start jeder Wiedergabe vier Sekunden lang
+   * sehen, ob SD, HD, Full HD, 2K oder 4K laeuft - und die Pixelzahlen
+   * dazu. Also "Full HD · 1920×1080".
+   *
+   * AN EINER STELLE, NICHT AN DREIEN
+   *
+   * Eine Wiedergabe beginnt im Portal auf drei Wegen: ueber hls.js, ueber
+   * das Videoelement selbst (Safari), und bei einer fertigen Aufnahme. Die
+   * Einblendung an jedem einzeln aufzuhaengen hiesse, den vierten Weg
+   * spaeter zu vergessen. Das "resize"-Ereignis des Videoelements kommt bei
+   * allen - es feuert, sobald die Bildgroesse bekannt ist.
+   *
+   * WARUM NICHT SOFORT BEIM START
+   *
+   * Vorher stand die Einblendung im MANIFEST_PARSED, und dort ist
+   * videoHeight oft noch 0: die Playlist ist zerlegt, aber kein Bild
+   * dekodiert. Darum stand da manchmal nichts. Jetzt wird gewartet, bis die
+   * Groesse wirklich dasteht - und falls sie ausbleibt (Tonspur ohne Bild,
+   * Fehlschlag), kommt die Einblendung nach 2,5 s trotzdem, dann eben ohne
+   * Groesse. Lieber der Sendername allein als gar nichts.
+   */
+  const Bildgroesse = {
+    _name: "",
+    _vorn: "",
+    _wartet: false,
+    _frist: null,
+
+    /** Benennung zu einer Bildgroesse.
+     *
+     * Gemessen wird an der Hoehe, aber die Breite zaehlt mit: Kinoformate
+     * laufen mit 1920 Bildpunkten Breite und nur 800 Hoehe - nach der Hoehe
+     * allein waere das "HD", obwohl es Full-HD-Material ist. Darum gilt die
+     * hoehere der beiden Einstufungen.
+     *
+     * "2K" steht hier fuer 1440 Zeilen. Streng genommen meint 2K rund 2048
+     * Bildpunkte Breite, also eher Full HD - aber in der Reihe, die der
+     * Anwender genannt hat ("SD, HD, Full HD, 2k, 4k"), steht es zwischen
+     * Full HD und 4K, und so steht es auch auf den Kartons im Laden.
+     */
+    benennung(breite, hoehe) {
+      const ausHoehe = hoehe >= 2160 ? 5
+                     : hoehe >= 1440 ? 4
+                     : hoehe >= 1080 ? 3
+                     : hoehe >= 720  ? 2 : 1;
+      const ausBreite = breite >= 3840 ? 5
+                      : breite >= 2560 ? 4
+                      : breite >= 1920 ? 3
+                      : breite >= 1280 ? 2 : 1;
+      return ["SD", "SD", "HD", "Full HD", "2K", "4K"][
+        Math.max(ausHoehe, ausBreite)];
+    },
+
+    /** Vor dem Start einer Wiedergabe: worauf gewartet wird.
+     *
+     * "vorn" ist ein Zusatz, der vor der Groesse steht - bei einer Aufnahme
+     * zum Beispiel das Wort "Aufnahme", das sonst verlorenginge.
+     */
+    erwarte(name, vorn) {
+      this._name = name || "";
+      this._vorn = vorn || "";
+      this._wartet = true;
+      clearTimeout(this._frist);
+      this._frist = setTimeout(() => this._zeigen(true), 2500);
+    },
+
+    /** Kommt vom resize-Ereignis des Videoelements. */
+    melde() {
+      this._zeigen(false);
+    },
+
+    _zeigen(aufgegeben) {
+      if (!this._wartet) return;
+      const breite = video.videoWidth, hoehe = video.videoHeight;
+      if (!hoehe && !aufgegeben) return;
+      this._wartet = false;
+      clearTimeout(this._frist);
+      const teile = [];
+      if (this._vorn) teile.push(this._vorn);
+      if (hoehe) {
+        teile.push(this.benennung(breite, hoehe));
+        teile.push(breite + "\u00d7" + hoehe);
+      }
+      overlay(this._name, teile.join(" \u00b7 "));
+    },
+  };
+
+  // Ein Zuhoerer fuer alle Quellen. resize feuert auch, wenn hls.js spaeter
+  // die Stufe wechselt - dann wartet hier niemand mehr, und es geschieht
+  // nichts. Gewollt: der Anwender wollte es beim START sehen, nicht bei
+  // jedem Stufenwechsel mitten im Film.
+  video.addEventListener("resize", () => Bildgroesse.melde());
+
   /** Lautstaerke kurz einblenden.
    *
    * Der Wert kommt vom Server. Geaendert wird die Lautstaerke auf der Box
@@ -1045,8 +1139,7 @@
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         startPlayback(name);
         Subtitles.forceOff();
-        const hoehe = video.videoHeight;
-        overlay(name, hoehe ? `${video.videoWidth}×${hoehe}` : "");
+        Bildgroesse.erwarte(name);
         meldeWiedergabe(name, true, "");
 
         /* Wurde gerade auf den Ruecklauf umgestiegen, steht hier der
@@ -1193,6 +1286,7 @@
       video.src = url;
       startPlayback(name);
       Subtitles.forceOff();
+      Bildgroesse.erwarte(name);
     } else {
       overlay(name, "Dieser Browser kann kein HLS abspielen");
     }
@@ -3079,7 +3173,7 @@
       $("#idle").style.display = "none";
       video.src = `/recordings/${a.id}`;
       video.play().catch(() => {});
-      overlay(a.title || a.channel, "Aufnahme");
+      Bildgroesse.erwarte(a.title || a.channel, "Aufnahme");
     },
 
     /** Eine laufende Aufnahme beenden.
