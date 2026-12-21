@@ -254,10 +254,27 @@
    * Groesse. Lieber der Sendername allein als gar nichts.
    */
   const Bildgroesse = {
+    //: Nach so langer Zeit wird nachgesehen, was wirklich laeuft.
+    //:
+    //: Ein Sender ist keine Aufloesung, sondern eine Leiter. Gemessen am
+    //: 21.12.2026 an den Mediatheken-Stroemen: fuenf Stufen von 480x270
+    //: bis 1920x1080. Welche laeuft, entscheidet hls.js nach gemessener
+    //: Bandbreite - und es faengt mit einer Schaetzung an und klettert
+    //: erst. Die Einblendung beim Start ist deshalb eine Momentaufnahme
+    //: der ersten Sekunden.
+    //:
+    //: Zwei Minuten sind reichlich bemessen. Eingependelt hat sich die
+    //: Leiter meist nach zehn bis dreissig Sekunden; der Rest ist
+    //: Sicherheitsabstand, damit nicht mitten in einer Schwankung
+    //: gemeldet wird.
+    NACHPRUEFEN_MS: 120000,
+
     _name: "",
     _vorn: "",
     _wartet: false,
     _frist: null,
+    _gezeigt: "",
+    _nachher: null,
 
     /** Benennung zu einer Bildgroesse.
      *
@@ -295,6 +312,12 @@
       this._wartet = true;
       clearTimeout(this._frist);
       this._frist = setTimeout(() => this._zeigen(true), 2500);
+      // Eine Nachpruefung, die noch vom vorigen Sender stammt, gilt
+      // nicht mehr. Ohne das meldete sie zwei Minuten spaeter die
+      // Groesse eines Senders, den niemand mehr sieht.
+      clearTimeout(this._nachher);
+      this._nachher = null;
+      this._gezeigt = "";
     },
 
     /** Kommt vom resize-Ereignis des Videoelements. */
@@ -311,10 +334,33 @@
       const teile = [];
       if (this._vorn) teile.push(this._vorn);
       if (hoehe) {
-        teile.push(this.benennung(breite, hoehe));
+        this._gezeigt = this.benennung(breite, hoehe);
+        teile.push(this._gezeigt);
         teile.push(breite + "\u00d7" + hoehe);
+        clearTimeout(this._nachher);
+        this._nachher = setTimeout(() => this._nachpruefen(),
+                                   this.NACHPRUEFEN_MS);
       }
       overlay(this._name, teile.join(" \u00b7 "));
+    },
+
+    /** Nach zwei Minuten: was laeuft jetzt wirklich?
+     *
+     * Gemeldet wird NUR, wenn die Benennung sich geaendert hat. Dieselbe
+     * Angabe ein zweites Mal waere keine Berichtigung, sondern eine
+     * Stoerung mitten in der Sendung. Die blosse Pixelzahl genuegt nicht
+     * als Anlass: 1920x1080 und 1920x1072 sind beide Full HD, und
+     * niemand will deswegen einen Kasten auf dem Bild.
+     */
+    _nachpruefen() {
+      this._nachher = null;
+      const breite = video.videoWidth, hoehe = video.videoHeight;
+      if (!hoehe) return;
+      const jetzt = this.benennung(breite, hoehe);
+      if (jetzt === this._gezeigt) return;
+      this._gezeigt = jetzt;
+      overlay(this._name,
+              "jetzt: " + jetzt + " \u00b7 " + breite + "\u00d7" + hoehe);
     },
   };
 

@@ -85,6 +85,15 @@ ov = herausschneiden(TV_JS, "function overlay(name, sub)")
 pruefe("die Einblendung steht 4000 ms", "4000" in ov, ov[-160:])
 
 print()
+print("--- Nach zwei Minuten wird nachgesehen ---")
+pruefe("es gibt eine Nachpruefung",
+       "NACHPRUEFEN_MS" in TV_JS and "_nachpruefen()" in TV_JS, "")
+dauer = re.search(r"NACHPRUEFEN_MS: (\d+)", TV_JS)
+pruefe("sie wartet rund zwei Minuten",
+       bool(dauer) and 60000 <= int(dauer.group(1)) <= 300000,
+       dauer.group(1) if dauer else "nicht gefunden")
+
+print()
 print("--- Faellt die Groesse aus, kommt trotzdem etwas ---")
 erw = herausschneiden(TV_JS, "    erwarte(name, vorn) {")
 pruefe("es gibt eine Frist", "setTimeout" in erw, erw)
@@ -168,6 +177,44 @@ else:
         "aus.push(zuletzt);\n"
         "Bildgroesse._zeigen(true);\n"
         "aus.push(zuletzt);\n"
+        # Die Nachpruefung nach zwei Minuten. Gerufen wird sie hier von
+        # Hand - auf die Uhr zu warten waere keine Pruefung, sondern
+        # Zeitvertreib.
+        #
+        # Fall 1: die Leiter faellt zurueck. Start HD, spaeter SD.
+        "video.videoWidth = 1280; video.videoHeight = 720; zuletzt = null;\n"
+        "Bildgroesse.erwarte('Sender X'); Bildgroesse.melde();\n"
+        "video.videoWidth = 640; video.videoHeight = 360;\n"
+        "Bildgroesse._nachpruefen();\n"
+        "aus.push(zuletzt);\n"
+        # Fall 2: nichts geaendert - dann auch keine Meldung.
+        "video.videoWidth = 1920; video.videoHeight = 1080; zuletzt = null;\n"
+        "Bildgroesse.erwarte('Sender Y'); Bildgroesse.melde();\n"
+        "zuletzt = null; Bildgroesse._nachpruefen();\n"
+        "aus.push(zuletzt);\n"
+        # Fall 3: Pixel anders, Benennung gleich - auch keine Meldung.
+        "video.videoWidth = 1920; video.videoHeight = 1080; zuletzt = null;\n"
+        "Bildgroesse.erwarte('Sender Z'); Bildgroesse.melde();\n"
+        "video.videoWidth = 1920; video.videoHeight = 1072;\n"
+        "zuletzt = null; Bildgroesse._nachpruefen();\n"
+        "aus.push(zuletzt);\n"
+        # Fall 4: ein Senderwechsel loescht die haengende Nachpruefung.
+        "Bildgroesse._nachher = 4711;\n"
+        "Bildgroesse.erwarte('Neuer Sender');\n"
+        "aus.push([String(Bildgroesse._nachher), String(Bildgroesse._gezeigt)]);\n"
+        # Fall 5: wird sie ueberhaupt EINGEPLANT? Die Gegenprobe hat
+        # gezeigt, dass die Faelle oben gruen blieben, als ich das
+        # Einplanen entfernte - sie rufen _nachpruefen() ja von Hand.
+        "video.videoWidth = 1280; video.videoHeight = 720;\n"
+        "Bildgroesse.erwarte('Sender T'); Bildgroesse.melde();\n"
+        "aus.push([String(typeof Bildgroesse._nachher), 'geplant']);\n"
+        # Fall 6: faellt die Groesse weg, wird nichts gemeldet - sonst
+        # staende dort "jetzt: SD · 0×0".
+        "video.videoWidth = 1280; video.videoHeight = 720;\n"
+        "Bildgroesse.erwarte('Sender U'); Bildgroesse.melde();\n"
+        "video.videoWidth = 0; video.videoHeight = 0;\n"
+        "zuletzt = null; Bildgroesse._nachpruefen();\n"
+        "aus.push(zuletzt);\n"
         "document.getElementById('a').textContent = JSON.stringify(aus);\n"
         "</script></body></html>", encoding="utf-8")
     lauf = subprocess.run(
@@ -196,6 +243,25 @@ else:
                len(rest) > 1 and rest[1] is None, str(rest[1:2]))
         pruefe("nach Ablauf der Frist der Name allein",
                len(rest) > 2 and rest[2] == ["Ohne Bild", ""], str(rest[2:3]))
+
+        # Die Nachpruefung nach zwei Minuten - der Anwender am
+        # 21.12.2026: "so wird ein sender zubeginn vielleicht als HD
+        # angezeigt, aber dann nach 2 Minuten als SD".
+        pruefe("faellt die Leiter zurueck, wird berichtigt",
+               len(rest) > 3
+               and rest[3] == ["Sender X", "jetzt: SD \u00b7 640\u00d7360"],
+               str(rest[3:4]))
+        pruefe("aenderte sich nichts, schweigt sie",
+               len(rest) > 4 and rest[4] is None, str(rest[4:5]))
+        pruefe("gleiche Benennung bei anderer Pixelzahl: auch nichts",
+               len(rest) > 5 and rest[5] is None, str(rest[5:6]))
+        pruefe("ein Senderwechsel loescht die haengende Nachpruefung",
+               len(rest) > 6 and rest[6] == ["null", ""], str(rest[6:7]))
+        pruefe("sie wird beim Anzeigen wirklich eingeplant",
+               len(rest) > 7 and rest[7] == ["number", "geplant"],
+               str(rest[7:8]))
+        pruefe("ohne Bildgroesse meldet sie nichts",
+               len(rest) > 8 and rest[8] is None, str(rest[8:9]))
     shutil.rmtree(ordner, ignore_errors=True)
 
 print()
