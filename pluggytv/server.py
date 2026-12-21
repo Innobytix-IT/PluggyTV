@@ -1635,6 +1635,28 @@ def create_app(config: Config,
             _broadcast_all({"t": "ruhe-stand", "on": False})
         pin_knopf["weckte"] = schlief
 
+        # STEHT EINE FREMD-APP VORN, MUSS SIE WEG.
+        #
+        # Der Anwender hat es am 21.12.2026 gemeldet: "solange die App
+        # offen und im Vordergrund ist, wird die PIN nicht angezeigt".
+        # Und so ist es auch - gezeichnet wird die PIN von der
+        # Portalseite, und die liegt dann hinter dem App-Fenster. Der
+        # Knopf tat also genau nichts Sichtbares.
+        #
+        # Netflix zu schliessen ist ein Eingriff, aber der kleinere:
+        # Ohne ihn laesst sich ueberhaupt keine Fernbedienung mehr
+        # koppeln, solange eine App laeuft. Wer koppeln will, steht
+        # ohnehin mit dem Handy da und will gleich darauf zum Portal.
+        app_stand = APPS.status()
+        app_zu = ""
+        if app_stand.get("running"):
+            app_zu = app_stand.get("name") or "Die App"
+            ok_zu, warum = APPS.stop()
+            log.info("PIN am Fernseher: %s geschlossen (%s)",
+                     app_zu, "ok" if ok_zu else warum)
+            if not ok_zu:
+                app_zu = ""
+
         # Dieser Druck bekommt eine Nummer. Ab hier ist er der juengste,
         # und nur der juengste darf abschalten - siehe zurueck().
         druck = pin_knopf["druck"] = pin_knopf["druck"] + 1
@@ -1730,7 +1752,7 @@ def create_app(config: Config,
         log.info("PIN am Fernseher angefordert (Druck %d, Box war %s)",
                  druck, "in Ruhe" if schlief else "wach")
         return flask.jsonify(ok=True, seconds=PIN_KNOPF_FENSTER,
-                             woke=schlief)
+                             woke=schlief, closed=app_zu)
 
     @app.get("/api/stick")
     @require_session

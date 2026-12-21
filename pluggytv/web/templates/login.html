@@ -69,9 +69,13 @@
                    (daten.retry_in || 20) * 1000);
         return;
       }
-      meldung.textContent = daten.woke
-        ? "Der Fernseher wird wach – gleich steht die PIN darauf."
-        : "Die PIN steht jetzt am Fernseher.";
+      // Wurde dafuer eine App geschlossen, muss das dastehen. Sonst
+      // wundert sich jemand, warum Netflix mitten im Film weg ist.
+      meldung.textContent = daten.closed
+        ? daten.closed + " wurde geschlossen – die PIN steht jetzt am Fernseher."
+        : (daten.woke
+           ? "Der Fernseher wird wach – gleich steht die PIN darauf."
+           : "Die PIN steht jetzt am Fernseher.");
       setTimeout(function () { knopf.disabled = false; }, 20000);
     });
   })();
