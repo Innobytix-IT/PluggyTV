@@ -626,6 +626,37 @@ def create_app(config: Config,
         response.delete_cookie(COOKIE_NAME)
         return response
 
+    @app.after_request
+    def seiten_nicht_aufheben(antwort):
+        """Gerenderte Seiten duerfen nicht im Browser liegenbleiben.
+
+        Am 22.12.2026 gemeldet: "die Fernbedienung zeigt mir noch die
+        selbe fassung von gestern abend." Der Dienst lieferte da laengst
+        die neue aus - nachgemessen am HTML, das er herausgab -, aber auf
+        dem Handy lag die alte.
+
+        Die Kopfzeilen von "/" waren: Server, Date, Content-Type,
+        Content-Length, Connection. KEIN Cache-Control. Ohne diese
+        Angabe darf ein Browser nach eigenem Gutduenken aufheben, und ein
+        Handy, das die Fernbedienung als App vom Startbildschirm haelt,
+        tut das gern und lange.
+
+        Die statischen Dateien waren nie das Problem: Flask schickt
+        dafuer "no-cache", und ihre Adressen tragen ohnehin die Fassung
+        als Parameter. Nur die gerenderten Seiten fielen durch - und
+        genau in ihnen steht das meta-Feld, an dem die Versionswache
+        erkennt, dass es etwas Neues gibt. Lag die Seite fest, lag auch
+        die Wache fest.
+
+        Zentral statt je Route, damit kuenftige Seiten nicht wieder
+        durchfallen. Nur text/html - Bilder und Daten setzen ihre
+        Kopfzeilen selbst, wo es darauf ankommt.
+        """
+        if antwort.mimetype == "text/html":
+            antwort.headers.setdefault("Cache-Control",
+                                       "no-store, must-revalidate")
+        return antwort
+
     @app.get("/")
     @require_session
     def index():
