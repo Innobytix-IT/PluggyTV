@@ -135,6 +135,22 @@ titel "2. Pakete"
 PAKETE=(
   # Grundlage
   python3 python3-venv git ca-certificates curl
+  # ZWEI, DIE AM 22.12.2026 BEIM ERSTEN NEUAUFBAU FEHLTEN
+  #
+  # gpg: Schritt 3 holt den Signaturschluessel von Google und reicht
+  # ihn durch "gpg --dearmor". Ohne das Paket bricht die Zeile mit
+  # "gpg: command not found" ab, curl schreibt ins Leere - und am Ende
+  # steht "Kein Chrome zum Packen gefunden", zwei Schritte spaeter und
+  # ohne erkennbaren Zusammenhang.
+  #
+  # python3-dev und build-essential: pip baut evdev aus dem Quelltext
+  # (es kommt als Abhaengigkeit von pynput). Ohne Python.h und
+  # Uebersetzer scheitert der ganze pip-Lauf, und damit fehlen ALLE
+  # Python-Pakete, nicht nur evdev.
+  #
+  # Auf der Prototyp-Box faellt beides nie auf: Dort ist gpg laengst
+  # da, und die Python-Umgebung steht seit Monaten.
+  gpg python3-dev build-essential
   # Bild: X11 ohne Anmeldebildschirm
   xserver-xorg xserver-xorg-core xinit openbox unclutter
   x11-xserver-utils xdotool wmctrl xdg-utils
