@@ -2807,3 +2807,29 @@ als pluggy laufen lassen statt als root. Alles andere an der Box war
 nach dem zweiten Durchlauf vollstaendig: Benutzer pluggy, 25
 Python-Pakete, Chrome 159, polkit-Regel, AP-Dienst enabled, logrotate,
 Autologin, X11/openbox, ffmpeg.
+
+---
+
+## Offen: kein Ton aus dem Fernseher auf der neuen Box
+
+Am 22.12.2026 auf dem frisch aufgesetzten S740: Der Ton kam leise aus
+der Box selbst statt aus dem Fernseher - also ueber den analogen
+Ausgang (ALC671) statt ueber HDMI.
+
+Gemessen:
+
+
+
+Was NICHT die Ursache ist, beides nachgeprueft: pluggy ist in der
+Gruppe audio, und die laufende Sitzung hat sie auch (Groups: 24 29 44
+...). Die Geraete unter /dev/snd gehoeren root:audio mit rw fuer die
+Gruppe.
+
+Die HDMI-Senke heisst auf Intel anders als auf AMD - pluggytv-start.sh
+sucht nach  im Namen, aber ohne laufenden PulseAudio-Server gibt
+es gar keine Senke zu durchsuchen. Zu klaeren ist deshalb zuerst,
+warum PulseAudio in der Autologin-Sitzung nicht hochkommt.
+
+Ein Start von Hand ueber  beweist nichts: Dort fehlt
+der udev-Zugriff, und PulseAudio meldet dann nur auto_null.
+
