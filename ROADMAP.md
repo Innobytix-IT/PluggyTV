@@ -2793,7 +2793,10 @@ Laien schon jetzt da.
 
 Beim ersten Neuaufbau am 22.12.2026, Schritt 9:
 
-
+```
+Packen fehlgeschlagen: Chrome hat keine crx erzeugt:
+  Failed to create headless user data directory container.
+```
 
 Chrome laeuft dort als root ohne brauchbares $HOME und kann sein
 Profilverzeichnis nicht anlegen. Auf dem Prototyp faellt das nicht auf,
