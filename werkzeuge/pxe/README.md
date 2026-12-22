@@ -87,6 +87,38 @@ bei IPv6 stehen, im BIOS auf **IPv4** umstellen (oft unter *Network
 Stack* oder *PXE Boot Protocol*). Die meisten Firmwares versuchen
 IPv6 zuerst und fallen danach von selbst auf IPv4 zurück.
 
+## Wenn stattdessen das Diagnoseprogramm kommt
+
+Bei Fujitsu-Futros erscheint manchmal dieser Bildschirm statt des
+Bootvorgangs:
+
+```
+Starting Diagnostic program...                    (V03L01B02)
+Do you want to run Diagnostic Program?
+ [Y] key : Run Diagnostic program
+ [N] key : Shutdown the system
+```
+
+**`N` drücken** — das fährt den Rechner herunter. `Y` startet einen
+Speichertest, dessen Dauer mit der RAM-Größe wächst; für den
+Neuaufbau bringt er nichts.
+
+Solange dieser Bildschirm steht, schickt der Rechner **keine
+PXE-Anfrage** — am 22.12.2026 blieben deshalb sowohl das
+dnsmasq-Protokoll als auch `tcpdump` vollständig leer, während beim
+Versuch davor noch im Sekundentakt Anfragen kamen. Wer nur auf den
+Server schaut, sucht an der falschen Stelle.
+
+Danach einschalten und mit `F2` ins BIOS:
+
+* **Boot-Reihenfolge**: Netzwerk (LAN / PXE) vor Festplatte.
+* **Network Stack**: eingeschaltet, und **IPv4** statt IPv6 — die
+  Konfiguration hier beantwortet nur IPv4. Steht dort nur „IPv6",
+  bleibt die Firmware bei `Start PXE over IPv6` stehen und fragt nie
+  auf IPv4 nach.
+* Hängt eine Platte mit bootfähigem System drin, bootet er sonst von
+  dort und PXE kommt nie an die Reihe.
+
 ## Was die Anfrage verrät
 
 `tcpdump -v` zeigt, was der Rechner wirklich will:
