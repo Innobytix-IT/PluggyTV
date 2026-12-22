@@ -14,14 +14,23 @@ Drei Kabel, mehr nicht:
 |---|---|
 | **HDMI** | an den Fernseher |
 | **Strom** | in die Steckdose |
-| **Netzwerk** | ans Router-Kabel, falls du eins legen kannst |
+| **Netzwerk** | ans Router-Kabel — fürs erste Einrichten nötig, siehe unten |
 
 Dann den Fernseher auf den richtigen HDMI-Eingang stellen. Nach etwa
 einer Minute steht **„TV-Portal bereit"** auf dem Bildschirm.
 
-> **Kein Netzwerkkabel?** Geht auch — aber fürs erste Einrichten ist es
-> der einfachste Weg. WLAN stellst du gleich danach über das Handy ein
-> (Schritt 5), dann kannst du das Kabel wieder abziehen.
+> **Für den allerersten Start brauchst du das Kabel.** Nicht, weil die
+> Box kein WLAN könnte — sie kann es. Aber eingestellt wird das WLAN
+> über das Handy, und das Handy erreicht die Box nur, wenn beide schon
+> im selben Netz sind. Ohne Kabel kommst du also gar nicht erst an die
+> Einrichtung heran.
+>
+> **Also:** einmal Kabel anstecken, WLAN einrichten (Schritt 5), Kabel
+> wieder abziehen. Danach braucht es das Kabel nie wieder.
+>
+> Liegt der Box ein Netzwerkkabel bei, ist genau das der Grund. Reicht
+> bei dir kein Kabel bis zum Fernseher, sag Bescheid — dann wird das
+> WLAN vor dem Versand eingetragen.
 
 ---
 
@@ -100,8 +109,10 @@ Im Reiter **Optionen**, Abschnitt *Netzwerk*:
 2. Dein Netz auswählen
 3. Passwort eintippen, **Verbinden**
 
-Danach kannst du das Netzwerkkabel abziehen. Der Abschnitt bleibt
-verborgen, wenn die Box gar kein Funkgerät hat.
+Danach kannst du das Netzwerkkabel abziehen — die Box merkt sich das
+Netz und wählt sich bei jedem Start von selbst wieder ein.
+
+Der Abschnitt bleibt verborgen, wenn die Box gar kein Funkgerät hat.
 
 ---
 

@@ -2454,6 +2454,25 @@ behauptet, WLAN gehe nur über die Kommandozeile. **Das stimmt nicht:**
 * **Ein Begleitblatt** gibt es seit heute: `ANLEITUNG.md`, für den, der
   die fertige Box in die Hand gedrückt bekommt.
 
+### Nachgesucht: den Hotspot-Modus gibt es wirklich nicht
+
+Der Anwender hielt es für möglich, dass der AP-Betrieb schon gebaut
+ist. Am 22.12.2026 gründlich nachgesehen — an vier Stellen, weil ich
+an diesem Tag dreimal etwas behauptet hatte, das nicht stimmte:
+
+| wo gesucht | gefunden |
+|---|---|
+| Projektcode (`hotspot`, `access point`, `ap mode`, …) | nur **Handy-Hotspots**, an denen die Box *hängt* |
+| NetworkManager auf der Box | eine Verbindung: `MyHome`, Modus `infrastructure` |
+| `hostapd`, `dnsmasq` | keines von beiden installiert |
+| Skripte auf der Box | keines erwähnt AP-Betrieb |
+
+Woher die Erinnerung kommen dürfte: `discovery.py` behandelt den Fall
+**umgekehrt** und ausführlich — wenn die Box sich in einen
+Handy-Hotspot einwählt, ändert sich ihre Adresse (192.168.43.x oder
+172.20.10.x), und genau dagegen ist `pluggytv.local` gebaut. Das Wort
+steht also im Projekt, nur mit anderer Bedeutung.
+
 ### Was wirklich fehlt: das erste Netz
 
 Es bleibt genau **eine** Lücke, und sie ist ein Henne-Ei-Problem:
@@ -2466,10 +2485,77 @@ Heute löst man das mit einem Netzwerkkabel: anstecken, WLAN einrichten,
 Kabel wieder abziehen. Das ist zumutbar, aber es setzt voraus, dass ein
 Kabel bis zum Fernseher reicht.
 
-**Der Weg, den der Anwender vorschlägt:** Beim ersten Start zeigt die
-Box selbst einen QR-Code, das Handy öffnet eine Einrichtungsseite, dort
-wählt man WLAN und Senderliste. Danach braucht niemand mehr ein
-Terminal.
+**So war es gedacht** — der Anwender am 22.12.2026, wörtlich:
+
+> „solange die box nicht mit einem w-lan verbunden ist, sollte sie
+> selbst einen hotspot öffnen und den QR-Code anzeigen mit dem man das
+> handy mit diesem hotspot verbinden kann."
+
+Also kein Schalter, den jemand findet, sondern ein **Zustand**: Kein
+WLAN → Hotspot auf, QR-Code am Fernseher. Handy scannt, ist im
+Hotspot, öffnet die Fernbedienung und trägt dort das richtige WLAN
+ein. Steht das, geht der Hotspot wieder zu.
+
+Der QR-Code dafür ist **kein Adress-Code**, sondern eine
+Netz-Einladung im Format, das jedes Handy versteht:
+
+```
+WIFI:S:PluggyTV-Einrichtung;T:WPA;P:<Kennwort>;;
+```
+
+**Was dafür schon da ist:** `pairing.qr_svg(text)` nimmt beliebigen
+Text und liefert ein fertiges SVG — es ist nicht auf Adressen
+festgelegt. Die Portalseite holt sich SVGs von dort bereits ab.
+Fehlen also nur vier Dinge:
+
+1. Hotspot aufmachen, wenn nach einer Frist kein Netz steht
+   (`nmcli device wifi hotspot`),
+2. den `WIFI:`-String bauen und durch `qr_svg()` schicken,
+3. ihn auf der Portalseite zeigen, solange der Hotspot läuft,
+4. ihn zumachen, sobald das richtige WLAN steht — **und wieder
+   aufmachen, wenn die Verbindung verlorengeht.**
+
+Der vierte Punkt ist der, der es zu einem **Zustand** macht statt zu
+einem Einrichtungsschritt. Der Anwender dazu: *„sobald die box mit
+wlan verbunden ist, kann sie den hotspot wieder abschalten bis sie die
+verbindung zum w-lan wieder verliert."* Eine Box, die nach einem
+Router-Tausch im Wohnzimmer steht und niemanden hat, der ein Kabel
+sucht, kommt so von allein wieder in Reichweite.
+
+#### Gemessen: der Stick kann beides gleichzeitig
+
+Die Frage, die das Ganze hätte kippen können: Ein Funkgerät, zwei
+Aufgaben. Kann der Stick einen Hotspot aufspannen und dabei noch nach
+WLAN suchen? `iw phy phy0 info` am 22.12.2026:
+
+```
+valid interface combinations:
+   * #{ managed, mesh point } <= 1, #{ AP } <= 1,
+     #{ P2P-client, P2P-GO } <= 1, #{ P2P-device } <= 1,
+     total <= 4, #channels <= 3
+```
+
+**Ja** — `managed` und `AP` stehen in getrennten Gruppen, beide
+gleichzeitig erlaubt, auf bis zu drei Kanälen. Der Hotspot muss also
+nicht zugehen, damit die Box ein Netz sucht, und es gibt keinen
+blinden Fleck zwischen beidem.
+
+Das gilt für **diesen** Stick (`wlx8c772b020a4f`, `phy0`). Bei einer
+Box mit anderem Funkgerät ist dieselbe Zeile zu lesen, bevor man sich
+darauf verlässt — manche Treiber erlauben nur eines von beidem.
+
+#### Wo die Fallen liegen
+
+* **Kurze Aussetzer.** Ein WLAN, das zwei Sekunden weg ist, darf nicht
+  gleich einen Hotspot auslösen. Es braucht eine Frist, und die ist zu
+  messen, nicht zu raten — `box/wlan-beobachten.sh` sammelt dafür seit
+  Wochen Feldstärken.
+* **Das Kennwort des Hotspots.** Es muss auf dem Fernseher stehen,
+  sonst nützt der QR-Code nichts, wenn jemand ihn von Hand eintippen
+  will. Es darf aber nicht für alle Boxen dasselbe sein.
+* **Zwei Netze, eine Adresse.** Hängt die Box im WLAN *und* spannt
+  einen Hotspot auf, hat sie zwei Adressen. `pluggytv.local` muss
+  dann in beiden stimmen — `discovery.py` kündigt heute eine an.
 
 Technisch heißt das: Die Box macht beim ersten Start einen **eigenen
 Zugangspunkt** auf, über den das Handy sie erreicht, bis das richtige
