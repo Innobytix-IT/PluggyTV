@@ -309,6 +309,33 @@ ablegen box/pluggytv-stick.sh         /usr/local/sbin/pluggytv-stick.sh         
 ablegen box/99-pluggytv-netz.conf     /etc/sysctl.d/99-pluggytv-netz.conf
 ablegen box/journald/pluggytv.conf    /etc/systemd/journald.conf.d/pluggytv.conf
 ablegen box/logrotate-pluggytv        /etc/logrotate.d/pluggytv
+
+# DIE DREI, DIE AM 22.12.2026 FEHLTEN
+#
+# Beim Nachsehen, ob eine frische Box ohne Handgriffe laeuft, kam
+# heraus: Diese Teile waren auf der Prototyp-Box von Hand eingerichtet
+# und standen in keiner Zeile dieses Skripts. Eine neu aufgesetzte Box
+# haette sie nicht bekommen - und ohne sie:
+#
+#   * kann die Box ueberhaupt kein WLAN einrichten (polkit fragt nach
+#     einer Anmeldung, und ein Dienst kann darauf nicht antworten),
+#   * gibt es keinen Hotspot neben dem WLAN, nur den Umschaltweg,
+#   * uebernimmt NetworkManager die Kabelbruecke und das Geraet ist im
+#     selben Moment nicht mehr erreichbar.
+#
+# Jedes davon haette ein Testnutzer gemerkt, keines haette er selbst
+# beheben koennen.
+ablegen box/50-pluggytv-wlan.rules    /etc/polkit-1/rules.d/50-pluggytv-wlan.rules
+# 99-nur-wlan.conf wird BEWUSST nicht abgelegt: Die Datei im Projekt
+# nennt die Proxmox-Bruecken der Prototyp-Box (vmbr0, veth*, fwbr*),
+# und eine falsche unmanaged-Liste nimmt NetworkManager entweder zu
+# viel aus der Hand oder zu wenig. Beides merkt man erst, wenn die Box
+# nicht mehr erreichbar ist. Siehe den Kopf der Datei.
+ablegen box/pluggytv-ap-schnittstelle.sh \
+        /usr/local/bin/pluggytv-ap-schnittstelle                      root:root 755
+ablegen box/pluggytv-ap-schnittstelle.service \
+        /etc/systemd/system/pluggytv-ap-schnittstelle.service
+tun systemctl enable pluggytv-ap-schnittstelle 2>/dev/null || true
 # Das Startbild liegt auf der Box unter ~/pluggytv-start/ - genau dort
 # sucht pluggytv-start.sh es: STARTBILD="$HOME/pluggytv-start/index.html".
 # Der Ordner im Projekt heisst box/startbild/; die beiden Namen sind
