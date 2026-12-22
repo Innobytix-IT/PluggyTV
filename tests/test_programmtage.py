@@ -26,6 +26,7 @@ Flask im System-Python.
 
 from __future__ import annotations
 
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -228,8 +229,17 @@ pruefe("Links und Rechts blaettern dort den Tag",
 
 markieren = ausschnitt(TV_JS, "    markieren(mitBlick = true) {",
                        "    /** Den gewaehlten Block in den Blick holen.")
+# Nicht auf den Wortlaut festnageln, sondern auf die Absicht.
+#
+# Am 22.12.2026 kam eine dritte Ebene dazu - die Kopfzeile mit Massstab
+# und Schliessen -, und die Bedingung wurde zu
+# "if (this.imReiter || this.imKopf) return;". Diese Pruefung stand
+# daraufhin rot, obwohl der Schutz nicht nur noch da war, sondern
+# breiter. Gesucht wird deshalb die FORM: ein Ruecksprung, sobald der
+# Rahmen irgendwo ausserhalb des Rasters steht.
 pruefe("im Raster leuchtet dann kein zweiter Rahmen",
-       "if (this.imReiter) return;" in markieren, markieren[:400])
+       re.search(r"if \(this\.imReiter[^)]*\) return;", markieren) is not None,
+       markieren[:400])
 
 print()
 print("--- Der Rahmen verschwindet nicht hinter der Senderliste ---")

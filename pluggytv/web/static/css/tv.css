@@ -1192,6 +1192,16 @@ body.ruhe #stage  { background: #000; }
   outline-offset: -3px;
 }
 
+/* Und in der Kopfzeile darueber, aus demselben Grund: Hoch aus der
+   Reiterleiste fuehrt jetzt dorthin, und ohne sichtbaren Rahmen wuesste
+   niemand, worauf OK zielt. Am 22.12.2026 dazugekommen - bis dahin
+   waren Massstab und Schliessen dort nur mit der Maus zu treffen. */
+#guide-kopf .btn:focus-visible,
+#guide-kopf .btn:focus {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
 
 /* --- Plakette fuer eine vorgemerkte Sendung ------------------------------
  *

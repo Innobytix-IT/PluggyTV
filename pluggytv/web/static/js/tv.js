@@ -2296,6 +2296,22 @@
     //: Steht der Rahmen gerade in der Reiterleiste statt im Raster?
     imReiter: false,
 
+    //: Und steht er in der Kopfzeile darueber - bei Massstab und
+    //: Schliessen?
+    //:
+    //: Drei Ebenen uebereinander, und Hoch/Runter wechselt zwischen
+    //: ihnen: Kopfzeile, Datums-Reiter, Raster. Waagerecht bewegt man
+    //: sich innerhalb der Ebene.
+    //:
+    //: Am 22.12.2026 gemessen: Die beiden Massstabknoepfe trugen NUR
+    //: einen Klick-Empfaenger. Weder eine Taste noch ein Pfeilweg
+    //: fuehrte dorthin - wer vor dem Fernseher sitzt, kam an den
+    //: Massstab nicht heran. "Schliessen" daneben lag immerhin auf
+    //: Escape. Der Anwender hat es zur Bedingung gemacht: alle Menues
+    //: und das EPG samt seiner Menues muessen mit den Pfeiltasten UND
+    //: mit der Maus bedienbar sein.
+    imKopf: false,
+
     /** Wann das gezeichnete Fenster anfaengt. */
     fensterAnfang() {
       const jetzt = new Date();
@@ -2389,7 +2405,8 @@
       await this.laden();
       this.zeichnen();
       this.startpunkt();
-      if (this.imReiter) this.reiterRahmen();
+      if (this.imKopf) this.kopfRahmen();
+      else if (this.imReiter) this.reiterRahmen();
     },
 
     /** Den Rahmen auf den gewaehlten Reiter setzen - fuer die Fernbedienung. */
@@ -2428,8 +2445,9 @@
       // Steht der Rahmen in der Reiterleiste, bleibt das Raster ohne.
       // Sonst leuchteten zwei Stellen zugleich - beim Neuzeichnen alle zwei
       // Minuten kaeme der Rasterrahmen von selbst zurueck -, und aus drei
-      // Metern ist dann nicht mehr zu erkennen, worauf OK wirkt.
-      if (this.imReiter) return;
+      // Metern ist dann nicht mehr zu erkennen, worauf OK wirkt. Fuer
+      // die Kopfzeile darueber gilt dasselbe.
+      if (this.imReiter || this.imKopf) return;
 
 
       // Nach einem Neuzeichnen kann die alte Stelle fortgefallen sein.
@@ -2509,6 +2527,7 @@
     /** Den Rahmen in die Reiterleiste holen. */
     reiterBetreten() {
       this.imReiter = true;
+      this.imKopf = false;
       $("#guide-liste").querySelectorAll(".gitem.gewaehlt")
         .forEach((e) => e.classList.remove("gewaehlt"));
       this.reiterRahmen();
@@ -2522,8 +2541,70 @@
       this.markieren();
     },
 
+    /* --- Die Kopfzeile: Massstab und Schliessen -----------------------------
+     *
+     * Was dort steht, kommt aus dem HTML und nicht aus einer Liste hier -
+     * sonst wandert der Rahmen eines Tages auf einen Knopf, den jemand
+     * entfernt hat. Unsichtbares faellt heraus: "Schliessen" ist immer
+     * da, die beiden Massstabknoepfe nur, solange es etwas zu zoomen
+     * gibt.
+     */
+
+    kopfKnoepfe() {
+      return [...$("#guide-kopf").querySelectorAll("button")]
+        .filter((e) => !e.disabled && e.offsetParent !== null);
+    },
+
+    /** Den Rahmen in die Kopfzeile holen. */
+    kopfBetreten() {
+      const knoepfe = this.kopfKnoepfe();
+      if (!knoepfe.length) return;
+      this.imKopf = true;
+      this.imReiter = false;
+      // Beide Ebenen darunter geben ihren Rahmen ab - sonst leuchten
+      // zwei Stellen, und aus drei Metern raet man, worauf OK wirkt.
+      $("#guide-liste").querySelectorAll(".gitem.gewaehlt")
+        .forEach((e) => e.classList.remove("gewaehlt"));
+      const reiter = $("#guide-tage").querySelector(".tag.aktiv");
+      if (reiter) reiter.blur();
+      // Beim Hochkommen auf dem ERSTEN Knopf landen, nicht auf dem
+      // zuletzt beruehrten: Von unten kommt man wegen des Massstabs,
+      // und der steht links.
+      this.kopfSpalte = 0;
+      this.kopfRahmen();
+    },
+
+    /** Zurueck nach unten - in die Reiter, wo es welche gibt. */
+    kopfVerlassen() {
+      this.imKopf = false;
+      const ziel = document.activeElement;
+      if (ziel && $("#guide-kopf").contains(ziel)) ziel.blur();
+      if (this.tage > 1) this.reiterBetreten();
+      else this.markieren();
+    },
+
+    kopfRahmen() {
+      const knoepfe = this.kopfKnoepfe();
+      if (!knoepfe.length) return;
+      this.kopfSpalte =
+        Math.max(0, Math.min(knoepfe.length - 1, this.kopfSpalte || 0));
+      knoepfe[this.kopfSpalte].focus();
+    },
+
     /** Waagerecht, also in der Zeit. */
     seitwaerts(schritt) {
+      // In der Kopfzeile wandert der Rahmen zwischen den Knoepfen. Anders
+      // als bei den Reitern loest er dabei NICHTS aus: Ein Tag ist eine
+      // Ansicht, die man im Vorbeigehen wechseln kann, der Massstab eine
+      // Entscheidung - dort gehoert OK dazwischen.
+      if (this.imKopf) {
+        const knoepfe = this.kopfKnoepfe();
+        if (!knoepfe.length) return;
+        this.kopfSpalte = Math.max(
+          0, Math.min(knoepfe.length - 1, (this.kopfSpalte || 0) + schritt));
+        this.kopfRahmen();
+        return;
+      }
       // In der Reiterleiste blaettert Links/Rechts den Tag, nicht die Zeit.
       if (this.imReiter) { this.tagWaehlen(this.tag + schritt); return; }
       const bloecke = this.bloecke(this.zeile);
@@ -2545,14 +2626,23 @@
       // wieder ins Raster. Hoch tat dort bisher gar nichts - die Leiste
       // waere sonst nur mit dem Finger erreichbar, und am Geraet an der
       // Wand sitzt man drei Meter weit weg mit der Fernbedienung.
+      if (this.imKopf) {
+        if (schritt > 0) this.kopfVerlassen();
+        return;                       // weiter hoch geht es nicht
+      }
       if (this.imReiter) {
         if (schritt > 0) this.reiterVerlassen();
+        else this.kopfBetreten();     // hoch in die Kopfzeile
         return;
       }
       const zeilen = this.zeilen();
       if (!zeilen.length) return;
-      if (schritt < 0 && this.zeile === 0 && this.tage > 1) {
-        this.reiterBetreten();
+      if (schritt < 0 && this.zeile === 0) {
+        // Gibt es nur einen Tag, fehlt die Reiterleiste - dann fuehrt
+        // Hoch aus der obersten Zeile gleich in die Kopfzeile. Sonst
+        // waere der Massstab bei einem einzigen Tag wieder unerreichbar.
+        if (this.tage > 1) this.reiterBetreten();
+        else this.kopfBetreten();
         return;
       }
       const bisher = this.gewaehlt();
@@ -2576,6 +2666,19 @@
 
     /** OK nimmt denselben Weg wie ein Fingertipp - ein Weg, ein Verhalten. */
     bestaetigen() {
+      // In der Kopfzeile loest OK den Knopf aus, auf dem der Rahmen steht.
+      // Der Massstab bleibt danach erreichbar - zwei Stufen hintereinander
+      // sind der Normalfall, und wer nach jedem Druck zurueckfiele, muesste
+      // sich den Weg jedesmal neu hochsuchen. "Schliessen" nimmt das
+      // Fenster ohnehin weg.
+      if (this.imKopf) {
+        const knoepfe = this.kopfKnoepfe();
+        const knopf = knoepfe[this.kopfSpalte || 0];
+        if (knopf) knopf.click();
+        // Nach dem Zoomen wird neu gezeichnet; der Rahmen muss zurueck.
+        if (this.imKopf) this.kopfRahmen();
+        return;
+      }
       // In der Reiterleiste ist der Tag schon beim Hinwandern gewechselt.
       // OK fuehrt dort also zurueck ins Raster, statt nichts zu tun.
       if (this.imReiter) { this.reiterVerlassen(); return; }
@@ -2634,6 +2737,8 @@
       // "Uebermorgen" waere inzwischen ein anderer Tag.
       this.tag = 0;
       this.imReiter = false;
+      this.imKopf = false;
+      this.kopfSpalte = 0;
       $("#guide").classList.add("open");
       $("#guide-liste").innerHTML =
         '<div id="guide-leer">Programm wird geladen\u2026</div>';
@@ -4943,6 +5048,13 @@
         ArrowUp: () => Uebersicht.senkrecht(-1),
         ArrowDown: () => Uebersicht.senkrecht(+1),
         Enter: () => Uebersicht.bestaetigen(),
+        // Der Massstab direkt, ohne den Weg ueber die Kopfzeile. Wer
+        // eine Tastatur am Geraet hat, erwartet Plus und Minus - und
+        // "=" liegt auf einer amerikanischen Tastatur dort, wo hier
+        // das Plus sitzt.
+        "+": () => Uebersicht.massstab(+1),
+        "=": () => Uebersicht.massstab(+1),
+        "-": () => Uebersicht.massstab(-1),
       }[e.key];
       if (wandern) { e.preventDefault(); wandern(); return; }
     }
