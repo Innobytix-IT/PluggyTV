@@ -511,6 +511,28 @@
           <span>Abmelden<span class="sub">diese Fernbedienung trennen</span></span>
         </button>
       </form>
+
+      <!-- DIE BEIDEN SCHWERSTEN STEHEN GANZ UNTEN.
+           Dazugekommen am 22.12.2026 auf Wunsch des Anwenders. Bis dahin
+           gab es keinen Weg, die Box vom Sofa aus abzuschalten - man zog
+           den Stecker oder ging an die Tastatur.
+
+           Beide fragen zurueck, und die Rueckfrage zaehlt nach, was
+           wirklich auf dem Spiel steht: eine laufende Aufnahme, drei
+           vorgemerkte, die naechste um 20:15. Steht nichts an, sagt sie
+           das auch - dann ist das Abschalten harmlos und soll so
+           aussehen. Ein allgemeiner Satz waere nach dem dritten Mal
+           weggeklickt. -->
+      <button class="appact" id="box-neu">
+        <span class="sym">&#8635;</span>
+        <span>Box neu starten<span class="sub">Dauert etwa eine Minute,
+          danach ist sie wieder da</span></span>
+      </button>
+      <button class="appact" id="box-aus">
+        <span class="sym">&#9211;</span>
+        <span>Box herunterfahren<span class="sub">Danach hilft nur noch der
+          Schalter am Ger&auml;t</span></span>
+      </button>
       <div class="sheet-buttons">
         <button class="btn" id="menu-cancel">Schlie&szlig;en</button>
       </div>
@@ -590,6 +612,26 @@
       </div>
       <div class="sheet-buttons">
         <button class="btn" id="stick-cancel">Schlie&szlig;en</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Die Rueckfrage vor dem Abschalten.
+       Kein confirm() des Browsers: Das zeigt auf dem Handy einen
+       nackten Kasten ohne den Satz, um den es hier geht - was gerade
+       ausfaellt. Und es sagt "OK", wo "Abschalten" stehen muss. -->
+  <div id="aus-sheet" class="sheet">
+    <div class="sheet-inner">
+      <h2 id="aus-titel">Box wirklich abschalten?</h2>
+      <p id="aus-frage">M&ouml;chten Sie die Box wirklich vollst&auml;ndig
+        abschalten?</p>
+      <!-- Faellt gerade etwas aus, steht es hier - sonst bleibt der
+           Kasten leer und die Frage allein stehen. -->
+      <div class="aus-warnung" id="aus-warnung" style="display:none"></div>
+      <div class="hint" id="aus-hinweis"></div>
+      <div class="sheet-buttons">
+        <button class="btn" id="aus-abbrechen">Abbrechen</button>
+        <button class="btn btn-danger" id="aus-ja">Abschalten</button>
       </div>
     </div>
   </div>

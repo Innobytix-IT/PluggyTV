@@ -33,6 +33,7 @@ import flask
 from flask_sock import Sock
 
 from . import inputs
+from . import abschalten as abschalten_modul
 from . import apps
 from . import channels
 from . import epg as epg_modul
@@ -735,6 +736,45 @@ def create_app(config: Config,
         if auftrag is None:
             return flask.jsonify(ok=False, error=fehler)
         return flask.jsonify(ok=True, job=auftrag.as_dict())
+
+    @app.get("/api/abschalten")
+    @require_session
+    def api_abschalten_stand():
+        """Was ein Abschalten gerade kosten wuerde - bevor jemand drueckt.
+
+        Die Fernbedienung holt das, wenn die Rueckfrage aufgeht, und
+        setzt den Satz hinein. Ein allgemeiner Hinweis wird nach dem
+        dritten Mal weggeklickt; einer, der "2 Aufnahmen sind
+        vorgemerkt" sagt, nicht.
+        """
+        moeglich, grund = abschalten_modul.moeglich()
+        return flask.jsonify(
+            moeglich=moeglich,
+            grund=grund,
+            **abschalten_modul.was_faellt_aus(
+                RECORDER.status() if RECORDER else None,
+                WECKER.status() if WECKER else None),
+        )
+
+    @app.post("/api/abschalten")
+    @require_origin
+    @require_session
+    def api_abschalten():
+        """Herunterfahren oder neu starten - nur mit ausdruecklicher Zusage.
+
+        "bestaetigt" kommt aus der Rueckfrage und nirgendwo sonst her.
+        Ohne das Flag lehnt abschalten.ausfuehren() ab; die Regel steht
+        dort und nicht hier, damit sie auch gilt, wenn dieser Weg
+        einmal nicht der einzige ist.
+        """
+        daten = flask.request.get_json(silent=True) or {}
+        weg = str(daten.get("weg", ""))
+        ok, meldung = abschalten_modul.ausfuehren(
+            weg, bool(daten.get("bestaetigt")))
+        if ok:
+            log.warning("Abschalten %r ausgeloest von %s", weg,
+                        flask.request.remote_addr)
+        return flask.jsonify(ok=ok, error=meldung)
 
     @app.post("/api/recordings/stop")
     @require_origin

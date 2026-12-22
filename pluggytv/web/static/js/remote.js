@@ -202,6 +202,8 @@
       $("#menu-open").addEventListener("click", () => this.open());
       $("#menu-cancel").addEventListener("click", () => this.close());
       $("#pair-open").addEventListener("click", () => this.kopplung());
+      $("#box-neu").addEventListener("click", () => Abschalten.fragen("neu"));
+      $("#box-aus").addEventListener("click", () => Abschalten.fragen("aus"));
       $("#pair-cancel").addEventListener("click",
         () => $("#pair-sheet").classList.remove("open"));
 
@@ -219,6 +221,114 @@
       // an document; hier wird nur zugeraeumt.
       $("#menu-sheet").addEventListener("click", (e) => {
         if (e.target.closest("[data-hotkey]")) this.close();
+      });
+    },
+  };
+
+  /* --- Die Box abschalten oder neu starten ---------------------------------
+   *
+   * Dazugekommen am 22.12.2026. Zwei Zeilen im Menue, dazwischen eine
+   * Rueckfrage, die NACHZAEHLT, was gerade auf dem Spiel steht.
+   *
+   * Der Anwender hat den Grund genannt: eine ausgeschaltete Box startet
+   * keine geplanten Aufnahmen. Ein allgemeiner Satz dazu wird nach dem
+   * dritten Mal weggeklickt - deshalb holt die Rueckfrage beim Oeffnen
+   * den Stand und setzt ihn hinein. Steht nichts an, bleibt der Kasten
+   * leer und die Frage allein; dann ist das Abschalten harmlos und soll
+   * auch so aussehen.
+   *
+   * Das Flag "bestaetigt" geht erst mit dem zweiten Druck an den Server.
+   * Abgelehnt wird dort, nicht hier - siehe abschalten.ausfuehren().
+   */
+  const Abschalten = {
+    weg: "",
+
+    async fragen(weg) {
+      this.weg = weg;
+      const neu = weg === "neu";
+      $("#aus-titel").textContent =
+        neu ? "Box neu starten?" : "Box wirklich abschalten?";
+      $("#aus-frage").textContent = neu
+        ? "M\u00f6chten Sie die Box neu starten? Sie ist etwa eine Minute weg."
+        : "M\u00f6chten Sie die Box wirklich vollst\u00e4ndig abschalten?";
+      $("#aus-ja").textContent = neu ? "Neu starten" : "Abschalten";
+
+      // Erst leeren: Der Stand vom letzten Mal waere hier eine Luege.
+      const warnung = $("#aus-warnung");
+      warnung.style.display = "none";
+      warnung.textContent = "";
+      $("#aus-hinweis").textContent = "";
+      $("#menu-sheet").classList.remove("open");
+      $("#aus-sheet").classList.add("open");
+
+      let stand;
+      try {
+        const antwort = await fetch("/api/abschalten",
+                                    { credentials: "same-origin" });
+        stand = await antwort.json();
+      } catch (err) {
+        return;                         // ohne Auskunft bleibt die Frage allein
+      }
+      if (!stand.moeglich) {
+        warnung.textContent = stand.grund
+          || "Auf diesem Ger\u00e4t nicht m\u00f6glich";
+        warnung.style.display = "";
+        $("#aus-ja").disabled = true;
+        return;
+      }
+      $("#aus-ja").disabled = false;
+      if (stand.satz) {
+        warnung.textContent = stand.satz + (neu
+          ? " W\u00e4hrend des Neustarts l\u00e4uft davon nichts."
+          : " Eine ausgeschaltete Box startet davon nichts.");
+        warnung.style.display = "";
+      }
+      if (stand.naechstes) {
+        const z = new Date(stand.naechstes);
+        if (!isNaN(z)) {
+          $("#aus-hinweis").textContent = "Das N\u00e4chste w\u00e4re um "
+            + z.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            + " Uhr.";
+        }
+      }
+    },
+
+    schliessen() { $("#aus-sheet").classList.remove("open"); },
+
+    async los() {
+      const knopf = $("#aus-ja");
+      knopf.disabled = true;
+      knopf.textContent = "\u2026";
+      try {
+        const antwort = await fetch("/api/abschalten", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          // Genau hier entsteht die Zusage, und nur hier.
+          body: JSON.stringify({ weg: this.weg, bestaetigt: true }),
+        });
+        const erg = await antwort.json();
+        if (!erg.ok) {
+          knopf.disabled = false;
+          knopf.textContent = this.weg === "neu" ? "Neu starten" : "Abschalten";
+          toast(erg.error || "Ging nicht");
+          return;
+        }
+      } catch (err) {
+        // Die Verbindung bricht beim Abschalten ohnehin ab - das ist
+        // kein Fehler, sondern das erwartete Ende.
+      }
+      this.schliessen();
+      toast(this.weg === "neu"
+        ? "Die Box startet neu \u2013 gleich ist sie wieder da"
+        : "Die Box f\u00e4hrt herunter");
+    },
+
+    init() {
+      $("#aus-abbrechen").addEventListener("click", () => this.schliessen());
+      $("#aus-ja").addEventListener("click", () => this.los());
+      $("#aus-sheet").addEventListener("click", (e) => {
+        if (e.target.id === "aus-sheet") this.schliessen();
       });
     },
   };
@@ -2038,6 +2148,7 @@
   UI.init();
   Apps.init();
   Menu.init();
+  Abschalten.init();
   Stick.init();
   Zeitversetzung.laden();
   Link.connect();

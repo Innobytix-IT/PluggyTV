@@ -706,6 +706,20 @@ body.login {
 }
 .appact.back { border-color: var(--accent); }
 
+/* Was beim Abschalten gerade ausfaellt.
+   Rot gerahmt, nicht rot gefuellt: Es ist eine Auskunft, keine
+   Fehlermeldung - und wenn nichts ansteht, steht hier gar nichts. */
+.aus-warnung {
+  margin: 10px 0 6px;
+  padding: 12px 14px;
+  background: #2b1a1a;
+  border: 1px solid var(--danger);
+  border-radius: 9px;
+  font-size: .9rem;
+  line-height: 1.5;
+  color: #ffb4a8;
+}
+
 
 /* --- Handy verbinden, aus dem Menue heraus -------------------------------
  *
