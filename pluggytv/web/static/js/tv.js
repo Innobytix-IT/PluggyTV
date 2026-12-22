@@ -3925,6 +3925,32 @@
   //: Servers trennt beides sauber.
   const WEGGETIPPT = "pluggytv.kopplung-weg";
 
+  /** Der Einrichtungs-Hotspot auf dem Fernseher.
+   *
+   * Bewusst viel einfacher als die Kopplung daneben: Es gibt nichts zu
+   * holen und nichts abzufragen - der Server schickt alles mit, wenn er
+   * den Hotspot auf- oder zumacht. Die Seite zeigt nur an.
+   */
+  const Hotspot = {
+    anwenden(msg) {
+      const blatt = $("#hotspot");
+      if (!blatt) return;
+      if (!msg || !msg.laeuft) {
+        blatt.classList.remove("open");
+        return;
+      }
+      // Der QR-Code kommt als fertiges SVG vom Server - genauso wie
+      // bei der Kopplung.
+      const feld = $("#hotspot-qr");
+      if (feld) feld.innerHTML = msg.qr_svg || "";
+      const netz = $("#hotspot-ssid");
+      if (netz) netz.textContent = msg.ssid || "";
+      const wort = $("#hotspot-passwort");
+      if (wort) wort.textContent = msg.passwort || "";
+      blatt.classList.add("open");
+    },
+  };
+
   const Kopplung = {
     offen: false,
     start: 0,                // Kennung des laufenden Servers
@@ -4600,6 +4626,7 @@
            Der BEFEHL heisst "ruhe" und muss weiter unten bei
            actions[msg.t] ankommen - haetten beide denselben Namen,
            faengt diese Zeile den Befehl ab und der Knopf ist tot. */
+        else if (msg.t === "hotspot") Hotspot.anwenden(msg);
         else if (msg.t === "ruhe-stand") ruheAnwenden(msg.on);
         /* Der Vorhalt ist gestorben, das Bild laeuft weiter.
          *

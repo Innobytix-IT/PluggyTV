@@ -2721,6 +2721,72 @@ def create_app(config: Config,
 
     threading.Thread(target=ruhewache, name="ruhewache", daemon=True).start()
 
+    # --- Die Hotspotwache --------------------------------------------------
+    #
+    # Steht kein WLAN, macht die Box selbst einen auf und zeigt den
+    # QR-Code dafuer; kommt das WLAN zurueck, geht er wieder zu. Der
+    # Anwender am 22.12.2026: "solange die box nicht mit einem w-lan
+    # verbunden ist, sollte sie selbst einen hotspot oeffnen ... sobald
+    # die box mit wlan verbunden ist, kann sie den hotspot wieder
+    # abschalten bis sie die verbindung zum w-lan wieder verliert."
+    #
+    # Entschieden wird in wlan.Hotspotwache - hier steht nur, wie oft
+    # gefragt wird und was mit der Antwort geschieht.
+    # Oertlich importiert wie bei den /api/wlan-Routen: Das Modul ruft
+    # beim Laden nichts auf, aber es gehoert zu den Teilen, die nur auf
+    # Linux etwas tun - und ein Import oben waere eine Abhaengigkeit
+    # mehr fuer jeden, der server.py liest.
+    from . import wlan as wlan_modul
+
+    HOTSPOT_TAKT = 20.0
+    hotspotwache_zustand = wlan_modul.Hotspotwache()
+
+    def hotspotwache():
+        # Beim allerersten Durchgang nicht sofort zuschlagen: Beim
+        # Hochfahren braucht NetworkManager ein paar Sekunden, bis er
+        # eine gespeicherte Verbindung aufgebaut hat. Ohne diese Pause
+        # saehe die Wache ein "kein WLAN", das gar keines ist.
+        if HOTSPOT_TAKT > 0:
+            time.sleep(HOTSPOT_TAKT)
+        while True:
+            try:
+                stand = wlan_modul.status()
+                offen = wlan_modul.hotspot_laeuft()
+                tun, grund = hotspotwache_zustand.beurteilen(
+                    bool(stand.get("verbunden")), offen, time.time())
+
+                if tun == "auf":
+                    log.info("Hotspotwache: Hotspot wird geöffnet (%s)", grund)
+                    ok, fehler = wlan_modul.hotspot_auf()
+                    if not ok:
+                        log.warning("Hotspotwache: %s", fehler)
+                    else:
+                        from .pairing import qr_svg
+
+                        zugang = wlan_modul.hotspot_zugang()
+                        # Das SVG baut der Server, nicht wlan.py: Dort
+                        # haette das Modul eine Abhaengigkeit auf
+                        # pairing, nur um ein Bild zu zeichnen.
+                        zugang["qr_svg"] = qr_svg(zugang["qr"])
+                        tv.broadcast({"t": "hotspot", **zugang})
+                elif tun == "zu":
+                    log.info("Hotspotwache: Hotspot wird geschlossen (%s)",
+                             grund)
+                    ok, fehler = wlan_modul.hotspot_zu()
+                    if not ok:
+                        log.warning("Hotspotwache: %s", fehler)
+                    else:
+                        tv.broadcast({"t": "hotspot", "laeuft": False})
+            except Exception as exc:                 # noqa: BLE001
+                # Eine Wache, die an einem Einzelfall stirbt, ist
+                # schlimmer als gar keine: Danach geht der Hotspot nie
+                # wieder auf, und niemand merkt es.
+                log.warning("Hotspotwache: %s", exc)
+            time.sleep(HOTSPOT_TAKT)
+
+    threading.Thread(target=hotspotwache, name="hotspotwache",
+                     daemon=True).start()
+
     # Erst hier starten: die Wache greift auf _liste_geaendert zu, und
     # das ist weiter unten definiert. Die erste Pruefung kaeme zwar erst
     # nach fuenf Minuten, aber auf diese Reihenfolge will ich mich nicht

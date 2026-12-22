@@ -230,6 +230,46 @@
        Traegt die Klasse "sheet", damit Escape und die Regeln fuers Oeffnen
        dieselben sind wie bei den uebrigen Dialogen; die Anordnung wird in
        tv.css ueberschrieben, weil das hier aus drei Metern gelesen wird. -->
+  <!-- Der Einrichtungs-Hotspot.
+       Erscheint, wenn die Box in keinem WLAN haengt, und verschwindet,
+       sobald eines steht. Der Anwender am 22.12.2026: "solange die box
+       nicht mit einem w-lan verbunden ist, sollte sie selbst einen
+       hotspot oeffnen und den QR-Code anzeigen mit dem man das handy
+       mit diesem hotspot verbinden kann."
+
+       Der QR-Code traegt hier KEINE Adresse, sondern eine
+       Netz-Einladung (WIFI:S:...;T:WPA;P:...;;) - das Handy verbindet
+       sich damit direkt mit der Box, ohne dass jemand ein Kennwort
+       abtippt. Wer doch tippen muss, findet es darunter. -->
+  <div id="hotspot" class="sheet">
+    <div class="pair-inner">
+      <h1>Diese Box ist noch in keinem WLAN</h1>
+
+      <div class="pair-body">
+        <div id="hotspot-qr"></div>
+
+        <ol class="pair-schritte">
+          <li>
+            <span>Mit dem Handy diesen QR-Code scannen &ndash; oder im
+              WLAN-Men&uuml; das Netz suchen:</span>
+            <div class="pair-adr" id="hotspot-ssid">&hellip;</div>
+            <div class="pair-name">Kennwort:
+              <b id="hotspot-passwort">&hellip;</b></div>
+          </li>
+          <li>
+            <span>Dann im Browser &ouml;ffnen:</span>
+            <div class="pair-adr">http://10.42.0.1:5000/</div>
+          </li>
+          <li>
+            <span>Dort unter <b>Optionen &rarr; Netzwerk</b> das richtige
+              WLAN ausw&auml;hlen. Danach verschwindet diese Seite von
+              selbst.</span>
+          </li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
   <div id="pair" class="sheet">
     <div class="pair-inner">
       <button id="pair-zu" title="Schlie&szlig;en">&times;</button>

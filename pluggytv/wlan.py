@@ -521,6 +521,90 @@ def _uebrige_schnittstellen_weg() -> None:
     return
 
 
+#: Wie lange ohne WLAN vergehen darf, bevor der Hotspot aufgeht.
+#:
+#: NICHT GERATEN, SONDERN ABGELEITET
+#:
+#: NetworkManager versucht von selbst, eine verlorene Verbindung
+#: wiederherzustellen. Ein Router, der neu startet, ist nach rund
+#: einer Minute zurueck; ein Funkloch beim Staubsaugen dauert
+#: Sekunden. Drei Minuten liegen darueber und weit unter dem, was
+#: jemanden vor dem Fernseher stoeren wuerde - er merkt vom Hotspot
+#: ohnehin nichts, solange er nicht danach sucht.
+#:
+#: Zu kurz waere teurer als zu lang: Ein Hotspot, der bei jedem
+#: Aussetzer aufgeht, taucht in der Netzwerkliste der halben
+#: Nachbarschaft auf.
+FRIST_OHNE_WLAN = 180.0
+
+
+class Hotspotwache:
+    """Entscheidet, wann der Einrichtungs-Hotspot auf- und zugeht.
+
+    DAS GEWUENSCHTE VERHALTEN
+
+    Der Anwender am 22.12.2026: *"solange die box nicht mit einem
+    w-lan verbunden ist, sollte sie selbst einen hotspot oeffnen"* und
+    *"sobald die box mit wlan verbunden ist, kann sie den hotspot
+    wieder abschalten bis sie die verbindung zum w-lan wieder
+    verliert."*
+
+    Also ein Zustand, kein Einrichtungsschritt - und er gilt dauerhaft,
+    nicht nur beim ersten Start.
+
+    WARUM DIE ENTSCHEIDUNG HIER STEHT UND NICHT IM THREAD
+
+    Eine Wache mit eigenem Takt laesst sich schlecht pruefen: Man
+    muesste echte Zeit vergehen lassen oder Threads anhalten.
+    ``beurteilen()`` bekommt Zustand und Uhrzeit uebergeben und gibt
+    zurueck, was zu tun ist - damit sind alle Faelle in Millisekunden
+    durchgespielt. Der Thread im Server tut danach nur noch, was hier
+    entschieden wurde.
+    """
+
+    def __init__(self, frist: float = FRIST_OHNE_WLAN):
+        self.frist = frist
+        #: Wann das WLAN zuletzt gestanden hat. None = noch nie.
+        self.zuletzt_verbunden: float | None = None
+        #: Seit wann es weg ist. None = es steht gerade.
+        self.weg_seit: float | None = None
+
+    def beurteilen(self, verbunden: bool, hotspot_offen: bool,
+                   jetzt: float) -> tuple[str, str]:
+        """Was jetzt zu tun ist.
+
+        Gibt (Handlung, Begruendung) zurueck; Handlung ist "auf",
+        "zu" oder "" fuer nichts.
+        """
+        if verbunden:
+            self.zuletzt_verbunden = jetzt
+            self.weg_seit = None
+            if hotspot_offen:
+                return "zu", "WLAN steht wieder"
+            return "", ""
+
+        # Ab hier: kein WLAN.
+        if self.weg_seit is None:
+            self.weg_seit = jetzt
+
+        if hotspot_offen:
+            return "", "läuft schon"
+
+        # NOCH NIE VERBUNDEN: sofort, ohne Frist.
+        #
+        # Eine frisch ausgelieferte Box hat kein Netz, auf das sie
+        # warten koennte. Drei Minuten Schwarz vor dem ersten
+        # QR-Code waeren drei Minuten, in denen der Anwender denkt,
+        # das Geraet sei kaputt.
+        if self.zuletzt_verbunden is None:
+            return "auf", "noch nie verbunden"
+
+        offen_seit = jetzt - self.weg_seit
+        if offen_seit >= self.frist:
+            return "auf", f"seit {int(offen_seit)} s kein WLAN"
+        return "", f"wartet noch {int(self.frist - offen_seit)} s"
+
+
 def status() -> dict:
     """Woran haengt die Box gerade?"""
     dev = geraet()
