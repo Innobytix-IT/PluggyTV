@@ -2833,6 +2833,51 @@ Gruppe audio, und die laufende Sitzung hat sie auch (Groups: 24 29 44
 ...). Die Geraete unter /dev/snd gehoeren root:audio mit rw fuer die
 Gruppe.
 
+### Nachgemessen am 23.12.2026: zwei Ursachen, nicht eine
+
+**Erstens** scheiterte PulseAudio am selben Fehler wie Chrome:
+
+```
+Failed to create secure directory (/home/pluggy/.config/pulse):
+  Keine Berechtigung
+pulseaudio.service: Start request repeated too quickly.
+```
+
+`.config` gehoerte root - derselbe `install -D`-Fallstrick. Nach dem
+Geradeziehen und einem `reset-failed` laeuft der Dienst. **Die
+Korrektur in einrichten.sh deckt beide Symptome ab**, den schwarzen
+Bildschirm und den fehlenden Ton.
+
+**Zweitens** reicht das nicht, denn PulseAudio bietet den richtigen
+Ausgang gar nicht an:
+
+```
+ELD der Tonkarte:   eld#2.3  monitor_present 1, name "AAA"
+                    alle anderen Pins leer
+
+PulseAudio-Ports:   hdmi-output-1  (nicht verfuegbar)
+                    hdmi-output-2  (nicht verfuegbar)
+                    hdmi-output-0  FEHLT
+
+Profile:            output:hdmi-stereo-extra1   (ALSA-Geraet 7)
+                    output:hdmi-stereo-extra2   (ALSA-Geraet 8)
+                    output:hdmi-stereo          FEHLT (Geraet 3)
+```
+
+Der Fernseher haengt an Pin 2.3, also ALSA-Geraet 3 - und genau
+dafuer bietet PulseAudio weder Port noch Profil an. Beide
+angebotenen Profile liefern zwar eine Senke, aber keine, an der
+etwas angeschlossen ist.
+
+Zu klaeren: ob `hdmi-output-0` durch ein spaeteres Erkennen
+dazukommt (Fernseher aus/ein), ob die Karte mit
+`options snd-hda-intel ...` anders aufgezaehlt werden muss, oder ob
+der Weg ueber ALSA direkt fuehrt statt ueber PulseAudio.
+
+`pluggytv-start.sh` sucht heute nach `hdmi` im Namen einer Senke.
+Auf dieser Box faende es `hdmi-stereo-extra1` - und waere damit auf
+dem falschen Ausgang. Die Suche muss also pruefen, ob an der Senke
+wirklich etwas haengt, nicht nur wie sie heisst.
 Die HDMI-Senke heisst auf Intel anders als auf AMD - pluggytv-start.sh
 sucht nach `hdmi` im Namen, aber ohne laufenden PulseAudio-Server gibt
 es gar keine Senke zu durchsuchen. Zu klaeren ist deshalb zuerst,
