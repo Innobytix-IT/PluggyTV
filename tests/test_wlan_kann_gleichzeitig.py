@@ -220,6 +220,75 @@ def main():
     finally:
         wlan.geraet = echt_geraet                           # type: ignore
 
+    print("--- Die bereitliegende Schnittstelle wird benutzt ---")
+
+    # Am 22.12.2026 am Geraet gesehen: hotspot_auf() sprang gleich
+    # zum Anlegen, das scheiterte als pluggy ("Operation not
+    # permitted") - und der Code nahm den Umschaltweg, OBWOHL die
+    # Schnittstelle bereitlag und nur haette benutzt werden muessen.
+    echt_iw2 = wlan._iw
+    echt_geraet3 = wlan.geraet
+    angelegt = []
+
+    def zwei_da(*args):
+        if args and args[0] == "dev" and len(args) == 1:
+            return 0, ("Interface wlx8c772b020a4f\n\ttype managed\n"
+                       "Interface wlx86772b020a4f\n\ttype managed\n")
+        if args and args[0] == "dev" and "add" in args:
+            angelegt.append(args)        # darf NICHT vorkommen
+            return 1, ""
+        return 0, BOX
+
+    wlan._iw = zwei_da                                      # type: ignore
+    wlan.geraet = lambda: "wlx8c772b020a4f"                 # type: ignore
+    try:
+        name, fehler = wlan._zweite_schnittstelle("wlx8c772b020a4f")
+        pruefe("die bereitliegende wird gefunden",
+               name == "wlx86772b020a4f", repr(name))
+        pruefe("  und KEINE neue angelegt", not angelegt,
+               "interface add wurde trotzdem gerufen")
+    finally:
+        wlan._iw = echt_iw2                                 # type: ignore
+        wlan.geraet = echt_geraet3                          # type: ignore
+
+    print("--- hotspot_zu() raeumt sie NICHT weg ---")
+
+    # Seit sie beim Hochfahren bereitliegt, waere Entfernen falsch:
+    # Beim naechsten Mal waere sie weg, und pluggy darf keine neue
+    # anlegen.
+    quelle0 = (WURZEL / "pluggytv" / "wlan.py").read_text(encoding="utf-8")
+    abschnitt = quelle0[quelle0.index("def _uebrige_schnittstellen_weg"):]
+    abschnitt = abschnitt[:abschnitt.index("\ndef ", 10)] \
+        if "\ndef " in abschnitt[10:] else abschnitt
+    pruefe("entfernt nichts mehr",
+           "_schnittstelle_weg(name)" not in abschnitt,
+           "die Schnittstelle wird noch entfernt")
+
+    print("--- Das Startskript entscheidet wie der Code ---")
+
+    # Beide lesen dieselbe iw-Zeile, und beide muessen "in DERSELBEN
+    # Klammer" meinen. Ein erstes Shell-Muster war zu lasch und traf
+    # genau die Zeile, die das Gegenteil aussagt.
+    start = (WURZEL / "box" / "pluggytv-ap-schnittstelle.sh").read_text(
+        encoding="utf-8")
+    pruefe("das Skript gibt es", len(start) > 500)
+    pruefe("  es prueft mit [^}] auf dieselbe Klammer",
+           "[^}]*managed[^}]" in start,
+           "ein lascheres Muster trifft auch die richtige Zeile")
+    pruefe("  es sucht das Geraet an der IP-Adresse",
+           "ip -4 -o addr show" in start,
+           "sonst haelt es die Zweitschnittstelle fuer das Hauptgeraet")
+    pruefe("  und es endet immer mit 0",
+           start.count("exit 0") >= 4,
+           "eine Box ohne passendes Funkgeraet soll nicht als defekt gelten")
+
+    unit = (WURZEL / "box"
+            / "pluggytv-ap-schnittstelle.service").read_text(encoding="utf-8")
+    pruefe("die Unit laeuft vor NetworkManager",
+           "Before=NetworkManager.service" in unit)
+    pruefe("  und nur einmal", "Type=oneshot" in unit
+           and "RemainAfterExit=yes" in unit)
+
     print("--- Der Fehler, der am Geraet auffiel ---")
 
     # iw liegt auf Debian in /sbin und /usr/sbin - beide stehen NICHT

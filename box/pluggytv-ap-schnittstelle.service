@@ -1,0 +1,26 @@
+# Legt beim Hochfahren die zweite WLAN-Schnittstelle an.
+#
+# Nach /etc/systemd/system/pluggytv-ap-schnittstelle.service kopieren,
+# dann "systemctl enable pluggytv-ap-schnittstelle".
+#
+# Warum vor NetworkManager: Der soll die Schnittstelle schon beim
+# Hochfahren sehen. Kommt sie spaeter, muss man sie ihm von Hand
+# unterschieben (nmcli device set ... managed yes).
+[Unit]
+Description=Zweite WLAN-Schnittstelle fuer den PluggyTV-Einrichtungshotspot
+Documentation=file:///home/pluggy/pluggytv/box/README.md
+After=sys-subsystem-net-devices-wlan.device network-pre.target
+Before=NetworkManager.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/pluggytv-ap-schnittstelle
+# Das Skript beendet sich mit 0, auch wenn es nichts tun kann - eine
+# Box ohne passendes Funkgeraet soll deswegen nicht als defekt gelten.
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

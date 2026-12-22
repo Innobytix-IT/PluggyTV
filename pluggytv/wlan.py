@@ -386,10 +386,26 @@ def _zweite_schnittstelle(dev: str) -> tuple[str, str]:
     Deshalb wird nicht geraten, sondern verglichen: Was nach dem
     Anlegen neu in der Liste steht, ist sie.
     """
+    # ERST NACHSEHEN, OB SCHON EINE DALIEGT.
+    #
+    # pluggytv-ap-schnittstelle.service legt sie beim Hochfahren als
+    # root an, weil pluggy das nicht darf ("Operation not permitted").
+    # Ein erster Anlauf sprang gleich zum Anlegen - das scheiterte
+    # dann als pluggy, und der Code nahm den Umschaltweg, OBWOHL die
+    # Schnittstelle bereitlag und nur hätte benutzt werden müssen.
+    # Am 22.12.2026 am Gerät gesehen.
+    frei = [n for n in _funkschnittstellen()
+            if n != dev and not n.startswith("p2p-")]
+    if frei:
+        name = sorted(frei)[0]
+        log.info("Bereitliegende Zweitschnittstelle benutzt: %s", name)
+        return name, ""
+
     vorher = _funkschnittstellen()
     code, _ = _iw("dev", dev, "interface", "add", "ap0", "type", "__ap")
     if code != 0:
-        return "", "Zweite Schnittstelle ließ sich nicht anlegen"
+        return "", ("Zweite Schnittstelle ließ sich nicht anlegen "
+                    "(läuft pluggytv-ap-schnittstelle.service?)")
     nachher = _funkschnittstellen()
     neu = nachher - vorher
     if not neu:
@@ -495,11 +511,14 @@ def _uebrige_schnittstellen_weg() -> None:
     Ausschlussverfahren geraeumt: alles, was nicht das eigentliche
     Funkgeraet ist.
     """
-    dev = geraet()
-    for name in _funkschnittstellen():
-        if name != dev and not name.startswith("p2p-"):
-            log.info("Zweitschnittstelle %s entfernt", name)
-            _schnittstelle_weg(name)
+    # NICHT MEHR ENTFERNEN, NUR NOCH FREIGEBEN.
+    #
+    # Solange hotspot_auf() die Schnittstelle selbst anlegte, musste
+    # hotspot_zu() sie auch abraeumen. Seit sie beim Hochfahren
+    # bereitliegt, waere das falsch: Beim naechsten Mal waere sie weg
+    # und pluggy duerfte keine neue anlegen. Die Verbindung wird
+    # beendet, die Schnittstelle bleibt.
+    return
 
 
 def status() -> dict:

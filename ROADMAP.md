@@ -2616,26 +2616,73 @@ Schnittstellenliste vor und nach dem Anlegen, statt den gewünschten
 Namen zu verwenden. Dieselbe Falle beim Aufräumen: Eine Schnittstelle
 blieb stehen, weil sie unter `ap0` gesucht wurde.
 
-#### Was noch fehlt: ein Recht
+#### Gelöst: die Schnittstelle liegt beim Start bereit
 
-Beide Wege sind gebaut, und die Fallunterscheidung greift. Nur:
+Am 22.12.2026 gebaut und am Gerät bewiesen. `pluggy` darf keine
+Netzschnittstelle anlegen — also legt sie jemand anders an, einmal
+beim Hochfahren:
+
+* `box/pluggytv-ap-schnittstelle.sh` → `/usr/local/bin/`
+* `box/pluggytv-ap-schnittstelle.service` → `systemctl enable`
+
+Von drei möglichen Wegen der sparsamste: Eine `sudo`-Regel hätte
+`pluggy` ein Recht gegeben, das er nur einmal braucht;
+`CAP_NET_ADMIN` auf `iw` hätte es **jedem** Aufrufer gegeben. So
+liegt die Schnittstelle einfach da und kostet nichts, solange kein
+Hotspot auf ihr läuft.
+
+**Der Beweis, am laufenden Gerät:**
 
 ```
-pluggy: iw dev … interface add  ->  Operation not permitted (-1)
-root:   dasselbe                ->  angelegt als wlx86772b020a4f
+WLAN  wlx8c772b020a4f   MyHome                 192.168.152.43   Kanal 60 (5 GHz)
+AP    wlx86772b020a4f   pluggytv-einrichtung   10.42.0.1        Kanal  1 (2,4 GHz)
+
+Heimnetz erreichbar: JA        Hotspot funkt: 1
 ```
 
-`pluggy` darf keine Schnittstelle anlegen. Der Code fällt deshalb
-heute auf den Umschaltweg zurück — richtig gehandelt, aber nicht der
-gewünschte Weg. Drei Möglichkeiten, noch nicht entschieden:
+Zwei Bänder, zwei Kanäle, beide gleichzeitig. Kein Blindflug.
 
-* eine `sudo`-Regel für genau diesen einen Befehl,
-* `CAP_NET_ADMIN` auf das `iw`-Programm — **nein**, das gälte für
-  jeden Aufrufer,
-* die zweite Schnittstelle **beim Systemstart** anlegen, als root in
-  `pluggytv-start.sh`, und liegen lassen. Sie kostet nichts, solange
-  kein Hotspot darauf läuft, und `pluggy` braucht kein neues Recht.
-  Das ist der Favorit.
+**Drei Fehler lagen auf dem Weg dorthin, und jeder davon wäre ohne
+das Gerät unentdeckt geblieben:**
+
+1. **`hotspot_auf()` suchte die bereitliegende Schnittstelle nicht**,
+   sondern wollte gleich eine neue anlegen. Das scheitert als
+   `pluggy`, und der Code nahm den Umschaltweg — obwohl die fertige
+   Schnittstelle danebenlag.
+2. **Das Shell-Muster im Startskript war zu lasch.**
+   `*'#{ managed'*'AP'*'} <='*` trifft auch
+   `#{ managed, mesh point } <= 1, #{ AP } <= 1` — also genau die
+   Zeile, die das Gegenteil aussagt. Der Trockenlauf meldete
+   prompt „kann nicht gleichzeitig" auf einem Gerät, das es kann.
+   Jetzt `grep -E '#\{[^}]*managed[^}]*\bAP\b[^}]*\}'`: keine
+   Klammer dazwischen.
+3. **Das Skript hielt die Zweitschnittstelle für das Hauptgerät.**
+   Es nahm die erste aus `/sys/class/net/*/wireless`, und
+   `wlx86772b020a4f` kommt alphabetisch vor `wlx8c772b020a4f`.
+   Jetzt entscheidet die IP-Adresse: Was eine trägt, ist das
+   Hauptgerät.
+
+Und eine Folgeänderung: `hotspot_zu()` **entfernt die Schnittstelle
+nicht mehr**. Solange `hotspot_auf()` sie selbst anlegte, musste sie
+auch wieder weg; seit sie beim Hochfahren bereitliegt, wäre das
+falsch — beim nächsten Mal wäre sie fort, und `pluggy` dürfte keine
+neue anlegen.
+
+#### Was davon noch fehlt
+
+Gebaut sind: die Erkennung, beide Wege zum Hotspot, das Öffnen und
+Schließen, der QR-Text und die Schnittstelle beim Start. Was fehlt,
+ist das **Verhalten drumherum** — der Zustand, den der Anwender
+beschrieben hat:
+
+* Wer macht den Hotspot auf, wenn beim Hochfahren kein WLAN steht?
+  Heute ruft ihn niemand von selbst.
+* Nach welcher Frist? Ein Zwei-Sekunden-Aussetzer darf ihn nicht
+  auslösen. Die Zahl ist zu messen, nicht zu raten.
+* Wo erscheint der QR-Code auf der Portalseite, und wie geht er
+  wieder weg?
+* Und der Rückweg: Hat jemand ein falsches Kennwort eingetippt, muss
+  der Hotspot von selbst wiederkommen.
 
 Für den Hotspot selbst fehlte eine polkit-Aktion; sie steht jetzt in
 `box/50-pluggytv-wlan.rules`, die damit auch erstmals im Repository
