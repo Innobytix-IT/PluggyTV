@@ -2544,6 +2544,40 @@ Das gilt für **diesen** Stick (`wlx8c772b020a4f`, `phy0`). Bei einer
 Box mit anderem Funkgerät ist dieselbe Zeile zu lesen, bevor man sich
 darauf verlässt — manche Treiber erlauben nur eines von beidem.
 
+#### Beide Fälle bedienen, nicht einen voraussetzen
+
+Der Anwender am 22.12.2026:
+
+> „dann soll die box einfach beides können; Für Wlan-sticks und karten
+> die nur einen Kanal gleichzeitig öffnen können soll die box mit
+> kurzem blindflug selbst umschalten, und für Wlan sticks und karten
+> die zwei Kanäle gleichzeitig können (Hotspot und w-lan verbindung)
+> soll die box das für die dauer der Einrichtung beides öffnen."
+
+Das ist die richtige Antwort auf eine Produktfrage: Eine Box, die nur
+mit einem bestimmten Stick funktioniert, ist eine Box mit einem
+Ersatzteilproblem. Die Fallunterscheidung trifft die Box **selbst**,
+beim Start, aus derselben Zeile, die oben gemessen ist:
+
+| was `iw phy` hergibt | was die Box tut |
+|---|---|
+| `managed` **und** `AP` gleichzeitig | beides offen, solange die Einrichtung läuft. Kein Blindflug, das Handy bleibt die ganze Zeit am Hotspot. |
+| nur eines von beidem | umschalten: Hotspot zu, Netz suchen und verbinden, bei Misserfolg Hotspot wieder auf. Das Handy verliert dabei kurz die Verbindung. |
+
+Im zweiten Fall muss die Oberfläche das **ansagen**, bevor sie
+umschaltet — „Die Verbindung bricht jetzt für einen Moment ab, das ist
+normal" —, sonst sieht es aus wie ein Absturz, und der Testnutzer
+drückt irgendetwas. Und sie braucht einen Rückweg: Klappt das WLAN
+nicht, muss der Hotspot von selbst wiederkommen, sonst ist die Box
+nach einem Tippfehler im Kennwort nur noch am Fernseher erreichbar.
+
+**Wie lang der Blindflug dauert, ist nicht gemessen.** Es ließe sich
+nicht gefahrlos tun: Die Prototyp-Box hängt ausschließlich per WLAN
+(`enp1s0` hat `carrier=0`, die Bridge `vmbr0` trägt zwar eine Adresse,
+antwortet aber nicht). Ein Hotspot-Versuch von außen wäre ein Flug
+ohne Rückweg — danach wäre die Box nur noch am Fernseher bedienbar.
+Gemessen wird das, wenn ein Kabel steckt.
+
 #### Wo die Fallen liegen
 
 * **Kurze Aussetzer.** Ein WLAN, das zwei Sekunden weg ist, darf nicht

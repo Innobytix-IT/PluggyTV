@@ -28,6 +28,8 @@ Beides steht in box/README.md beschrieben.
 from __future__ import annotations
 
 import logging
+import os
+import re
 import shutil
 import subprocess
 
@@ -101,6 +103,165 @@ def geraet() -> str:
         if len(felder) >= 2 and felder[1] == "wifi" and not felder[0].startswith("p2p-"):
             return felder[0]
     return ""
+
+
+def _iw(*args: str) -> tuple[int, str]:
+    """iw aufrufen und Rueckgabe samt Ausgabe liefern.
+
+    Getrennt von _nmcli, weil es eine andere Frage beantwortet:
+    nmcli sagt, woran die Box haengt, iw sagt, was das Funkgeraet
+    ueberhaupt KANN. Das steht in keiner nmcli-Ausgabe.
+    """
+    # AUCH IN /sbin SUCHEN.
+    #
+    # Am 22.12.2026 auf der Box: iw liegt in /sbin und /usr/sbin, und
+    # beides steht NICHT im PATH von pluggy - der hat nur
+    # /usr/local/bin:/usr/bin:/bin und die Spieleordner. Ausfuehren
+    # darf er es (rwxr-xr-x), nur finden nicht. shutil.which("iw")
+    # gab deshalb nichts zurueck, und die Erkennung meldete "phy
+    # nicht gefunden" statt "iw ist nicht installiert" - eine
+    # Fehlersuche in die voellig falsche Richtung.
+    werkzeug = shutil.which("iw")
+    for ort in ("/usr/sbin/iw", "/sbin/iw"):
+        if werkzeug:
+            break
+        if os.access(ort, os.X_OK):
+            werkzeug = ort
+    if not werkzeug:
+        return 127, ""
+    try:
+        lauf = subprocess.run([werkzeug, *args], capture_output=True,
+                              text=True, timeout=FRIST_KURZ)
+    except (OSError, subprocess.SubprocessError) as exc:
+        log.debug("iw %s gescheitert: %s", " ".join(args), exc)
+        return 1, ""
+    return lauf.returncode, lauf.stdout
+
+
+def kann_gleichzeitig(phy: str | None = None) -> dict:
+    """Kann dieses Funkgeraet Hotspot UND Netzverbindung zugleich?
+
+    DIE FRAGE DAHINTER
+
+    Der Anwender am 22.12.2026: Die Box soll beides koennen - bei
+    Geraeten, die zwei Kanaele gleichzeitig halten, waehrend der
+    Einrichtung Hotspot UND WLAN offen; bei den anderen umschalten,
+    mit kurzem Blindflug. Welcher Fall vorliegt, muss die Box selbst
+    herausfinden, sonst laeuft sie nur mit einem bestimmten Stick.
+
+    WO ES STEHT
+
+    ``iw phy <phy> info`` nennt unter "valid interface combinations",
+    welche Betriebsarten zusammen laufen duerfen. Auf dem Stick der
+    Prototyp-Box (gemessen am 22.12.2026):
+
+        valid interface combinations:
+           * #{ managed, mesh point } <= 1, #{ AP } <= 1,
+             #{ P2P-client, P2P-GO } <= 1, #{ P2P-device } <= 1,
+             total <= 4, #channels <= 3
+
+    ``managed`` und ``AP`` stehen in GETRENNTEN Gruppen derselben
+    Zeile - beide gleichzeitig erlaubt. Stuenden sie in einer Gruppe
+    (``#{ managed, AP } <= 1``), waere nur eines von beidem moeglich.
+    Genau daran wird unterschieden.
+
+    ``#channels`` zaehlt mit: Ein Geraet, das beides nur auf DEMSELBEN
+    Kanal kann, taugt nicht fuer die Einrichtung - der Hotspot muesste
+    dem WLAN auf dessen Kanal folgen, und beim Wechsel reisst er ab.
+
+    Liefert ein Woerterbuch; ``gleichzeitig`` ist der Befund, der
+    Rest ist da, damit man ihn nachvollziehen kann, ohne sich auf das
+    Wort verlassen zu muessen.
+    """
+    if phy is None:
+        dev = geraet()
+        if not dev:
+            return {"gleichzeitig": False, "grund": "kein Funkgeraet",
+                    "phy": "", "kanaele": 0, "zeile": ""}
+        code, aus = _iw("dev", dev, "info")
+        # Den Rueckgabewert PRUEFEN, nicht nur die Ausgabe durchsuchen.
+        # Ohne diese Zeile meldete ein fehlendes iw "phy nicht
+        # gefunden" - richtig im Ergebnis, irrefuehrend im Grund.
+        if code == 127:
+            return {"gleichzeitig": False,
+                    "grund": "iw ist nicht installiert",
+                    "phy": "", "kanaele": 0, "zeile": ""}
+        if code != 0:
+            return {"gleichzeitig": False,
+                    "grund": f"iw dev {dev} info scheiterte",
+                    "phy": "", "kanaele": 0, "zeile": ""}
+        phy = ""
+        for zeile in aus.splitlines():
+            # "\twiphy 0" - die Nummer steht am Ende. Am 22.12.2026
+            # an der echten Ausgabe der Box abgenommen.
+            if zeile.strip().startswith("wiphy "):
+                phy = "phy" + zeile.split()[-1]
+                break
+        if not phy:
+            return {"gleichzeitig": False,
+                    "grund": f"keine phy-Nummer fuer {dev}",
+                    "phy": "", "kanaele": 0, "zeile": ""}
+
+    code, aus = _iw("phy", phy, "info")
+    if code == 127:
+        return {"gleichzeitig": False, "grund": "iw ist nicht installiert",
+                "phy": phy, "kanaele": 0, "zeile": ""}
+    if code != 0:
+        return {"gleichzeitig": False, "grund": f"iw phy {phy} info scheiterte",
+                "phy": phy, "kanaele": 0, "zeile": ""}
+
+    # Die Kombinationszeilen einsammeln. Sie koennen umbrochen sein,
+    # deshalb wird bis zur naechsten Ueberschrift gelesen.
+    zeilen, sammeln = [], False
+    for roh in aus.splitlines():
+        if "valid interface combinations" in roh:
+            sammeln = True
+            continue
+        if sammeln:
+            # Eine neue Ueberschrift beginnt auf niedrigerer Einrueckung
+            # und ohne fuehrenden Stern oder Klammer.
+            blank = roh[:len(roh) - len(roh.lstrip())]
+            if roh.strip() and not roh.lstrip().startswith(("*", "#")) \
+                    and len(blank) <= 1:
+                break
+            zeilen.append(roh.strip())
+
+    text = " ".join(z for z in zeilen if z)
+    if not text:
+        return {"gleichzeitig": False,
+                "grund": "keine Kombinationen angegeben",
+                "phy": phy, "kanaele": 0, "zeile": ""}
+
+    # Jede Gruppe sieht aus wie "#{ managed, mesh point } <= 1".
+    gruppen = re.findall(r"#\{([^}]*)\}", text)
+    hat_managed = any("managed" in g for g in gruppen)
+    # AP/VLAN ist kein eigener AP-Betrieb - es haengt an einem AP.
+    hat_ap = any(re.search(r"\bAP\b(?!/VLAN)", g) for g in gruppen)
+    # Stehen sie in DERSELBEN Gruppe, schliessen sie sich aus.
+    zusammen = any("managed" in g and re.search(r"\bAP\b(?!/VLAN)", g)
+                   for g in gruppen)
+
+    kanal_angabe = re.search(r"#channels\s*<=\s*(\d+)", text)
+    kanaele = int(kanal_angabe.group(1)) if kanal_angabe else 1
+
+    if not hat_ap:
+        grund = "Geraet kann keinen Hotspot (kein AP-Betrieb)"
+        ok = False
+    elif not hat_managed:
+        grund = "Geraet kann sich nicht in ein Netz einwaehlen"
+        ok = False
+    elif zusammen:
+        grund = "AP und managed in derselben Gruppe - nur eines zugleich"
+        ok = False
+    elif kanaele < 2:
+        grund = f"beides nur auf demselben Kanal (#channels <= {kanaele})"
+        ok = False
+    else:
+        grund = f"AP und managed getrennt erlaubt, bis zu {kanaele} Kanaele"
+        ok = True
+
+    return {"gleichzeitig": ok, "grund": grund, "phy": phy,
+            "kanaele": kanaele, "zeile": text[:300]}
 
 
 def status() -> dict:
