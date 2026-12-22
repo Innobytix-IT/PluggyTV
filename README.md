@@ -418,14 +418,28 @@ zu Beginn ist die Schätzung schlicht optimistisch.
 Im Menü ☰ ganz unten stehen **Box neu starten** und **Box herunterfahren**.
 Beide fragen zurück — und die Rückfrage zählt nach, was dabei ausfiele:
 
-> **1 Aufnahme läuft gerade, 2 Aufnahmen sind vorgemerkt und 1 Erinnerung
-> steht aus.** Eine ausgeschaltete Box startet davon nichts.
+> **1 Aufnahme läuft gerade und 3 Aufnahmen sind vorgemerkt.** Diese
+> Aufnahmen können dann nicht starten:
+>
+> | | |
+> |---|---|
+> | **läuft** | heute journal — Aufnahme · ZDF |
+> | **20:15** | Tatort: Der schwarze Troll — Aufnahme · Das Erste |
+> | **Mi 09:30** | Die Sendung mit der Maus — Aufnahme · WDR |
+>
 > Das Nächste wäre um 20:15 Uhr.
+
+Jede Aufnahme steht **beim Namen** da, mit Sender und Uhrzeit — „2 Aufnahmen
+sind vorgemerkt" wiegt leichter als „Tatort, heute 20:15". Die laufende
+kommt zuerst und rot: Sie bricht sofort ab. Ab der sechsten Zeile steht
+„und 3 weitere", damit die Knöpfe im Bild bleiben.
 
 Steht nichts an, bleibt der Kasten leer und die Frage allein. Ein immer
 gleicher Hinweis wird nach dem dritten Mal weggeklickt; dieser sagt nur
 etwas, wenn es etwas zu sagen gibt. Erinnerungen von gestern zählen nicht
-mit — die sind vorbei, nicht gefährdet.
+mit — die sind vorbei, nicht gefährdet. Stehen auch Erinnerungen an, heißt
+die Überschrift „Das fällt dann aus" statt „Diese Aufnahmen" — eine
+Erinnerung ist keine Aufnahme.
 
 Unter Linux läuft das über `systemctl`, unter Windows und macOS über
 `shutdown`; letztere beiden sind hinterlegt, aber nicht erprobt. Ohne

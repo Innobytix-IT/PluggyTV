@@ -257,6 +257,9 @@
       const warnung = $("#aus-warnung");
       warnung.style.display = "none";
       warnung.textContent = "";
+      const posten = $("#aus-posten");
+      posten.style.display = "none";
+      posten.innerHTML = "";
       $("#aus-hinweis").textContent = "";
       $("#menu-sheet").classList.remove("open");
       $("#aus-sheet").classList.add("open");
@@ -278,11 +281,20 @@
       }
       $("#aus-ja").disabled = false;
       if (stand.satz) {
+        // Der Nachsatz richtet sich danach, was wirklich dasteht.
+        // "Diese Aufnahmen koennen dann nicht starten" ueber einer
+        // Liste, in der auch eine Erinnerung steht, waere falsch - und
+        // genau das stand am 22.12.2026 kurz da.
+        const nurAufnahmen = !(stand.erinnerungen > 0);
         warnung.textContent = stand.satz + (neu
           ? " W\u00e4hrend des Neustarts l\u00e4uft davon nichts."
-          : " Eine ausgeschaltete Box startet davon nichts.");
+          : nurAufnahmen
+            ? " Diese Aufnahmen k\u00f6nnen dann nicht starten:"
+            : " Das f\u00e4llt dann aus \u2013 eine ausgeschaltete Box startet"
+              + " davon nichts:");
         warnung.style.display = "";
       }
+      this.postenZeigen(posten, stand.posten || []);
       if (stand.naechstes) {
         const z = new Date(stand.naechstes);
         if (!isNaN(z)) {
@@ -291,6 +303,67 @@
             + " Uhr.";
         }
       }
+    },
+
+    /** Was ausfaellt, einzeln und beim Namen.
+     *
+     * "2 Aufnahmen sind vorgemerkt" wiegt leichter als "Tatort, heute
+     * 20:15 auf Das Erste" - genau deshalb steht das hier.
+     *
+     * Hoechstens fuenf, danach "und 3 weitere": Eine Liste, die laenger
+     * ist als das Fenster, schiebt die Knoepfe aus dem Bild.
+     */
+    postenZeigen(ziel, liste) {
+      if (!liste.length) return;
+      const HOECHSTENS = 5;
+      const heute = new Date();
+
+      liste.slice(0, HOECHSTENS).forEach((p) => {
+        const li = document.createElement("li");
+        if (p.art === "laeuft") li.className = "jetzt";
+
+        const wann = document.createElement("span");
+        wann.className = "wann";
+        if (p.art === "laeuft") {
+          wann.textContent = "l\u00e4uft";
+        } else {
+          const z = new Date(p.start);
+          if (isNaN(z)) {
+            wann.textContent = "\u2013";
+          } else {
+            // Der Tag nur, wenn es nicht heute ist - sonst liest man
+            // dreimal dasselbe Datum.
+            const uhr = z.toLocaleTimeString([],
+              { hour: "2-digit", minute: "2-digit" });
+            wann.textContent = z.toDateString() === heute.toDateString()
+              ? uhr
+              : z.toLocaleDateString([], { weekday: "short" }) + " " + uhr;
+          }
+        }
+
+        const was = document.createElement("span");
+        was.className = "was";
+        was.textContent = p.titel || (p.art === "erinnerung"
+          ? "Erinnerung" : "Aufnahme");
+        if (p.sender || p.art === "erinnerung") {
+          const wo = document.createElement("span");
+          wo.className = "wo";
+          wo.textContent = (p.art === "erinnerung" ? "Erinnerung" : "Aufnahme")
+            + (p.sender ? " \u00b7 " + p.sender : "");
+          was.appendChild(wo);
+        }
+
+        li.append(wann, was);
+        ziel.appendChild(li);
+      });
+
+      if (liste.length > HOECHSTENS) {
+        const mehr = document.createElement("li");
+        mehr.className = "mehr";
+        mehr.textContent = "und " + (liste.length - HOECHSTENS) + " weitere";
+        ziel.appendChild(mehr);
+      }
+      ziel.style.display = "";
     },
 
     schliessen() { $("#aus-sheet").classList.remove("open"); },

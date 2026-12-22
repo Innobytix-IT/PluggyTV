@@ -102,6 +102,16 @@ def was_faellt_aus(aufnahmen: dict | None,
         erinnerungen  Anzahl offener Erinnerungen
         naechstes   ISO-Zeitpunkt des naechsten Ereignisses, oder ""
         satz        Ein Satz fuer den Anwender, oder "" wenn nichts ansteht
+        posten      Was genau ausfaellt, einzeln und beim Namen
+
+    WARUM EINZELN UND NICHT NUR GEZAEHLT
+
+    Der Anwender am 22.12.2026: *"in dem 'Box wirklich ausschalten'
+    sollte explizit nochmal auf anstehende Aufnahmen hingewiesen werden,
+    die dann nicht starten koennen."* - und er hat recht: "2 Aufnahmen
+    sind vorgemerkt" wiegt leichter als "Tatort, heute 20:15 auf Das
+    Erste". Der Zaehlsatz bleibt als Ueberschrift, darunter steht, was
+    man wirklich verliert.
     """
     jetzt = jetzt or datetime.now(timezone.utc)
 
@@ -145,7 +155,42 @@ def was_faellt_aus(aufnahmen: dict | None,
         "erinnerungen": len(offen),
         "naechstes": naechstes.isoformat() if naechstes else "",
         "satz": satz,
+        "posten": _posten(auftraege, geplant, offen),
     }
+
+
+#: So viele Einzelposten nennt die Rueckfrage beim Namen.
+#:
+#: Daneben steht dann "und 4 weitere". Eine Liste, die laenger ist als
+#: das Fenster, schiebt die Knoepfe aus dem Bild - und wer zwoelf
+#: Aufnahmen vorgemerkt hat, liest sie ohnehin nicht einzeln.
+POSTEN_HOECHSTENS = 5
+
+
+def _einer(eintrag: dict, art: str) -> dict:
+    """Ein Posten in der Form, die die Rueckfrage anzeigt."""
+    return {
+        "art": art,
+        "titel": str(eintrag.get("title") or eintrag.get("titel") or "").strip(),
+        "sender": str(eintrag.get("channel") or eintrag.get("kanal") or "").strip(),
+        "start": str(eintrag.get("start") or ""),
+    }
+
+
+def _posten(auftraege: list, geplant: list, offen: list) -> list[dict]:
+    """Was ausfaellt, einzeln - das Dringendste zuerst.
+
+    Reihenfolge mit Absicht: Eine LAUFENDE Aufnahme bricht sofort ab,
+    das wiegt am schwersten. Dann die vorgemerkten nach Zeit, dann die
+    Erinnerungen. Wer nur die erste Zeile liest, hat das Wichtigste.
+    """
+    liste = [_einer(a, "laeuft")
+             for a in auftraege if a.get("status") == "laeuft"]
+    liste += sorted((_einer(a, "geplant") for a in geplant),
+                    key=lambda p: p["start"] or "")
+    liste += sorted((_einer(e, "erinnerung") for e in offen),
+                    key=lambda p: p["start"] or "")
+    return liste
 
 
 def ausfuehren(weg: str, bestaetigt: bool = False) -> tuple[bool, str]:

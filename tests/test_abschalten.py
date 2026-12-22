@@ -191,6 +191,49 @@ def main():
                and erg["naechstes"] == "",
                f"{erg}")
 
+    print("--- Was ausfaellt, steht einzeln da ---")
+
+    # Der Anwender am 22.12.2026: "sollte explizit nochmal auf anstehende
+    # Aufnahmen hingewiesen werden, die dann nicht starten koennen."
+    # Ein Zaehlsatz nennt nicht, was man verliert.
+    lage = abschalten.was_faellt_aus(
+        {"recordings": [
+            {"status": "laeuft", "title": "heute journal", "channel": "ZDF"},
+            {"status": "geplant", "title": "Tatort", "channel": "Das Erste",
+             "start": in_stunden(3)},
+            {"status": "geplant", "title": "Die Maus", "channel": "WDR",
+             "start": in_stunden(14)}]},
+        {"reminders": [{"title": "Sportschau", "kanal": "Das Erste",
+                        "start": in_stunden(1)}]},
+        JETZT)
+    posten = lage["posten"]
+    pruefe("vier Posten", len(posten) == 4, f"{len(posten)}")
+    pruefe("  die laufende zuerst",
+           posten and posten[0]["art"] == "laeuft",
+           f"{posten[0]['art'] if posten else '-'}")
+    pruefe("  mit Titel und Sender",
+           posten and posten[0]["titel"] == "heute journal"
+           and posten[0]["sender"] == "ZDF", f"{posten[0] if posten else {}}")
+    pruefe("  danach die geplanten nach Zeit",
+           [p["titel"] for p in posten[1:3]] == ["Tatort", "Die Maus"],
+           f"{[p['titel'] for p in posten[1:3]]}")
+    pruefe("  die Erinnerung zuletzt",
+           posten and posten[-1]["art"] == "erinnerung",
+           f"{posten[-1]['art'] if posten else '-'}")
+    pruefe("  auch sie traegt ihren Titel",
+           posten and posten[-1]["titel"] == "Sportschau",
+           f"{posten[-1] if posten else {}}")
+
+    pruefe("ohne Anlass bleibt die Liste leer",
+           abschalten.was_faellt_aus({}, {}, JETZT)["posten"] == [])
+
+    # Ein Auftrag ohne Titel darf die Liste nicht sprengen.
+    ohne = abschalten.was_faellt_aus(
+        {"recordings": [{"status": "geplant", "start": in_stunden(2)}]},
+        {}, JETZT)["posten"]
+    pruefe("ein Auftrag ohne Titel geht durch",
+           len(ohne) == 1 and ohne[0]["titel"] == "", f"{ohne}")
+
     print("--- Die Fernbedienung fragt zurueck, bevor sie schickt ---")
 
     html = (Path(__file__).resolve().parent.parent / "pluggytv" / "web"
@@ -219,10 +262,25 @@ def main():
     pruefe("  und sonst nirgends",
            js.count("bestaetigt: true") == 1,
            f"{js.count('bestaetigt: true')} Stellen")
-    fragen = js[js.find("async fragen(weg)"):js.find("schliessen() {")]
+    fragen = js[js.find("async fragen(weg)"):js.find("postenZeigen(ziel")]
     pruefe("  fragen() schickt kein POST",
            'method: "POST"' not in fragen,
            "das Oeffnen der Rueckfrage darf nichts ausloesen")
+
+    print("--- Die Ueberschrift passt zu dem, was darunter steht ---")
+
+    pruefe("die Liste wird gezeichnet", "postenZeigen(ziel" in js)
+    pruefe("  und begrenzt", "HOECHSTENS = 5" in js and "weitere" in js,
+           "zwoelf Zeilen schoeben die Knoepfe aus dem Bild")
+    # "Diese Aufnahmen koennen dann nicht starten" ueber einer Liste mit
+    # einer Erinnerung darin waere falsch - das stand kurz so da.
+    pruefe("  sie sagt nur bei reinen Aufnahmen 'Aufnahmen'",
+           "nurAufnahmen" in js
+           and "stand.erinnerungen > 0" in js,
+           "sonst steht eine Erinnerung unter der falschen Ueberschrift")
+    pruefe('  und nennt sie beim Namen',
+           'k\\u00f6nnen dann nicht starten' in js or
+           "können dann nicht starten" in js)
 
     print()
     if fehler:
