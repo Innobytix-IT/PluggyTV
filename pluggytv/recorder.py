@@ -663,6 +663,17 @@ class Recorder:
             except OSError as exc:
                 return True, f"Eintrag entfernt, Datei nicht: {exc}"
         self._sichern()
+        # Ins Protokoll, wie Vormerken und Beenden auch.
+        #
+        # Am 22.12.2026 fehlte diese Zeile, und eine verschwundene
+        # Vormerkung war nicht mehr aufzuklaeren: planen() schreibt
+        # "Aufnahme vorgemerkt", _beenden() schreibt "Aufnahme
+        # beendet", nur das Streichen hinterliess nichts. Die Liste
+        # war von 12 auf 10 auf 9 gesunken, und das Protokoll
+        # schwieg dazu - erst der Anwender konnte sagen, dass er es
+        # selbst getan hatte.
+        log.info("Aufnahme gestrichen: %s (%s)%s", auftrag.title,
+                 auftrag.status, " samt Datei" if datei_auch else "")
         return True, ""
 
     # --- Innenleben ---------------------------------------------------------

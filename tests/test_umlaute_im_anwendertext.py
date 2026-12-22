@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Was der Anwender liest, trägt Umlaute — keine Umschrift.
+"""Was der Anwender liest, stimmt: Umlaute und Uhrzeiten.
+
+Zwei Fehlerarten, ein Thema — beide sind Dinge, die auf dem Schirm
+falsch ankommen, obwohl der Code dahinter richtig rechnet.
 
 DER ANLASS, am 22.12.2026
 
@@ -109,6 +112,41 @@ def main():
         {"jobs": [{"status": "laeuft"}]},
         {"reminders": [{"start": spaeter(1)}, {"start": spaeter(2)}]}, JETZT)
     sauber("mit Erinnerungen", mit["satz"])
+
+    print("--- Zeiten: eindeutig geliefert, vor Ort gerechnet ---")
+
+    # Die Falle, in die ich am 22.12.2026 selbst getappt bin.
+    #
+    # Ein Auftrag mit start "2026-12-22T16:03:00+00:00" ist fuer 17:03
+    # deutscher Zeit vorgemerkt. Ich habe die Ziffern [11:16] roh
+    # herausgeschnitten, mit der Ortszeit der Box verglichen - und
+    # 47 Minuten lang eine voellig gesunde Vormerkung fuer eine
+    # haengengebliebene gehalten.
+    #
+    # Richtig ist, was der Code tut: abschalten.py liefert ISO MIT
+    # Zone, remote.js rechnet mit toLocaleTimeString() in die Zeit des
+    # Geraets um, das vor dem Anwender liegt. Faellt eines von beiden
+    # weg, ist jede Anzeige um den Zonenversatz daneben.
+    erg = abschalten.was_faellt_aus(
+        {"jobs": [{"status": "geplant", "start": spaeter(2)}]}, {}, JETZT)
+    pruefe("  naechstes traegt eine Zonenangabe",
+           erg["naechstes"].endswith(("+00:00", "Z")) or "+" in erg["naechstes"][10:],
+           repr(erg["naechstes"]))
+    pruefe("  und der Posten auch",
+           "+" in erg["posten"][0]["start"][10:]
+           or erg["posten"][0]["start"].endswith("Z"),
+           repr(erg["posten"][0]["start"]))
+
+    js_quelle = (WURZEL / "pluggytv" / "web" / "static" / "js"
+                 / "remote.js").read_text(encoding="utf-8")
+    anfang = js_quelle.find("const Abschalten = {")
+    ende = js_quelle.find("const Stick = {", anfang)
+    abschnitt = js_quelle[anfang:ende] if anfang >= 0 else ""
+    pruefe("  die Anzeige rechnet um (toLocaleTimeString)",
+           "toLocaleTimeString" in abschnitt)
+    pruefe("  und schneidet keine Ziffern heraus",
+           ".slice(11" not in abschnitt and ".substr(11" not in abschnitt
+           and ".substring(11" not in abschnitt)
 
     print("--- Die Absagen, die auf dem Schirm landen ---")
 
