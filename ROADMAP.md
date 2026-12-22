@@ -2886,3 +2886,39 @@ warum PulseAudio in der Autologin-Sitzung nicht hochkommt.
 Ein Start von Hand ueber `sudo -u pluggy` beweist nichts: Dort fehlt
 der udev-Zugriff, und PulseAudio meldet dann nur auto_null.
 
+---
+
+## Plug and Play: was noch Hardware voraussetzt
+
+Der Anwender am 23.12.2026: PluggyTV muss auf **diversen** Clients
+laufen. Die Nacht auf dem zweiten Geraet hat gezeigt, wie viele
+Annahmen sich einschleichen, wenn es nur eine Box gibt.
+
+### Behoben
+
+| war | ist |
+|---|---|
+| nur AMD-Treiber installiert | beide Seiten, plus intel-media-va-driver |
+| Selbsttest prueffte feste radeon-Dateien | fragt den Treiber am Geraet |
+| Tonsenke nach Namen gesucht | nach dem Port, der verfuegbar meldet |
+| Rueckfrage ohne Antwortweg | --ja fuer die unbeaufsichtigte Fertigung |
+
+### Noch offen
+
+* **preseed.cfg nennt  fest.** Auf einer Box mit NVMe
+  () scheitert die unbeaufsichtigte Installation. Zu
+  bauen: ein , das die erste nicht-USB-Platte
+  sucht.
+* **Der WLAN-Stick AIC8800** meldet sich als Speichergeraet
+  (, im Kernelprotokoll ) und braucht einen
+  Treiber, den Debian nicht mitbringt. Fuer eine Verkaufsbox heisst
+  das: Stick vor dem Einkauf pruefen, oder einen mitliefern, der im
+  Kern unterstuetzt ist.
+* **Die HDMI-Buchse entscheidet.** Am einen Anschluss sah PulseAudio
+  den Fernseher nicht, am anderen schon - dieselbe Karte, dieselbe
+  Software. Vor dem Versand pruefen, oder im Begleitblatt die richtige
+  Buchse nennen.
+* **Beide Boxen heissen .** Solange zwei im selben
+  Netz laufen, streiten sie sich um den Namen. Fuer mehrere Geraete
+  braucht es einen Namen pro Box.
+
