@@ -2786,3 +2786,21 @@ Laien schon jetzt da.
 * Was passiert, wenn das WLAN-Passwort falsch war und die Box danach
   weder im alten noch im neuen Netz hängt? Heute: Kabel. Künftig:
   Zugangspunkt wieder aufmachen.
+
+---
+
+## Offen: die Erweiterung packt sich nicht auf einer frischen Box
+
+Beim ersten Neuaufbau am 22.12.2026, Schritt 9:
+
+
+
+Chrome laeuft dort als root ohne brauchbares $HOME und kann sein
+Profilverzeichnis nicht anlegen. Auf dem Prototyp faellt das nicht auf,
+weil die .crx dort laengst liegt.
+
+Zu klaeren: ein eigenes --user-data-dir mitgeben, oder den Packschritt
+als pluggy laufen lassen statt als root. Alles andere an der Box war
+nach dem zweiten Durchlauf vollstaendig: Benutzer pluggy, 25
+Python-Pakete, Chrome 159, polkit-Regel, AP-Dienst enabled, logrotate,
+Autologin, X11/openbox, ffmpeg.
