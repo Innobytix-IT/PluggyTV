@@ -14,6 +14,10 @@ nichts installiert werden.
 
 ---
 
+> **Du hast eine fertige Box bekommen?** Dann ist
+> [ANLEITUNG.md](ANLEITUNG.md) das Richtige: anschließen, Handy
+> verbinden, fernsehen. Diese Seite hier beschreibt das Projekt.
+
 ## Schnellstart
 
 **Windows**
