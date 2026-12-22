@@ -22,6 +22,23 @@
     "wegzuklicken. Der Zuschauer sitzt davor und kann nichts tun."
   ],
 
+  "_entwicklertools": [
+    "Seit Chrome 159 gilt ein Browser als VERWALTET, sobald hier",
+    "ueberhaupt eine Richtlinie liegt - und bei verwalteten Browsern",
+    "sind die Entwicklertools dann eingeschraenkt.",
+    "",
+    "Die Box braucht sie aber: pluggytv-start.sh startet Chrome mit",
+    "--remote-debugging-port=9222, und darueber fragt das Projekt",
+    "die Portalseite ab (werkzeuge/box-seite.py).",
+    "",
+    "Ohne diese Zeile stand am 22.12.2026 auf dem Fernseher der neu",
+    "aufgesetzten Box ein Dialog: Entwicklertools sind auf dieser",
+    "Seite nicht erlaubt. Mitten ueber dem QR-Code - und ohne Maus",
+    "am Fernseher bekommt ihn niemand weg.",
+    "",
+    "1 = erlaubt. 2 waere blockiert, 0 der Standard."
+  ],
+  "DeveloperToolsAvailability": 1,
   "PromotionalTabsEnabled": false,
   "WelcomePageOnOSUpgradeEnabled": false,
   "DefaultBrowserSettingEnabled": false,
