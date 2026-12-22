@@ -115,7 +115,13 @@ def was_faellt_aus(aufnahmen: dict | None,
     """
     jetzt = jetzt or datetime.now(timezone.utc)
 
-    auftraege = (aufnahmen or {}).get("recordings") or []
+    # "jobs", nicht "recordings". Am 22.12.2026 geraten statt gemessen -
+    # und der Dialog meldete "nichts steht an", WAEHREND eine Aufnahme
+    # lief. Der Anwender hat es am Geraet gesehen, die Pruefung nicht:
+    # Sie fuetterte diese Funktion mit meiner eigenen Erfindung und
+    # bestaetigte damit nur die Annahme. Jetzt prueft sie gegen einen
+    # echten Recorder.
+    auftraege = (aufnahmen or {}).get("jobs") or []
     laeuft = sum(1 for a in auftraege if a.get("status") == "laeuft")
     geplant = [a for a in auftraege if a.get("status") == "geplant"]
 

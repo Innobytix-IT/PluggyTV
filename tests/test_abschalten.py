@@ -25,6 +25,7 @@ wird an gestellten Lagen durchgespielt.
 """
 from __future__ import annotations
 
+import shutil
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -52,7 +53,60 @@ def in_stunden(h):
     return (JETZT + timedelta(hours=h)).isoformat()
 
 
+def echte_struktur():
+    """Die Statusdaten eines WIRKLICHEN Recorders, nicht nachgebaut.
+
+    DER GRUND, am 22.12.2026 gelernt.
+
+    was_faellt_aus() las die Auftragsliste unter dem Schluessel
+    "recordings". Der heisst in Wahrheit "jobs". Auf der Box meldete
+    der Abschaltdialog daraufhin "nichts steht an", WAEHREND eine
+    Aufnahme lief - der Anwender sah es am Geraet, diese Pruefdatei
+    nicht.
+
+    Warum nicht: Sie fuetterte die Funktion mit einer von Hand
+    gebauten Struktur, in der der Schluessel genauso falsch hiess wie
+    im Code. Zwei Mal dieselbe Annahme beweist nichts. Deshalb kommt
+    die Struktur jetzt von einem echten Recorder, mit einem echten
+    Auftrag darin.
+    """
+    from pluggytv import recorder as recorder_modul
+    ordner = Path(tempfile.mkdtemp(prefix="pluggytv-pruefung-"))
+    rec = recorder_modul.Recorder(ordner)
+    # Einen Auftrag von Hand in die Liste legen: aufnehmen() wuerde
+    # ffmpeg starten, und das hat in einer Pruefung nichts zu suchen.
+    auftrag = recorder_modul.Auftrag(
+        id="probe", channel="Kabel Eins", url="http://beispiel/x.m3u8",
+        title="Kabel Eins :newstime", start=in_stunden(2),
+        status=recorder_modul.STATUS_GEPLANT)
+    with rec._lock:                                    # noqa: SLF001
+        rec._auftraege[auftrag.id] = auftrag           # noqa: SLF001
+    return rec.status(), ordner
+
+
 def main():
+    print("--- Die Statusdaten kommen vom echten Recorder ---")
+
+    stand, ordner = echte_struktur()
+    pruefe("Recorder liefert einen Status", isinstance(stand, dict))
+    # DAS ist die Pruefung, die am 22.12.2026 gefehlt hat.
+    liste = None
+    for schluessel, wert in stand.items():
+        if isinstance(wert, list) and wert and isinstance(wert[0], dict) \
+                and "status" in wert[0]:
+            liste = schluessel
+            break
+    pruefe("  die Auftragsliste ist zu finden", liste is not None,
+           f"Schluessel oben: {sorted(stand)}")
+    erg = abschalten.was_faellt_aus(stand, {}, JETZT)
+    pruefe("  und was_faellt_aus() FINDET sie",
+           erg["geplant"] == 1,
+           f"geplant={erg['geplant']} - der Schluessel heisst {liste!r}")
+    pruefe("  samt Titel", erg["posten"]
+           and erg["posten"][0]["titel"] == "Kabel Eins :newstime",
+           f"{erg['posten']}")
+    shutil.rmtree(ordner, ignore_errors=True)
+
     print("--- Ohne Zusage geschieht NICHTS ---")
 
     # Eine Attrappe anstelle von Popen. Wird sie angefasst, waere auf
@@ -140,17 +194,17 @@ def main():
 
     lagen = [
         ("eine laeuft",
-         {"recordings": [{"status": "laeuft"}]}, {},
+         {"jobs": [{"status": "laeuft"}]}, {},
          ["1 Aufnahme laeuft"], 0),
         ("zwei vorgemerkt",
-         {"recordings": [{"status": "geplant", "start": in_stunden(2)},
+         {"jobs": [{"status": "geplant", "start": in_stunden(2)},
                          {"status": "geplant", "start": in_stunden(4)}]}, {},
          ["2 Aufnahmen", "vorgemerkt"], 2),
         ("eine Erinnerung",
          {}, {"reminders": [{"start": in_stunden(1)}]},
          ["1 Erinnerung"], 1),
         ("alles zusammen",
-         {"recordings": [{"status": "laeuft"},
+         {"jobs": [{"status": "laeuft"},
                          {"status": "geplant", "start": in_stunden(3)}]},
          {"reminders": [{"start": in_stunden(1)}]},
          ["laeuft", "vorgemerkt", "Erinnerung", " und "], 1),
@@ -186,7 +240,7 @@ def main():
 
     for murks in ("", None, "morgen", "2026-13-45", 42):
         erg = abschalten.was_faellt_aus(
-            {"recordings": [{"status": "geplant", "start": murks}]}, {}, JETZT)
+            {"jobs": [{"status": "geplant", "start": murks}]}, {}, JETZT)
         pruefe(f"  start={murks!r}", erg["geplant"] == 1
                and erg["naechstes"] == "",
                f"{erg}")
@@ -197,7 +251,7 @@ def main():
     # Aufnahmen hingewiesen werden, die dann nicht starten koennen."
     # Ein Zaehlsatz nennt nicht, was man verliert.
     lage = abschalten.was_faellt_aus(
-        {"recordings": [
+        {"jobs": [
             {"status": "laeuft", "title": "heute journal", "channel": "ZDF"},
             {"status": "geplant", "title": "Tatort", "channel": "Das Erste",
              "start": in_stunden(3)},
@@ -229,7 +283,7 @@ def main():
 
     # Ein Auftrag ohne Titel darf die Liste nicht sprengen.
     ohne = abschalten.was_faellt_aus(
-        {"recordings": [{"status": "geplant", "start": in_stunden(2)}]},
+        {"jobs": [{"status": "geplant", "start": in_stunden(2)}]},
         {}, JETZT)["posten"]
     pruefe("ein Auftrag ohne Titel geht durch",
            len(ohne) == 1 and ohne[0]["titel"] == "", f"{ohne}")
