@@ -328,6 +328,22 @@ ablegen box/xinitrc                   "/home/$NUTZER/.xinitrc"                  
 RC="/home/$NUTZER/.config/openbox/rc.xml"
 if [ ! -f "$RC" ]; then
   if [ -f /etc/xdg/openbox/rc.xml ]; then
+    # DIE ORDNER ZUERST, UND ZWAR DEM BENUTZER.
+    #
+    # "install -D" legt fehlende Zwischenverzeichnisse an - aber mit
+    # den Rechten des Aufrufers, nicht mit denen aus -o/-g. Die Datei
+    # gehoerte danach pluggy, der Ordner .config aber root:
+    #
+    #     drwxr-xr-x 3 root root  /home/pluggy/.config
+    #
+    # Folge, gesehen am 22.12.2026 auf der ersten frisch aufgesetzten
+    # Box: Chrome konnte sein Profil nicht anlegen, stuerzte beim
+    # Start sofort ab und wurde alle drei Sekunden neu versucht. Auf
+    # dem Fernseher: schwarzer Bildschirm mit Mauszeiger. Im
+    # chrome.log stand nur "crashpad: --database is required" - eine
+    # Spur, die in die voellig falsche Richtung fuehrt.
+    tun install -d -o "$NUTZER" -g "$NUTZER" -m 755 "/home/$NUTZER/.config"
+    tun install -d -o "$NUTZER" -g "$NUTZER" -m 755 "/home/$NUTZER/.config/openbox"
     tun install -D -o "$NUTZER" -g "$NUTZER" -m 644 /etc/xdg/openbox/rc.xml "$RC"
   else
     offen "openbox-Vorlage /etc/xdg/openbox/rc.xml fehlt - rc.xml von Hand anlegen"

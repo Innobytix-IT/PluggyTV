@@ -2760,6 +2760,25 @@ def create_app(config: Config,
                     ok, fehler = wlan_modul.hotspot_auf()
                     if not ok:
                         log.warning("Hotspotwache: %s", fehler)
+                        # OHNE FUNKGERAET GAR NICHT ERST WEITER.
+                        #
+                        # Am 22.12.2026 auf der neu aufgesetzten Box
+                        # gesehen: Sie haengt nur am Kabel und hat
+                        # keinen WLAN-Stick. Die Wache meldete daraufhin
+                        # ALLE ZWANZIG SEKUNDEN "Hotspot wird geöffnet
+                        # (noch nie verbunden)" und gleich darauf "Kein
+                        # Funkgerät gefunden" - endlos, und das
+                        # Protokoll lief damit voll.
+                        #
+                        # Ein fehlendes Funkgeraet aendert sich nicht
+                        # von selbst. Also einmal sagen und aufhoeren;
+                        # ein Stick, der spaeter eingesteckt wird,
+                        # loest ohnehin einen Neustart des Dienstes
+                        # aus (99-pluggytv-stick.rules).
+                        if "Funkgerät" in fehler:
+                            log.info("Hotspotwache: kein Funkgerät - "
+                                     "die Wache endet hier")
+                            return
                     else:
                         from .pairing import qr_svg
 
