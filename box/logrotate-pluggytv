@@ -20,13 +20,32 @@
 # und leert das Original an Ort und Stelle. Der Preis sind die
 # wenigen Zeilen, die zwischen Kopie und Leerung anfallen; das ist
 # hier zu verschmerzen.
+# ACHT WOCHEN, EINHEITLICH
+#
+# Am 22.12.2026 vom Anwender festgelegt: "alle Protokolle und logs
+# sollen maximal 8 wochen aufgehoben und dann durch den jeweils
+# neusten eintrag ueberschrieben werden". Vorher standen hier vier
+# Wochen fuer die einen und drei Tage fuer das andere - zwei Regeln,
+# die man sich merken musste. Jetzt ist es eine.
+#
+# "rotate 8" bei "weekly" heisst acht Generationen, also acht Wochen.
+# Dieselbe Zahl steht als WOCHEN_AUFHEBEN in pluggytv/__main__.py,
+# wo das Programm sein eigenes Protokoll dreht - wer sie hier
+# aendert, aendert sie dort mit.
+#
+# dateext haengt das Datum an den Namen: pluggytv.log-20261222 statt
+# pluggytv.log.1. Bei acht Generationen sieht man sonst nicht, aus
+# welcher Woche eine Datei stammt, ohne sie zu oeffnen.
 /home/pluggy/pluggytv.log
 /home/pluggy/chrome.log
+/home/pluggy/chromium.log
 /home/pluggy/bildschirm.log
+/home/pluggy/wlan-beobachtung.log
 {
     weekly
     maxsize 20M
-    rotate 4
+    rotate 8
+    dateext
     compress
     delaycompress
     missingok
@@ -35,24 +54,42 @@
     su pluggy pluggy
 }
 
-# Das Diagnoseprotokoll getrennt behandelt: TAEGLICH, drei Tage
-# aufbewahrt.
+# Das Diagnoseprotokoll: TAEGLICH gedreht, acht Wochen aufbewahrt.
 #
-# Vom Anwender so verlangt: "koennen wir nicht eine log einfuegen
-# welches immer die letzten 3 Tage protokolliert?" - Mit "weekly" wie
-# bei den anderen Protokollen waere die Aufbewahrung nicht in Tagen
-# ausgedrueckt, sondern in Wochen oder in Megabyte. Nach einem
-# arbeitsreichen Tag koennte die Groessengrenze greifen und der
-# gestrige Tag waere weg.
+# Taeglich war der urspruengliche Wunsch ("koennen wir nicht eine log
+# einfuegen welches immer die letzten 3 Tage protokolliert?"), und der
+# Tagesschnitt bleibt: Wer hier sucht, sucht nach einem bestimmten
+# Tag. Nur die Aufbewahrung ist am 22.12.2026 von drei Tagen auf die
+# einheitlichen acht Wochen gegangen - 56 Tagesdateien statt drei.
 #
-# Nicht komprimiert: Wer in einem drei Tage alten Protokoll sucht,
-# will grep darauf laufen lassen, nicht erst entpacken.
+# Deshalb hier doch "compress": acht Wochen Diagnose unkomprimiert
+# waeren bei den gemessenen 500 KB am Tag rund 28 MB. Gepackt sind es
+# wenige. Die drei juengsten bleiben durch "delaycompress" lesbar,
+# und genau in denen sucht man.
+#
+# Die Haertegrenze von 40 MB steht zusaetzlich in diagnose.py, falls
+# logrotate einmal nicht laeuft.
 /home/pluggy/diagnose.log {
     daily
-    rotate 3
-    nocompress
+    rotate 56
+    dateext
+    compress
+    delaycompress
     missingok
     notifempty
     copytruncate
     su pluggy pluggy
 }
+
+# Das Protokoll, das PluggyTV selbst schreibt, steht NICHT hier.
+#
+# Es liegt in /home/pluggy/pluggytv/pluggytv.log und wird vom
+# Programm gedreht: setup_logging() in pluggytv/__main__.py haengt
+# einen TimedRotatingFileHandler daran, woechentlich, acht
+# Generationen. Zwei Dreher auf derselben Datei kaemen sich in die
+# Quere - der eine benennt um, der andere schreibt weiter in den
+# alten Dateiknoten.
+#
+# Dass das Programm sich selbst begrenzt, ist Absicht: unter Windows
+# und macOS gibt es kein logrotate, und eine Box, auf der jemand
+# diese Datei nicht mitkopiert hat, haette sonst gar keine Grenze.

@@ -116,14 +116,24 @@ pruefe("  nach jeder Meldung faengt der Zeitraum neu an",
        "sonst beschreibt Zeile 300 noch den Aussetzer von Zeile 1")
 
 print()
-print("Drei Tage, und keine volle Platte")
+print("Acht Wochen, und keine volle Platte")
+# Hier standen bis zum 22.12.2026 drei Tage - der urspruengliche
+# Wunsch war "immer die letzten 3 Tage". Am selben Tag hat der
+# Anwender daraus eine Regel fuer alles gemacht: "alle Protokolle und
+# logs sollen maximal 8 wochen aufgehoben und dann durch den jeweils
+# neusten eintrag ueberschrieben werden". Der TAGESSCHNITT bleibt -
+# wer hier sucht, sucht einen bestimmten Tag -, nur die Anzahl geht
+# von 3 auf 56. Acht Wochen unkomprimiert waeren bei gemessenen
+# 500 KB am Tag rund 28 MB, deshalb jetzt mit compress; delaycompress
+# haelt die juengsten lesbar, und in denen sucht man.
 lr = (WURZEL / "box" / "logrotate-pluggytv").read_text(encoding="utf-8")
 teil = lr[lr.index("/home/pluggy/diagnose.log"):]
 pruefe("taeglich gedreht", "daily" in teil,
        "mit 'weekly' waere die Aufbewahrung nicht in Tagen ausgedrueckt")
-pruefe("  drei Stuecke aufbewahrt", "rotate 3" in teil)
-pruefe("  nicht komprimiert", "nocompress" in teil,
-       "wer im Protokoll sucht, will grep darauf laufen lassen")
+pruefe("  56 Stuecke = acht Wochen", "rotate 56" in teil)
+pruefe("  gepackt, aber die juengsten lesbar",
+       "compress" in teil and "delaycompress" in teil,
+       "acht Wochen unkomprimiert waeren rund 28 MB")
 pruefe("  copytruncate, weil mit >> geschrieben wird",
        "copytruncate" in teil,
        "ohne das schreibt der Server in die umbenannte Datei weiter")

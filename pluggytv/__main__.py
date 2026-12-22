@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import logging.handlers
 import signal
 import socket
 import sys
@@ -22,6 +23,14 @@ from pathlib import Path
 
 from . import __version__, autostart
 from .config import Config, app_dir, generate_pin
+
+#: Wie lange Protokolle aufgehoben werden, in Wochen.
+#:
+#: Vom Anwender am 22.12.2026 festgelegt: "alle Protokolle und logs
+#: sollen maximal 8 wochen aufgehoben und dann durch den jeweils
+#: neusten eintrag ueberschrieben werden". Dieselbe Zahl steht in
+#: box/logrotate-pluggytv - wer sie hier aendert, aendert sie dort mit.
+WOCHEN_AUFHEBEN = 8
 
 log = logging.getLogger("pluggytv")
 
@@ -194,9 +203,39 @@ def setup_logging(verbose: bool) -> None:
     # Zusaetzlich in eine Datei neben dem Programm. Beim Start ueber die
     # Aufgabenplanung gibt es kein Konsolenfenster - ohne diese Datei bliebe
     # voellig unsichtbar, warum etwas nicht laeuft.
+    #
+    # WOECHENTLICH GEDREHT, ACHT WOCHEN BEHALTEN
+    #
+    # Vorher stand hier ein schlichter FileHandler, und der waechst
+    # unbegrenzt. Am 22.12.2026 lagen so 1,1 MB in einer Datei, deren
+    # erste Zeile noch "Eingabe-Backend: Windows (SendInput)" meldete -
+    # aus der Zeit vor dem Umzug auf die Box. Auf einem Geraet, das
+    # jahrelang im Wohnzimmer steht, ist das eine Zeitbombe mit langer
+    # Lunte.
+    #
+    # Die Grenze steht hier und nicht nur in logrotate, weil sie dann
+    # auf JEDEM System greift: unter Windows und macOS gibt es kein
+    # logrotate, und eine Box, auf der jemand die Konfiguration nicht
+    # mitkopiert hat, haette gar keine.
+    #
+    # when="W0" dreht Montagnachts, backupCount=8 behaelt acht
+    # Generationen - also acht Wochen, wie vom Anwender verlangt.
     try:
-        handlers.append(logging.FileHandler(app_dir() / "pluggytv.log",
-                                            encoding="utf-8"))
+        datei = logging.handlers.TimedRotatingFileHandler(
+            app_dir() / "pluggytv.log", when="W0", interval=1,
+            backupCount=WOCHEN_AUFHEBEN, encoding="utf-8")
+        # IN DER DATEI STEHT DAS DATUM, in der Konsole nicht.
+        #
+        # Acht Wochen in einer Datei ohne Datum sind acht Wochen
+        # Raetselraten: Am 22.12.2026 habe ich eine Zeile "16:03" mit
+        # der Uhrzeit von heute verglichen und 47 Minuten lang eine
+        # gesunde Aufnahme fuer haengengeblieben gehalten. In der
+        # Konsole sieht man ohnehin nur den laufenden Tag, dort bleibt
+        # es kurz.
+        datei.setFormatter(logging.Formatter(
+            "%(asctime)s %(levelname)-7s %(name)-22s %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S"))
+        handlers.append(datei)
     except OSError:
         pass
 
