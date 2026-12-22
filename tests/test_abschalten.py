@@ -336,6 +336,94 @@ def main():
            'k\\u00f6nnen dann nicht starten' in js or
            "können dann nicht starten" in js)
 
+    print("--- Neustart warnt anders als Abschalten ---")
+
+    # DER VORFALL, am 22.12.2026 um 17:27
+    #
+    # Der Anwender startete die Box neu, waehrend "Die
+    # Restposten-Kings" lief. Der Dialog hatte gewarnt - aber mit
+    # "2 Aufnahmen sind vorgemerkt" und dem Nachsatz "Waehrend des
+    # Neustarts laeuft davon nichts". Beides wahr, beides harmlos
+    # klingend. Die Aufnahme brach nach 25 von 72 Minuten ab.
+    #
+    # Gemessen war die Box 53 Sekunden weg (Befehl 17:27:20, Dienst
+    # zurueck 17:28:13). Eine Aufnahme, die erst in Stunden beginnt,
+    # uebersteht das muehelos - sie gehoert gar nicht in die Warnung.
+    # Was zaehlt, ist die laufende und alles im Startloch.
+    gleich = datetime(2026, 12, 22, 17, 10, tzinfo=timezone.utc)
+
+    def hin(minuten):
+        return (gleich + timedelta(minutes=minuten)).isoformat()
+
+    laufend_und_spaet = {"jobs": [
+        {"status": "laeuft", "title": "Restposten-Kings",
+         "channel": "Kabel Eins", "start": hin(-7), "stop": hin(65)},
+        {"status": "geplant", "title": "Tatort", "channel": "Das Erste",
+         "start": hin(180), "stop": hin(270)}]}
+
+    beim_aus = abschalten.was_faellt_aus(laufend_und_spaet, {}, gleich,
+                                         weg="aus")
+    beim_neu = abschalten.was_faellt_aus(laufend_und_spaet, {}, gleich,
+                                         weg="neu")
+
+    pruefe("Abschalten nennt beide", beim_aus["geplant"] == 1
+           and beim_aus["laeuft"] == 1, repr(beim_aus["satz"]))
+    pruefe("  Neustart laesst den Tatort in 3 Stunden weg",
+           beim_neu["geplant"] == 0, repr(beim_neu["satz"]))
+    pruefe("  und sagt, dass die laufende ABBRICHT",
+           "abgebrochen" in beim_neu["satz"], repr(beim_neu["satz"]))
+    pruefe("  waehrend Abschalten nicht von Abbruch spricht",
+           "abgebrochen" not in beim_aus["satz"], repr(beim_aus["satz"]))
+    pruefe("  die Liste zeigt beim Neustart nur die laufende",
+           len(beim_neu["posten"]) == 1
+           and beim_neu["posten"][0]["art"] == "laeuft",
+           repr([p["art"] for p in beim_neu["posten"]]))
+
+    # Nichts laeuft, nichts steht unmittelbar an: Ein Neustart kostet
+    # dann gar nichts, und ein Warnkasten waere Panikmache.
+    nur_spaet = {"jobs": [
+        {"status": "geplant", "title": "Tatort", "channel": "Das Erste",
+         "start": hin(180), "stop": hin(270)}]}
+    still = abschalten.was_faellt_aus(nur_spaet, {}, gleich, weg="neu")
+    pruefe("  ohne laufende und ohne baldige: kein Warnkasten",
+           still["satz"] == "", repr(still["satz"]))
+    pruefe("    aber beim Abschalten schon",
+           abschalten.was_faellt_aus(nur_spaet, {}, gleich,
+                                     weg="aus")["satz"] != "")
+
+    # Was ins Startloch faellt, zaehlt auch beim Neustart.
+    gleich_dran = {"jobs": [
+        {"status": "geplant", "title": "Newstime", "channel": "Kabel Eins",
+         "start": hin(2), "stop": hin(20)}]}
+    knapp = abschalten.was_faellt_aus(gleich_dran, {}, gleich, weg="neu")
+    pruefe("  eine Aufnahme in 2 Minuten wird genannt",
+           knapp["geplant"] == 1, repr(knapp["satz"]))
+    pruefe("    und zwar als 'beginnt genau jetzt'",
+           "genau jetzt" in knapp["satz"], repr(knapp["satz"]))
+
+    print("--- Der Weg kommt durch Endpunkt und Oberflaeche ---")
+
+    srv = (Path(__file__).resolve().parent.parent
+           / "pluggytv" / "server.py").read_text(encoding="utf-8")
+    pruefe("der Endpunkt liest den Weg aus der Anfrage",
+           'request.args.get("weg"' in srv)
+    pruefe("  und reicht ihn weiter", "weg=weg)" in srv)
+    pruefe("  unbekannte Wege fallen auf 'aus' zurueck",
+           "not in abschalten_modul.WEGE" in srv)
+    pruefe("die Fernbedienung haengt ihn an",
+           "/api/abschalten?weg=" in js)
+    pruefe("  und der Nachsatz richtet sich nach stand.laeuft",
+           "stand.laeuft > 0" in js)
+    pruefe("    beim Neustart ohne laufende bleibt der alte Satz",
+           "W\\u00e4hrend des Neustarts" in js)
+
+    # Das NEUSTART_FENSTER steht nicht im luftleeren Raum.
+    pruefe("NEUSTART_FENSTER ist gesetzt",
+           abschalten.NEUSTART_FENSTER > timedelta(0))
+    pruefe("  und grosszuegiger als die gemessenen 53 s",
+           abschalten.NEUSTART_FENSTER >= timedelta(minutes=1),
+           str(abschalten.NEUSTART_FENSTER))
+
     print()
     if fehler:
         print(f"{len(fehler)} Pruefung(en) rot:")

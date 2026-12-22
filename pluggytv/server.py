@@ -746,14 +746,24 @@ def create_app(config: Config,
         setzt den Satz hinein. Ein allgemeiner Hinweis wird nach dem
         dritten Mal weggeklickt; einer, der "2 Aufnahmen sind
         vorgemerkt" sagt, nicht.
+
+        Der Weg muss MITKOMMEN. Ein Neustart kostet die laufende
+        Aufnahme, ein Abschalten alle kuenftigen - am 22.12.2026 stand
+        beim Neustart "2 Aufnahmen sind vorgemerkt", und die laufende,
+        die gleich abbrechen wuerde, kam in dem Satz gar nicht vor.
         """
         moeglich, grund = abschalten_modul.moeglich()
+        weg = flask.request.args.get("weg", "aus")
+        if weg not in abschalten_modul.WEGE:
+            weg = "aus"
         return flask.jsonify(
             moeglich=moeglich,
             grund=grund,
+            weg=weg,
             **abschalten_modul.was_faellt_aus(
                 RECORDER.status() if RECORDER else None,
-                WECKER.status() if WECKER else None),
+                WECKER.status() if WECKER else None,
+                weg=weg),
         )
 
     @app.post("/api/abschalten")

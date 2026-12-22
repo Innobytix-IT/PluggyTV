@@ -266,8 +266,11 @@
 
       let stand;
       try {
-        const antwort = await fetch("/api/abschalten",
-                                    { credentials: "same-origin" });
+        // Den Weg mitgeben: Ein Neustart kostet anderes als ein
+        // Abschalten, und der Satz faellt entsprechend anders aus.
+        const antwort = await fetch(
+          "/api/abschalten?weg=" + encodeURIComponent(weg),
+          { credentials: "same-origin" });
         stand = await antwort.json();
       } catch (err) {
         return;                         // ohne Auskunft bleibt die Frage allein
@@ -286,12 +289,24 @@
         // Liste, in der auch eine Erinnerung steht, waere falsch - und
         // genau das stand am 22.12.2026 kurz da.
         const nurAufnahmen = !(stand.erinnerungen > 0);
-        warnung.textContent = stand.satz + (neu
-          ? " W\u00e4hrend des Neustarts l\u00e4uft davon nichts."
-          : nurAufnahmen
+        // Beim Neustart hiess es bis zum 22.12.2026 "Waehrend des
+        // Neustarts laeuft davon nichts" - wahr, aber viel zu milde.
+        // Der Anwender hat daraufhin neu gestartet, und "Die
+        // Restposten-Kings" brach nach 25 von 72 Minuten ab. Jetzt
+        // sagt der Satz, was PASSIERT, und der Nachsatz, was davon
+        // bleibt: Das Bruchstueck ist abspielbar, der Rest ist weg.
+        let nachsatz;
+        if (neu) {
+          nachsatz = stand.laeuft > 0
+            ? " Der bisherige Teil bleibt als Aufnahme erhalten:"
+            : " W\u00e4hrend des Neustarts l\u00e4uft davon nichts:";
+        } else {
+          nachsatz = nurAufnahmen
             ? " Diese Aufnahmen k\u00f6nnen dann nicht starten:"
             : " Das f\u00e4llt dann aus \u2013 eine ausgeschaltete Box startet"
-              + " davon nichts:");
+              + " davon nichts:";
+        }
+        warnung.textContent = stand.satz + nachsatz;
         warnung.style.display = "";
       }
       this.postenZeigen(posten, stand.posten || []);

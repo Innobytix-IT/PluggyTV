@@ -33,7 +33,7 @@ import logging
 import platform
 import shutil
 import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +63,18 @@ BEFEHLE = {
 
 WEGE = ("aus", "neu")
 
+#: Wie lange die Box bei einem Neustart nicht erreichbar ist.
+#:
+#: Am 22.12.2026 am lebenden Geraet gemessen: Der Befehl ging um
+#: 17:27:20 raus, der Dienst meldete sich um 17:28:13 zurueck - 53
+#: Sekunden. systemd-analyze nennt 43,2 s reine Startzeit (Firmware
+#: 13,4 + Loader 8,1 + Kernel 6,1 + Userspace 15,6).
+#:
+#: Hier stehen drei Minuten statt einer: Chrome und der Entflechter
+#: brauchen danach noch, und eine zu frueh entwarnte Aufnahme ist
+#: teurer als eine Warnung zu viel.
+NEUSTART_FENSTER = timedelta(minutes=3)
+
 
 def moeglich() -> tuple[bool, str]:
     """Kann dieses System ueberhaupt abgeschaltet werden - und womit?"""
@@ -90,7 +102,8 @@ def _wann(text: str) -> datetime | None:
 
 def was_faellt_aus(aufnahmen: dict | None,
                    erinnerungen: dict | None,
-                   jetzt: datetime | None = None) -> dict:
+                   jetzt: datetime | None = None,
+                   weg: str = "aus") -> dict:
     """Was ein Abschalten gerade kosten wuerde.
 
     Nimmt die Statusdaten von Recorder und Wecker entgegen - nicht die
@@ -139,6 +152,31 @@ def was_faellt_aus(aufnahmen: dict | None,
     termine += [z for z in (_wann(e.get("start")) for e in offen) if z]
     naechstes = min(termine) if termine else None
 
+    # EIN NEUSTART IST ETWAS ANDERES ALS ABSCHALTEN.
+    #
+    # Am 22.12.2026 hat der Anwender die Box neu gestartet, waehrend
+    # "Die Restposten-Kings" lief. Der Dialog hatte gewarnt - aber mit
+    # dem Satz "Diese Aufnahmen koennen dann nicht starten", und
+    # darunter stand "2 Aufnahmen sind vorgemerkt". Das klingt nach
+    # einem Hinweis auf spaeter, nicht nach "deine laufende Aufnahme
+    # bricht jetzt ab". Sie brach ab, nach 25 von 72 Minuten.
+    #
+    # Gemessen an diesem Neustart: Befehl um 17:27:20, Dienst wieder
+    # da um 17:28:13 - 53 Sekunden. Eine Aufnahme, die erst in einer
+    # Stunde beginnt, uebersteht das muehelos; sie faellt gar nicht
+    # aus. Was wirklich verlorengeht, ist die LAUFENDE - und alles,
+    # was in das Loch faellt.
+    #
+    # NEUSTART_FENSTER grosszuegig bemessen: die reine Startzeit sind
+    # 43 s (systemd-analyze), dazu Chrome und der Entflechter. Lieber
+    # einmal zu viel warnen als eine Aufnahme verlieren.
+    if weg == "neu":
+        grenze = jetzt + NEUSTART_FENSTER
+        geplant = [a for a in geplant
+                   if (_wann(a.get("start")) or jetzt) <= grenze]
+        offen = [e for e in offen
+                 if (_wann(e.get("start")) or jetzt) <= grenze]
+
     # ACHTUNG, UMLAUTE: Alles hier landet unveraendert auf dem Schirm
     # des Anwenders. Der Quelltext dieses Projekts schreibt ae/oe/ue,
     # Anwendertexte nicht - am 22.12.2026 stand "1 Aufnahme laeuft
@@ -146,11 +184,23 @@ def was_faellt_aus(aufnahmen: dict | None,
     # Was hier zwischen Anfuehrungszeichen steht, wird GELESEN.
     teile = []
     if laeuft:
-        teile.append("1 Aufnahme läuft gerade" if laeuft == 1
-                     else f"{laeuft} Aufnahmen laufen gerade")
+        # Beim Neustart ist das die eigentliche Nachricht, und sie
+        # sagt, was PASSIERT, nicht was vorliegt.
+        if weg == "neu":
+            teile.append("Die laufende Aufnahme wird abgebrochen"
+                         if laeuft == 1
+                         else f"{laeuft} laufende Aufnahmen werden abgebrochen")
+        else:
+            teile.append("1 Aufnahme läuft gerade" if laeuft == 1
+                         else f"{laeuft} Aufnahmen laufen gerade")
     if geplant:
-        teile.append("1 Aufnahme ist vorgemerkt" if len(geplant) == 1
-                     else f"{len(geplant)} Aufnahmen sind vorgemerkt")
+        if weg == "neu":
+            teile.append("1 Aufnahme beginnt genau jetzt"
+                         if len(geplant) == 1
+                         else f"{len(geplant)} Aufnahmen beginnen genau jetzt")
+        else:
+            teile.append("1 Aufnahme ist vorgemerkt" if len(geplant) == 1
+                         else f"{len(geplant)} Aufnahmen sind vorgemerkt")
     if offen:
         teile.append("1 Erinnerung steht aus" if len(offen) == 1
                      else f"{len(offen)} Erinnerungen stehen aus")
