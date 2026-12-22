@@ -138,9 +138,27 @@ PAKETE=(
   # Bild: X11 ohne Anmeldebildschirm
   xserver-xorg xserver-xorg-core xinit openbox unclutter
   x11-xserver-utils xdotool wmctrl xdg-utils
-  # Bild: AMD-Grafik dieser Geraeteklasse, plus Hardware-Dekodierung
+  # Bild: Grafiktreiber und Hardware-Dekodierung
+  #
+  # ACHTUNG, NICHT JEDE BOX HAT AMD.
+  #
+  # Diese Liste stand bis zum 22.12.2026 allein auf AMD, weil der
+  # Prototyp ein FUTRO S920 ist. Beim ersten Neuaufbau auf einem
+  # S740 kam heraus:
+  #
+  #     S920: AMD, Grafik "Kabini"           -> radeon/amdgpu
+  #     S740: Intel Celeron J4105, UHD 600   -> i915 (im Kernel)
+  #
+  # Die AMD-Pakete schaden auf Intel nicht, sie liegen nur ungenutzt
+  # herum. Umgekehrt waere es schlimmer: Fehlte auf einer AMD-Box
+  # firmware-amd-graphics, bliebe der Fernseher schwarz - und zwar
+  # erst nach dem Neustart.
+  #
+  # Deshalb beide Seiten, und fuer die Dekodierung beide Treiber:
+  # intel-media-va-driver fuer Gemini Lake und neuer,
+  # mesa-va-drivers fuer AMD.
   xserver-xorg-video-radeon xserver-xorg-video-amdgpu
-  mesa-va-drivers va-driver-all vainfo
+  mesa-va-drivers va-driver-all vainfo intel-media-va-driver
   firmware-amd-graphics firmware-misc-nonfree firmware-realtek
   # Ton
   pulseaudio pulseaudio-utils alsa-utils
