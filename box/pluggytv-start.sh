@@ -98,6 +98,39 @@ ton_einrichten() {
     sleep 1
   done
 
+  # ERST DAS PROFIL, DANN DIE SENKE.
+  #
+  # In der Nacht zum 23.12.2026 auf der neuen Box gelernt: PulseAudio
+  # zeigt eine HDMI-Senke ueberhaupt erst, wenn das Kartenprofil auf
+  # HDMI steht. Beim ersten Start steht es auf output:analog-stereo -
+  # und dann findet die Suche unten nichts, egal wie oft sie laeuft.
+  #
+  # Welches Profil, verraet die Karte selbst: Sie markiert den Port,
+  # an dem ein Geraet haengt, als "verfuegbar"/"available". Darauf zu
+  # hoeren ist der einzige verlaessliche Weg - auf dem S740 gab es
+  # zwei HDMI-Profile, und nur eines fuehrte zum Fernseher. Nach dem
+  # Namen zu gehen haette den falschen genommen.
+  karte=$(pactl list short cards 2>/dev/null | awk '{ print $2; exit }')
+  if [ -n "$karte" ]; then
+    # Den Port finden, an dem wirklich etwas haengt.
+    port=$(pactl list cards 2>/dev/null \
+           | grep -E "hdmi-output-[0-9]+:" \
+           | grep -viE "nicht verfügbar|not available" \
+           | head -1 | grep -oE "hdmi-output-[0-9]+")
+    if [ -n "$port" ]; then
+      # hdmi-output-0 -> output:hdmi-stereo
+      # hdmi-output-1 -> output:hdmi-stereo-extra1, und so fort.
+      nr="${port##*-}"
+      [ "$nr" = "0" ] && profil="output:hdmi-stereo" \
+                      || profil="output:hdmi-stereo-extra$nr"
+      pactl set-card-profile "$karte" "$profil" 2>/dev/null \
+        && echo "$(date '+%F %H:%M:%S') Profil $profil ($port)" >> "$HOME/ton.log"
+      sleep 1
+    else
+      echo "$(date '+%F %H:%M:%S') kein angeschlossener HDMI-Port" >> "$HOME/ton.log"
+    fi
+  fi
+
   senke=$(pactl list short sinks 2>/dev/null | awk '/hdmi/ { print $2; exit }')
   if [ -z "$senke" ]; then
     echo "$(date '+%F %H:%M:%S') kein HDMI-Ausgang gefunden" >> "$HOME/ton.log"
