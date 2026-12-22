@@ -207,15 +207,22 @@ unter `ui.floating_button`.
 
 ## Bedienung
 
-Fünf Reiter am unteren Bildrand:
+Fünf beschriftete Reiter am unteren Bildrand, dazu das Menü:
 
 | Reiter | Inhalt |
 |---|---|
-| 📺 | Fernsehtasten: Lautstärke, Untertitel, Play/Pause, Steuerkreuz, Vollbild, Kiosk — dazu **Apps**, **Programm** und **Aufnahmen** |
-| 👆 | Touchpad, Maustasten, häufige Tastenkombinationen |
-| ⌨ | Texteingabe **mit Umlauten**, Sondertasten, Zwischenablage |
-| 📡 | Senderliste mit Suche und Favoriten |
-| ⚙ | Bildrate, Qualität, Breite, Monitorauswahl, Abmelden |
+| 📺 **TV** | Lautstärke, Ton aus, Untertitel, Play/Pause, ⏪ 30 s / Live / 30 s ⏩, **Sender +/−**, Steuerkreuz, Vollbild, **Info** — und **Apps**, **Programm**, **Aufnahmen** |
+| 👆 **Maus** | Touchpad, Maustasten, häufige Tastenkombinationen, **Kiosk / ESC / Win** |
+| ⌨ **Text** | Texteingabe **mit Umlauten**, Sondertasten, Zwischenablage |
+| 📡 **Sender** | Senderliste mit Suche und Favoriten; die Werkzeuge hinter dem ⋯ |
+| ⚙ **Optionen** | Bildübertragung, Zeitversetzung, WLAN |
+| ☰ **Mehr** | Ton aufs Handy, Anzeige umschalten, Handy verbinden, PC sperren, Task-Manager, Abmelden |
+
+> **Seit dem 22.12.2026 tragen die Reiter ein Wort.** Vorher standen dort nur
+> Symbole, und was hinter dem Finger oder der Antenne steckte, musste man
+> ausprobieren. Zugleich wurde entmischt: Der TV-Reiter zeigt Fernsehen, die
+> PC-Tasten stehen bei der Maus, und was man jedes Mal neu setzt, liegt im
+> Menü.
 
 **Touchpad:** ein Finger bewegt, zwei Finger scrollen, Tippen klickt, langes
 Drücken ist ein Rechtsklick, Doppeltippen-und-halten zieht.
@@ -231,25 +238,29 @@ mehr. Nochmal drücken holt sie zurück.
 funktionieren weiter — spart Akku und Funk, wenn man ohnehin auf den Fernseher
 schaut.
 
-**Ton an** (Reiter ⚙) macht das Gegenstück: Der Systemton des Geräts geht ans
-Handy — alles, was aus dem HDMI-Ausgang kommt, also Fernsehportal, Antenne,
+**Ton aufs Handy** (Menü ☰) macht das Gegenstück: Der Systemton des Geräts geht
+ans Handy — alles, was aus dem HDMI-Ausgang kommt, also Fernsehportal, Antenne,
 Mediathek, abgespielte Aufnahme und Fremd-App gleichermaßen. Gedacht für den
 Balkon oder den Grill, wo man das Bild über die Fernbedienung zwar sieht, aber
 nichts hört.
 
-Das Häkchen wird **nie gespeichert** und muss jedes Mal neu gesetzt werden.
-Das ist kein Mangel, sondern die Lösung eines Problems: Browser lassen Ton nur
-nach einer Berührung anlaufen, und der Klick auf das Kästchen **ist** diese
-Berührung. Deshalb läuft der Ton sofort, ohne einen zweiten Knopf.
+Er wird **nie gespeichert** und muss jedes Mal neu gesetzt werden. Das ist kein
+Mangel, sondern die Lösung eines Problems: Browser lassen Ton nur nach einer
+Berührung anlaufen, und der Tipp auf die Zeile **ist** diese Berührung. Deshalb
+läuft der Ton sofort, ohne einen zweiten Knopf.
+
+Genau deshalb steht er im Menü und nicht in den Optionen: Was man jedes Mal neu
+antippt, gehört näher an die Hand. Das ☰ ist aus jedem Reiter einen Griff
+entfernt.
 
 Welches Format übertragen wird, entscheidet der Browser selbst — Opus, wo er
 es kann, AAC auf iOS Safari. Auf der Box kostet das 6 bis 8 % eines Kerns,
 unabhängig von der Bitrate; mehr als zwei Zuhörer gleichzeitig nimmt sie
 nicht an.
 
-Abgegriffen wird über **PulseAudio**, also unter Linux. Der Schalter ist
-überall sichtbar, aber wo keine Mithörquelle zu finden ist, springt das
-Häkchen zurück und meldet den Grund, statt stumm zu bleiben.
+Abgegriffen wird über **PulseAudio**, also unter Linux. Die Zeile ist überall
+sichtbar, aber wo keine Mithörquelle zu finden ist, bleibt sie aus und meldet
+den Grund, statt stumm zu bleiben.
 
 ---
 
@@ -658,6 +669,9 @@ Seit dem Umzug auf die Box:
 - Fremd-Apps: sieben Dienste, vom Joyn-Livestream bis Netflix
 - Der Systemton der Box geht aufs Handy
 - Die Bildgröße steht beim Start vier Sekunden im Bild
+- Beschriftete Reiter, und jede Ansicht zeigt nur noch, wozu sie da ist
+- Sender +/− und Info auf der Fernbedienung
+- Maßstab und Schließen im EPG auch mit den Pfeiltasten erreichbar
 
 Gegenüber dem Vorgängerprojekt:
 

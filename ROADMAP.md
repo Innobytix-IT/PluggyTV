@@ -58,7 +58,13 @@ Und seit dem 19.12.2026 kam weiter dazu:
   und die anderen Apps.
 
 Die letzten drei stehen im Abschnitt *Bezahldienste, Bildgröße und eine
-Erweiterung* am Ende dieser Datei.
+Erweiterung* weiter unten.
+
+Und am 22.12.2026 kam der größte Umbau der Oberfläche seit dem Neubau
+dazu — beschriftete Reiter, entmischte Ansichten, ein aufgeräumter
+Senderreiter, gegliederte Optionen, ein neu geordneter Sendungsdialog und
+der Maßstab im EPG endlich ohne Maus erreichbar. Alles im Abschnitt *Das
+Layout* ganz am Ende, samt den Messwerten, die dahinterstehen.
 
 ### Der eine neue Punkt, der wirklich offen ist: X11
 
@@ -321,6 +327,13 @@ gewaehlt hat und der deshalb bewusst wartet:
 - ~~**Senderlogos.** Noch offen. Das EPG steht (siehe unten).~~
   **Gestrichen am 21.12.2026 — aus rechtlichen Gründen.** Entschieden vom
   Anwender. Siehe den Vermerk unten.
+
+> **Und am 22.12.2026 ist dieser Abschnitt überholt.** Was hier als „was
+> noch fehlt" steht, beschreibt die Oberfläche vor dem Layoutumbau. Die
+> Reiter tragen heute Wörter, der Senderreiter zeigt nur noch Suchfeld und
+> Liste, und die Werkzeuge liegen hinter einem Punkt — siehe *Das Layout*
+> ganz am Ende. Die drei echten Lücken unten (Autoplay, Untertitel, die
+> Sender ohne gute Quelle) gelten unverändert.
 
 > **Stand 19.12.2026.** Senderlogos sind weiterhin offen und unberührt:
 > `channels.py` kennt bis heute kein Logo-Feld. Die Voraussetzung ist
@@ -2166,3 +2179,195 @@ Fernseher."* Läuft keine App, bleibt alles wie zuvor.
   sie an einer selbstgebauten Probeseite im Kioskprofil — dort stand
   „Probe HD" in der Ecke, vom Anwender gesehen. In Netflix selbst ist sie
   nie aufgetreten, weil dort nie jemand angemeldet war.
+
+---
+
+## Das Layout — überarbeitet am 22.12.2026
+
+**Erledigt.** Der Auftrag des Anwenders: *„bitte das Layout von Portal und
+Fernbedienung überprüfen. Ziel ist es das es intuitv zu bedienen ist ohne
+das eine einstellungsmöglichkeit oder funktion verloren geht."*
+
+Beide Oberflächen wurden dafür statisch nachgebaut und im Browser bei
+375 × 812 und 1280 × 720 vermessen — nicht gelesen, sondern gemessen.
+Daraus acht Befunde, ein Entwurf mit sechs Tafeln, dann stückweise
+umgesetzt, jede Stufe einzeln aufgespielt.
+
+### Zwei davon waren Fehler, keine Geschmacksfragen
+
+**Die unterste Knopfzeile im TV-Reiter lief über den Rand.** Vier Knöpfe
+teilten sich 363 Pixel; die Beschriftung des letzten setzt
+`applyDisplay()` zur Laufzeit, und sie war länger als ihr Platz:
+
+```
+"Anzeige umschalten"         ragte  9 px heraus, 51 px hoch
+"Umschalten nicht moeglich"  ragte 11 px heraus, 72 px hoch
+"Nur TV" / "Notebook"        passten, 44 px hoch
+```
+
+Der erste Text gilt für die Sekunden vor der ersten Statusmeldung — also
+bei **jedem** Öffnen. Der zweite dauerhaft, wenn die Box nicht umschalten
+kann. Im Normalbetrieb war die Zeile dagegen in Ordnung; genau deshalb
+ist das nie aufgefallen.
+
+Die Ursache ist `min-width: auto`: Ein Flex-Element schrumpft von sich aus
+nie unter die Breite seines Textes. Der Riegel dagegen brauchte **zwei**
+Teile, und der erste Anlauf hatte nur einen: Mit `min-width: 0` blieb die
+Zeile in Form, aber der Text quoll aus dem Knopf in den Nachbarn — auf dem
+Handy des Anwenders als „Programn" zu lesen. `overflow: hidden` gehört
+dazu, sonst tauscht man einen Fehler gegen einen anderen.
+
+**Die Regler brachen dreizeilig um.** „Bildrate:" / „15" / „Bilder/s"
+standen untereinander, weil `label.field` ein Flex-Spalten-Kasten ist und
+darin jeder zusammenhängende Textabschnitt ein eigenes Element wird. Ein
+`span.feldkopf` um die ganze Beschriftung macht daraus eine Zeile. Der
+Einstellungsreiter schrumpfte dabei von 714 auf 581 Pixel.
+
+### Vier Knöpfe passen dort nicht — das ist Arithmetik
+
+Gemessen, was jeder Knopf für Symbol, Wort und Polsterung braucht:
+
+```
+Apps       65 px      Aufn.     67 px
+Programm  112 px      Nur TV    81 px
+```
+
+Die alten Anteile `.42 / .5 / .42 / 1` verteilen nach Verhältnis und nicht
+nach Bedarf: „Programm" bekam 72 Pixel für 112, während die Anzeigetaste
+mit Anteil 1 den größten Happen bekam und am wenigsten brauchte. Selbst
+mit richtigen Anteilen bleibt es zu eng:
+
+| Breite | vier Knöpfe | drei Knöpfe |
+|---|---|---|
+| 412 / 393 / 375 | lesbar | lesbar |
+| **360** (das Handy des Anwenders) | „Programm" angeschnitten | lesbar |
+| 340 | „Programm" angeschnitten | lesbar |
+| 320 | drei von vier angeschnitten | lesbar |
+
+Deshalb zog die Anzeigetaste ins Menü. Sie gehört ohnehin dorthin: Was am
+Fernseher zu sehen ist, stellt man einmal ein, nicht beim Zusehen.
+
+### Drei Funktionen hatten keinen Knopf
+
+Das Portal kann `next`, `prev` und `info` seit jeher, und `koennen()`
+meldet sie auch als Fähigkeit — nur führte kein Weg dorthin außer den
+Tasten ▲▼ und `i` am Gerät. Wer mit dem Handy auf dem Sofa sitzt, kam nie
+daran. **Sender +**, **Sender −** und **Info** stehen jetzt im TV-Reiter,
+an der Stelle, die Kiosk, ESC und Win frei gemacht haben.
+
+Sender +/− schalten **sofort** um; das Steuerkreuz daneben blättert nur
+und braucht OK. Beides nebeneinander ist Absicht: Wer durchzappen will,
+nimmt links; wer suchen will, die Mitte.
+
+### Zweimal „Ton aus", zweierlei Wirkung
+
+Das Symbol im TV-Reiter war `data-key="volumemute"` — die Medientaste, die
+den **ganzen Rechner** stummschaltet. Im Senderreiter stand ein zweiter
+Knopf „Ton aus" (`data-tv="mute"`), der nur das Videoelement im Portal
+traf. Zwei Namen für dasselbe Wort, zwei verschiedene Zustände; wer beide
+mischte, bekam einen, den er nicht mehr auflösen konnte.
+
+Jetzt gibt es einen. Er trifft das Portal, und nur wenn das ablehnt — eine
+Fremd-App liegt davor —, geht die Medientaste ans Betriebssystem. Genau
+dann ist sie auch richtig. Dafür gab es den Mechanismus schon:
+`data-fallback-key`.
+
+### Neun Knöpfe vor dem ersten Sendernamen
+
+Im Senderreiter standen drei Werkzeugzeilen über der Liste; der erste
+Sendername erschien erst 290 Pixel unter dem oberen Rand. Fünf davon
+wiederholten nur den TV-Reiter, einen Tipp entfernt, und zwei davon taten
+dort etwas anderes als hier.
+
+Jetzt: Suchfeld und ein ⋯, dahinter die vier Werkzeuge als Zeilen mit
+Erklärung. Die Liste beginnt bei 155 px — **vierzehn Sender auf einen
+Blick statt sieben**.
+
+Dasselbe Muster hat das Portal seit Wochen; dort standen über der
+Senderliste früher ein Suchfeld und sieben Knöpfe.
+
+### Der Sendungsdialog stand verkehrt
+
+Fünf gleich große Knöpfe brachen bei 1280 px auf 3 + 2 um. **Schließen**
+stand an erster Stelle und **Einschalten** an letzter — verkehrt herum für
+ein Fenster, das mit vier Pfeilen bedient wird, denn `Dialoge.aufwecken()`
+landet beim hervorgehobenen Knopf oder beim ersten.
+
+Jetzt die Hauptsache groß über die volle Breite, die drei Nebenaktionen
+als Zeilen mit Erklärung, Schließen als Kreuz in der Ecke. Escape bleibt.
+
+**Eine Falle dabei:** `aufwecken()` bevorzugt `.appact` vor `.btn-ok`.
+Hätten die Nebenzeilen diese Klasse bekommen, läge der Rahmen auf
+„Aufnehmen" statt auf „Einschalten" — genau der Fehler, der behoben werden
+sollte. Sie heißen deshalb `.detailact`.
+
+### Der Maßstab im EPG war nur mit der Maus erreichbar
+
+Der Anwender hat es zur Bedingung gemacht: *„wichtig ist das sich am
+Fernseher alle Menüs und das EPG samt seiner Menüs mit sowohl mit den
+Pfeiltasten, als auch mit der Maus steuern lassen."*
+
+Die Menüs waren in Ordnung: `Dialoge.ziele()` findet in einem offenen
+Blatt jedes `button`, `input`, `select` und `textarea`. Die
+Programmübersicht hatte eine Lücke — die beiden Maßstabknöpfe trugen nur
+einen Klick-Empfänger. Kein Pfeilweg, keine Taste; „Schließen" daneben lag
+immerhin auf Escape.
+
+Daraus wurde eine **dritte Ebene**. Hoch und Runter wechseln zwischen
+ihnen, waagerecht bewegt man sich innerhalb:
+
+```
+Kopfzeile        enger / weiter / Schliessen
+Datums-Reiter    Heute / Morgen / Uebermorgen ...
+Raster           Sender x Zeit
+```
+
+Hoch aus der Reiterleiste tat bisher nichts — genau dort ist jetzt der
+Weg. Gibt es nur einen Tag, fehlt die Reiterleiste als Stufe; dann führt
+Hoch aus der obersten Zeile gleich in die Kopfzeile. Dazu Plus und Minus
+als Abkürzung für alle, die eine Tastatur am Gerät haben.
+
+### Und eine Kopfzeile, die seit je gefehlt hat
+
+Nach dem Aufspielen meldete der Anwender: *„die Fernbedienung zeigt mir
+noch die selbe fassung von gestern abend."* Der Dienst lieferte da längst
+die neue aus — nachgemessen an dem HTML, das er herausgab.
+
+Die Kopfzeilen von `/` waren vollständig: Server, Date, Content-Type,
+Content-Length, Connection. **Kein Cache-Control.** Ohne diese Angabe darf
+ein Browser nach eigenem Gutdünken aufheben, und ein Handy, das die
+Fernbedienung als App vom Startbildschirm hält, tut das gern und lange.
+
+Die statischen Dateien waren nie das Problem; Flask schickt dafür
+`no-cache`, und ihre Adressen tragen die Fassung als Parameter. Nur die
+**gerenderten** Seiten fielen durch — und das ist die unangenehmste
+Stelle, denn in ihnen steht das `meta`-Feld, an dem die Versionswache
+erkennt, dass es etwas Neues gibt. Lag die Seite fest, lag auch die Wache
+fest: ein Kreis, der sich von selbst nie öffnet.
+
+### Was das Messen gekostet hat
+
+Drei eigene Fallen, alle in den Prüfskripten vermerkt:
+
+* **`Uebersicht` ist von außen nicht greifbar** — `tv.js` liegt in einer
+  IIFE, und das ist richtig so. Geprüft wird über den Weg, den auch die
+  Fernbedienung nimmt: ein `keydown`, danach am DOM abgelesen.
+* **Ein `keydown` muss auf den `body`, nicht aufs `document`.** Der
+  Handler prüft als erstes `e.target.matches(…)`, und `document` hat kein
+  `matches()`. Er bricht mit einem TypeError ab, bevor er irgendetwas tut
+  — von außen sieht es aus, als käme die Taste nicht an.
+* **`tv.css` hat gemischte Zeilenenden**: 1151 Zeilen CRLF, 126 reines LF
+  in einem Block am Ende. Ein Textersatz, der die Schreibweise per
+  Mehrheit rät, findet dort nichts.
+
+### Was offen bleibt
+
+Der Entwurf liegt als Canvas mit sechs Tafeln vor; umgesetzt ist er
+vollständig. Was daraus **nicht** gemacht wurde und bewusst so bleibt:
+
+* **Die Hauptansicht des Portals** wurde nicht angefasst. Bild,
+  Senderliste, ein ⋯-Knopf — das ist die aufgeräumteste Fläche im ganzen
+  System und war die Vorlage für den Rest.
+* **Vier Knöpfe im Aufnahme- und Löschdialog sind 30 px hoch** statt 44.
+  Für Maus und Fernbedienung reicht das; mit dem Finger am Surface wäre es
+  knapp. Gemessen, nicht geändert — es stand nicht im Auftrag.
