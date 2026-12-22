@@ -2371,3 +2371,30 @@ vollständig. Was daraus **nicht** gemacht wurde und bewusst so bleibt:
 * **Vier Knöpfe im Aufnahme- und Löschdialog sind 30 px hoch** statt 44.
   Für Maus und Fernbedienung reicht das; mit dem Finger am Surface wäre es
   knapp. Gemessen, nicht geändert — es stand nicht im Auftrag.
+
+### Nachtrag am selben Tag: die Box abschalten
+
+Der Anwender: *„vielleicht sollte man im Menü noch 'Herunterfahren' und
+'Neustarten' hinzufügen. Allerdings sollte der Hinweis auf der
+Fernbedienung auf poppen, dass eine ausgeschaltete Box keine geplanten
+Aufnahmen Starten kann."*
+
+Bis dahin gab es keinen Weg vom Sofa aus — man zog den Stecker oder ging
+an die Tastatur. Beides ist unschön, wenn gerade aufgenommen wird.
+
+**Die Rückfrage zählt nach.** Ein allgemeiner Satz wird nach dem dritten
+Mal weggeklickt; dieser holt beim Öffnen den Stand und nennt, was wirklich
+auf dem Spiel steht — eine laufende Aufnahme, zwei vorgemerkte, die nächste
+um 20:15. Steht nichts an, schweigt er.
+
+**Ohne Zusage geschieht nichts.** `abschalten.ausfuehren()` verlangt ein
+Flag und lehnt sonst ab; die Regel steht im Modul, nicht in der Route. In
+der Fernbedienung wird es an genau einer Stelle gesetzt — hinter dem
+zweiten Druck. Geprüft wird das durch **Ausführen**: `subprocess.Popen`
+wird durch eine Attrappe ersetzt, und ohne Bestätigung darf sie nicht
+angefasst worden sein. Ein Textvergleich wäre zu wenig — wer die Abfrage
+versehentlich umdreht, hätte sie weiterhin im Quelltext stehen.
+
+Dabei kam heraus, dass der Dienst auf der Box **als root** läuft und nicht
+als `pluggy`. Mit `pkcheck` geprüft: `org.freedesktop.login1.power-off` und
+`.reboot` sind beide erlaubt, eine eigene polkit-Regel braucht es nicht.

@@ -216,7 +216,7 @@ Fünf beschriftete Reiter am unteren Bildrand, dazu das Menü:
 | ⌨ **Text** | Texteingabe **mit Umlauten**, Sondertasten, Zwischenablage |
 | 📡 **Sender** | Senderliste mit Suche und Favoriten; die Werkzeuge hinter dem ⋯ |
 | ⚙ **Optionen** | Bildübertragung, Zeitversetzung, WLAN |
-| ☰ **Mehr** | Ton aufs Handy, Anzeige umschalten, Handy verbinden, PC sperren, Task-Manager, Abmelden |
+| ☰ **Mehr** | Ton aufs Handy, Anzeige umschalten, Handy verbinden, PC sperren, Task-Manager, Abmelden — und ganz unten **Box neu starten** / **Box herunterfahren** |
 
 > **Seit dem 22.12.2026 tragen die Reiter ein Wort.** Vorher standen dort nur
 > Symbole, und was hinter dem Finger oder der Antenne steckte, musste man
@@ -412,6 +412,25 @@ geblieben, bleibt es still.
 
 Daher kommt es auch, dass ein Sender als HD erscheint, der nur SD ausstrahlt —
 zu Beginn ist die Schätzung schlicht optimistisch.
+
+### Die Box abschalten
+
+Im Menü ☰ ganz unten stehen **Box neu starten** und **Box herunterfahren**.
+Beide fragen zurück — und die Rückfrage zählt nach, was dabei ausfiele:
+
+> **1 Aufnahme läuft gerade, 2 Aufnahmen sind vorgemerkt und 1 Erinnerung
+> steht aus.** Eine ausgeschaltete Box startet davon nichts.
+> Das Nächste wäre um 20:15 Uhr.
+
+Steht nichts an, bleibt der Kasten leer und die Frage allein. Ein immer
+gleicher Hinweis wird nach dem dritten Mal weggeklickt; dieser sagt nur
+etwas, wenn es etwas zu sagen gibt. Erinnerungen von gestern zählen nicht
+mit — die sind vorbei, nicht gefährdet.
+
+Unter Linux läuft das über `systemctl`, unter Windows und macOS über
+`shutdown`; letztere beiden sind hinterlegt, aber nicht erprobt. Ohne
+ausdrückliche Zusage geschieht nichts: Das Öffnen der Rückfrage fragt nur
+nach dem Stand, erst der zweite Druck schaltet ab.
 
 ### Wenn das Bild schwarz bleibt
 
