@@ -600,8 +600,8 @@
         return;
       }
       if (msg.phase !== "done") return;
-      // Die Unterzeile steht auf "Suche laeuft..." - auch wenn die
-      // Suche scheitert. Sonst bliebe sie fuer immer so stehen.
+      // Die Unterzeile steht auf "Suche laeuft" - auch wenn die Suche
+      // scheitert. Sonst bliebe sie fuer immer so stehen.
       this.quellenzeile();
       if (msg.fehler) { toast("Suche abgebrochen: " + msg.fehler); return; }
       const t = ["Suche fertig: " + msg.gefunden + " von " + msg.total + " Seiten"];
@@ -634,7 +634,7 @@
         // Laeuft gerade eine Suche, soll niemand eine zweite starten.
         if (daten.running) {
           zeile.style.display = "";
-          $("#quellen-unterzeile").textContent = "Suche laeuft...";
+          $("#quellen-unterzeile").textContent = "Suche l\u00e4uft\u2026";
           return anzahl;
         }
       } catch (err) {
@@ -2167,7 +2167,7 @@
         this.laden(false);
       } catch (err) {
         feld.value = "";
-        toast("Verbindung nicht moeglich");
+        toast("Verbindung nicht m\u00f6glich");
       }
     },
   };

@@ -125,7 +125,7 @@ def main():
     try:
         ok, grund = abschalten.ausfuehren("aus")
         pruefe("ohne bestaetigt: abgelehnt", not ok, f"ok={ok}")
-        pruefe("  mit Begruendung", "estaetigt" in grund, repr(grund))
+        pruefe("  mit Begruendung", "bestätigt" in grund, repr(grund))
         pruefe("  und NICHTS ausgefuehrt", not attrappe.aufrufe,
                f"{attrappe.aufrufe}")
 
@@ -195,7 +195,7 @@ def main():
     lagen = [
         ("eine laeuft",
          {"jobs": [{"status": "laeuft"}]}, {},
-         ["1 Aufnahme laeuft"], 0),
+         ["1 Aufnahme läuft"], 0),
         ("zwei vorgemerkt",
          {"jobs": [{"status": "geplant", "start": in_stunden(2)},
                          {"status": "geplant", "start": in_stunden(4)}]}, {},
@@ -207,7 +207,7 @@ def main():
          {"jobs": [{"status": "laeuft"},
                          {"status": "geplant", "start": in_stunden(3)}]},
          {"reminders": [{"start": in_stunden(1)}]},
-         ["laeuft", "vorgemerkt", "Erinnerung", " und "], 1),
+         ["läuft", "vorgemerkt", "Erinnerung", " und "], 1),
     ]
     for name, auf, erin, worte, stunden in lagen:
         erg = abschalten.was_faellt_aus(auf, erin, JETZT)

@@ -1607,7 +1607,7 @@
 
     /** Den laufenden Sender ab sofort mitschneiden. */
     record() {
-      if (!current) { toast("Es laeuft kein Sender"); return; }
+      if (!current) { toast("Es l\u00e4uft kein Sender"); return; }
       Aufnahmen.aufnehmen(current, Programm.jetzt(current));
     },
     stop() {
@@ -3455,11 +3455,11 @@
           body: JSON.stringify(daten),
         });
         const inhalt = await antwort.json();
-        if (!inhalt.ok) { toast(inhalt.error || "Aufnahme nicht moeglich"); return; }
+        if (!inhalt.ok) { toast(inhalt.error || "Aufnahme nicht m\u00f6glich"); return; }
         toast(daten.start ? `${daten.title} vorgemerkt`
               : daten.stop ? `Nimmt auf bis Sendungsende: ${daten.title}`
                            : `Aufnahme laeuft: ${daten.title || kanalName}`);
-      } catch (err) { toast("Aufnahme nicht moeglich"); }
+      } catch (err) { toast("Aufnahme nicht m\u00f6glich"); }
     },
 
     /** Ordner setzen - von Hand eingetippt. */
@@ -3482,10 +3482,10 @@
         });
         const inhalt = await antwort.json();
         if (inhalt.cancelled) return;
-        if (!inhalt.ok) { toast(inhalt.error || "Dialog nicht moeglich"); return; }
+        if (!inhalt.ok) { toast(inhalt.error || "Dialog nicht m\u00f6glich"); return; }
         $("#recs-pfad").value = inhalt.folder;
         await this.ordnerSetzen();
-      } catch (err) { toast("Dialog nicht moeglich"); }
+      } catch (err) { toast("Dialog nicht m\u00f6glich"); }
     },
   };
 
@@ -3560,7 +3560,7 @@
         });
         const inhalt = await antwort.json();
         if (!inhalt.ok) {
-          toast(inhalt.error || "Erinnerung nicht moeglich");
+          toast(inhalt.error || "Erinnerung nicht m\u00f6glich");
           return false;
         }
         // Der Server kann das Umschalten abgelehnt haben, weil zur selben
@@ -3575,7 +3575,7 @@
 
         await this.pruefen();
         return true;
-      } catch (err) { toast("Erinnerung nicht moeglich"); return false; }
+      } catch (err) { toast("Erinnerung nicht m\u00f6glich"); return false; }
     },
 
     async streichen(kennung) {
@@ -3886,7 +3886,7 @@
 
     oeffnen() {
       document.body.classList.add("suche");
-      $("#btn-more").title = "Suche schliessen";
+      $("#btn-more").title = "Suche schlie\u00dfen";
       $("#filter").focus();
     },
 

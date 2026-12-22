@@ -69,7 +69,8 @@ def moeglich() -> tuple[bool, str]:
     system = platform.system()
     eintrag = BEFEHLE.get(system)
     if not eintrag:
-        return False, f"Kein Weg fuer {system} hinterlegt"
+        # Anwendertext: Umlaute, keine Umschrift.
+        return False, f"Kein Weg für {system} hinterlegt"
     werkzeug = eintrag["aus"][0]
     if not shutil.which(werkzeug):
         return False, f"{werkzeug} nicht gefunden"
@@ -138,9 +139,14 @@ def was_faellt_aus(aufnahmen: dict | None,
     termine += [z for z in (_wann(e.get("start")) for e in offen) if z]
     naechstes = min(termine) if termine else None
 
+    # ACHTUNG, UMLAUTE: Alles hier landet unveraendert auf dem Schirm
+    # des Anwenders. Der Quelltext dieses Projekts schreibt ae/oe/ue,
+    # Anwendertexte nicht - am 22.12.2026 stand "1 Aufnahme laeuft
+    # gerade" im Abschaltdialog, und der Anwender hat es fotografiert.
+    # Was hier zwischen Anfuehrungszeichen steht, wird GELESEN.
     teile = []
     if laeuft:
-        teile.append("1 Aufnahme laeuft gerade" if laeuft == 1
+        teile.append("1 Aufnahme läuft gerade" if laeuft == 1
                      else f"{laeuft} Aufnahmen laufen gerade")
     if geplant:
         teile.append("1 Aufnahme ist vorgemerkt" if len(geplant) == 1
@@ -214,7 +220,9 @@ def ausfuehren(weg: str, bestaetigt: bool = False) -> tuple[bool, str]:
         # Ausdruecklich als Fehler, nicht stillschweigend: Wer das Flag
         # vergisst, soll es merken, bevor er sich wundert.
         log.warning("Abschalten %r ohne Bestaetigung angefordert - abgelehnt", weg)
-        return False, "Nicht bestaetigt"
+        # Das Protokoll oben darf Umschrift tragen, diese Meldung nicht:
+        # Sie geht als "error" an die Fernbedienung und wird angezeigt.
+        return False, "Nicht bestätigt"
 
     ok, grund = moeglich()
     if not ok:
