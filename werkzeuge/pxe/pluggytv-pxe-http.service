@@ -1,0 +1,36 @@
+# Kleiner Webserver, nur für die Antwortdatei.
+#
+# WARUM NICHT ÜBER TFTP
+#
+# Der Debian-Installer kann preseed/url zwar auch von TFTP laden, aber
+# nicht zuverlässig - je nach Fassung fehlt der Client im initrd. Über
+# HTTP geht es immer, und ein Python-Einzeiler genügt: Es wird genau
+# eine Datei ausgeliefert, in einem Ordner, in dem sonst nichts liegt.
+#
+# PORT 8099, NICHT 8080.
+#
+# Auf dem HomeServer lauscht dort schon apache2 - am 22.12.2026
+# prompt hineingelaufen: Der eigene Dienst scheiterte still mit
+# status=1, und auf dem Port antwortete eine fremde Seite. Vor dem
+# Einsatz pruefen:
+#
+#     sudo ss -ltn | grep ":8099 "
+#
+# Wie der PXE-Dienst selbst: vorübergehend.
+#
+#     sudo systemctl disable --now pluggytv-pxe-http
+#
+[Unit]
+Description=Antwortdatei fuer die unbeaufsichtigte Installation (voruebergehend)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/pluggytv-pxe/http
+ExecStart=/usr/bin/python3 -m http.server 8099 --bind 192.168.152.30
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

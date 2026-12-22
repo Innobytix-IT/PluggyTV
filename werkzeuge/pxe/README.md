@@ -151,6 +151,63 @@ wird — 7 und 9 sind UEFI x86-64 (`bootnetx64.efi`), 0 ist altes BIOS
 (`pxelinux.0`). Steht dort etwas anderes, fehlt die passende
 `pxe-service`-Zeile.
 
+## Unbeaufsichtigt installieren
+
+Der Anwender am 22.12.2026: *„sollte die Installation bei PXE nicht
+von selbst durchlaufen ohne das man eingreifen muss? so wie bei
+Matrix42"* — doch, und dafür gibt es **Preseed**: eine Antwortdatei,
+die der Installer abarbeitet, statt zu fragen.
+
+```sh
+sudo install -d -m 755 /srv/pluggytv-pxe/http
+sudo install -m 644 preseed.cfg /srv/pluggytv-pxe/http/
+sudo install -m 644 pluggytv-pxe-http.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl start pluggytv-pxe-http
+sudo ufw allow in on enp1s0 to any port 8099 proto tcp
+
+# Das Menü durch eine Fassung ersetzen, die von selbst startet:
+G=/srv/pluggytv-pxe/tftp/debian-installer/amd64/grub/grub.cfg
+sudo cp "$G" "$G.original"
+sudo install -m 644 grub.cfg "$G"
+```
+
+In `grub.cfg` und `pluggytv-pxe-http.service` die **Adresse des
+Servers** anpassen, in `preseed.cfg` den **SSH-Schlüssel**.
+
+### Die Sicherung: wer überhaupt angesprochen wird
+
+> **Die Antwortdatei löscht die Platte ohne Rückfrage.** Das ist der
+> Sinn der Sache — aber es macht die Frage wichtig, *wer* sie
+> bekommt.
+
+Die Antwort steht in `dnsmasq.conf`:
+
+```
+dhcp-host=4c:52:62:25:a5:1b,192.168.152.240,pluggytv-neu,1h
+dhcp-ignore=tag:!known
+```
+
+**Genau eine MAC-Adresse** bekommt eine Antwort. Jeder andere
+Rechner im Haus wird ignoriert und bootet normal weiter. Vor jedem
+Einsatz prüfen, dass dort wirklich das Gerät steht, das neu
+aufgesetzt werden soll.
+
+Dazu lässt `grub.cfg` fünf Sekunden Zeit und bietet einen zweiten
+Eintrag an — wer am Bildschirm steht und den falschen Rechner sieht,
+kann mit einer Pfeiltaste abbrechen.
+
+### Was die Antwortdatei entscheidet
+
+Alles aus `box/NEUE-BOX.md`, damit beides nicht auseinanderläuft:
+
+| | |
+|---|---|
+| **kein Desktop** | nur `ssh-server` und `standard` — PluggyTV bringt X11 und openbox selbst mit |
+| **nicht-freie Firmware** | ja, sonst bleibt der Fernseher nach dem Neustart schwarz |
+| **eine Partition** | kein getrenntes `/home`; Aufnahmen liegen dort, und eine eigene Partition wäre die, die zuerst voll ist |
+| **Benutzer `einrichter`** | `pluggy` legt `einrichten.sh` später selbst an |
+| **SSH-Schlüssel** | wird gleich hinterlegt, damit die Box ohne Kennwort erreichbar ist |
+
 ## Der Stolperstein, der am laengsten gekostet hat
 
 `shim` (also `bootnetx64.efi`) sucht die naechste Stufe — `grubx64.efi` —
