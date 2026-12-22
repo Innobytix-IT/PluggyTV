@@ -336,6 +336,16 @@ body.no-video #controls { flex: 1 1 auto; }
   cursor: pointer;
   touch-action: manipulation;
   padding: 4px;
+  /* Ohne das steht hier "auto", und ein Flex-Element schrumpft dann nie
+     unter die Breite seines Textes. Gemessen am 22.12.2026 bei 375 px:
+     Die unterste Zeile im TV-Reiter braucht mit "Umschalten nicht
+     moeglich" 375 px bei 363 verfuegbaren - der letzte Knopf ragte 11 px
+     ueber den Rand hinaus und wuchs auf 72 statt 44 px Hoehe. Mit dieser
+     Zeile bleibt jeder Knopf in seiner Zeile; ein zu langer Text bricht
+     darin um, statt daneben zu stehen.
+     Geprueft: keine der 16 Zeilen aller Reiter aendert sich dadurch -
+     der Riegel greift nur dort, wo sonst etwas herausliefe. */
+  min-width: 0;
 }
 .btn:active, .btn.pressed { background: var(--accent); color: #000; }
 .btn:disabled { opacity: 0.4; }
@@ -412,6 +422,14 @@ label.field {
   font-size: 0.8rem;
   color: var(--text-dim);
   flex: 0 0 auto;
+}
+/* Name links, Wert rechts - und vor allem: eine einzige Zeile.
+   Siehe die Begruendung am span.feldkopf in remote.html. */
+label.field .feldkopf {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
 }
 label.field .value { color: var(--accent); font-weight: 700; }
 

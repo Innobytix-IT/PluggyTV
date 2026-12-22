@@ -1526,7 +1526,10 @@
 
       if (!display.supported) {
         btn.disabled = true;
-        label.textContent = "Umschalten nicht möglich";
+        // Kurz halten: Dieser Knopf teilt sich seine Zeile mit drei
+        // anderen. "Umschalten nicht möglich" sprengte sie - 375 px
+        // Inhalt bei 363 verfügbaren, und der Knopf wuchs auf 72 px.
+        label.textContent = "Nicht möglich";
         return;
       }
       btn.disabled = false;
