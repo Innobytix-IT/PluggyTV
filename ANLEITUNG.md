@@ -25,8 +25,18 @@ Dann den Fernseher auf den richtigen **HDMI-Eingang** stellen (die
 Fernbedienung des Fernsehers hat dafür eine Taste, oft „Source",
 „Input" oder „AV").
 
-Nach etwa einer Minute steht **„TV-Portal bereit"** auf dem
+**Dann den Einschaltknopf drücken.** Die Box läuft beim Einstecken
+zwar kurz an, geht aber wieder aus — erst der Knopf startet sie
+richtig. Nach etwa einer Minute steht **„TV-Portal bereit"** auf dem
 Bildschirm.
+
+Danach darf sie eingesteckt bleiben, und das ist auch gewollt: Nur
+eine laufende Box kann vorgemerkte Sendungen aufnehmen.
+
+> **Nach einem Stromausfall** muss der Knopf noch einmal gedrückt
+> werden. Wer die Box längere Zeit unbeaufsichtigt laufen lassen
+> will, schließt sie am besten an eine kleine unterbrechungsfreie
+> Stromversorgung an.
 
 > **Für den allerersten Start brauchst du das Kabel.** Nicht, weil die
 > Box kein WLAN könnte — sie kann es. Aber eingestellt wird das WLAN
@@ -208,11 +218,12 @@ Bildschirm von selbst ab, wenn niemand zusieht.
 
 ## 8. Wenn etwas klemmt
 
-**Die Box tut gar nichts.** Erst prüfen, ob eine Leuchte an ihr
-brennt. Wenn nicht: Netzstecker ziehen, **zehn Sekunden warten**,
-wieder einstecken. Die Wartezeit ist nicht Aberglaube — das Netzteil
-braucht sie, um sich zu entladen. Reagiert sie danach immer noch
-nicht, liegt es an Strom oder Netzteil, nicht an der Software.
+**Die Box tut gar nichts.** Zuerst den **Einschaltknopf** drücken —
+beim Einstecken allein läuft sie nur kurz an und geht wieder aus.
+Hilft das nicht: Netzstecker ziehen, **zehn Sekunden
+warten**, wieder einstecken. Die Wartezeit ist nicht Aberglaube — das
+Netzteil braucht sie, um sich zu entladen. Reagiert sie danach immer
+noch nicht, liegt es an Strom oder Netzteil, nicht an der Software.
 
 **Der Fernseher bleibt schwarz.** Richtiger HDMI-Eingang? Die Box
 braucht nach dem Einschalten etwa eine Minute. Hilft das nicht: HDMI

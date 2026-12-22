@@ -17,6 +17,9 @@ Wants=network-pre.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/local/bin/pluggytv-ap-schnittstelle
+# Das Skript wartet selbst bis zu 30 s auf den USB-Stick; hier steht
+# etwas mehr, damit systemd nicht vorher abbricht.
+TimeoutStartSec=60
 # Das Skript beendet sich mit 0, auch wenn es nichts tun kann - eine
 # Box ohne passendes Funkgeraet soll deswegen nicht als defekt gelten.
 StandardOutput=journal

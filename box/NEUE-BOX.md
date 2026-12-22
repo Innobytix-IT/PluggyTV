@@ -67,7 +67,7 @@ Geht von außen nicht, also jetzt. Beim FUTRO S920 mit `F2`.
 
 | Einstellung | Wert | Warum |
 | --- | --- | --- |
-| Power Failure Recovery | **Always On** | Nach einem Stromausfall kommt die Box von allein wieder — eine Box, die man verkauft, braucht niemanden, der sie einschaltet. |
+| Power Failure Recovery | **Always On** | Nach einem Stromausfall kommt die Box von allein wieder — eine Box, die man verkauft, braucht niemanden, der sie einschaltet. **Siehe die Warnung unten: auf der Prototyp-Box wirkt diese Einstellung nicht.** |
 | POST Errors / Halt On | **No Halt** oder aus | Sonst wartet der Start auf einen Tastendruck, den im Wohnzimmer niemand geben kann. |
 | Boot-Verzögerung | so kurz wie möglich | Auf dem S920 kostet die Firmware allein 13,5 s von 43,6 s Gesamtstart. |
 
@@ -76,6 +76,24 @@ Geht von außen nicht, also jetzt. Beim FUTRO S920 mit `F2`.
 > sich nicht ohne Weiteres zurücksetzen; das Entfernen der Knopfzelle
 > genügt **nicht**. Geholfen hat am Ende nur ein Jumper, und auch der
 > erst nach mehreren Versuchen.
+
+> **Und eine zweite, am 22.12.2026 aufgefallen:** Auf der Prototyp-Box
+> **startet die Box nicht von allein**, wenn Strom anliegt. Sie läuft
+> kurz an und geht wieder aus; erst der Einschaltknopf bringt sie
+> hoch. Beobachtet hat das der Anwender im Alltag.
+>
+> Im Journal steht davon **nichts** — alle aufgezeichneten Starts sind
+> reguläre. Der kurze Anlauf erreicht Linux also gar nicht, er endet
+> auf BIOS-Ebene. Damit ist es keine Sache von systemd oder einer
+> Abschaltregel, sondern der Firmware.
+>
+> Für eine Box, die verkauft wird, ist das ein Supportfall: Nach jedem
+> Stromausfall müsste jemand hinter den Fernseher greifen. Noch nicht
+> geklärt ist, ob `Power Failure Recovery` auf dieser Box wirklich auf
+> *Always On* steht, ob das BIOS stattdessen *Last State* kennt, oder
+> ob die Einstellung bei diesem Modell schlicht nicht greift. Das
+> lässt sich nur im BIOS-Setup nachsehen, nicht aus dem laufenden
+> System — **vor dem Ausliefern einer Box prüfen.**
 
 ---
 

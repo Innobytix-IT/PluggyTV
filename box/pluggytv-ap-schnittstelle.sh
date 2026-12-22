@@ -31,6 +31,30 @@ NAME=ap0
 
 melde() { echo "pluggytv-ap: $*"; }
 
+# 0. Auf das Funkgeraet warten.
+#
+# Am 22.12.2026 nach einem echten Neustart gesehen: Der Dienst lief um
+# 20:30:16 und meldete "kein Funkgeraet - nichts zu tun". Der WLAN-Stick
+# haengt an USB, und der Kernel braucht nach dem Hochfahren ein paar
+# Sekunden, bis er ihn aufgezaehlt und den Treiber geladen hat. Die Unit
+# startet aber frueh (Before=NetworkManager.service), damit die zweite
+# Schnittstelle dasteht, bevor NetworkManager die Geraete einsammelt.
+#
+# Ohne dieses Warten lag die Schnittstelle nach JEDEM Neustart nicht
+# bereit - gefunden hat das kein Trockenlauf, nur ein echter Neustart.
+WARTE_HOECHSTENS=30
+versuch=0
+while [ "$versuch" -lt "$WARTE_HOECHSTENS" ]; do
+    for pfad in /sys/class/net/*/wireless; do
+        [ -d "$pfad" ] && break 2
+    done
+    versuch=$((versuch + 1))
+    sleep 1
+done
+if [ "$versuch" -gt 0 ]; then
+    melde "auf das Funkgeraet gewartet: ${versuch} s"
+fi
+
 # 1. Welches ist das EIGENTLICHE Funkgeraet?
 #
 # Nicht einfach das erste: Laeuft dieser Dienst ein zweites Mal, liegt

@@ -282,8 +282,26 @@ def main():
            start.count("exit 0") >= 4,
            "eine Box ohne passendes Funkgeraet soll nicht als defekt gelten")
 
+    # DAS WARTEN AUF DEN USB-STICK.
+    #
+    # Am 22.12.2026 nach einem ECHTEN Neustart gesehen: Der Dienst lief
+    # um 20:30:16 und meldete "kein Funkgeraet - nichts zu tun". Der
+    # Stick haengt an USB, der Kernel braucht ein paar Sekunden - und
+    # die Unit startet frueh, damit die Schnittstelle vor
+    # NetworkManager dasteht. Ohne Warten lag sie nach JEDEM Neustart
+    # nicht bereit. Kein Trockenlauf haette das gezeigt.
+    pruefe("  es wartet auf das Funkgeraet",
+           "WARTE_HOECHSTENS" in start and "sleep 1" in start,
+           "sonst laeuft es vor dem USB-Stick")
+    pruefe("    aber nicht endlos",
+           "-lt \"$WARTE_HOECHSTENS\"" in start or
+           "-lt $WARTE_HOECHSTENS" in start,
+           "eine Box ohne Funkgeraet darf nicht haengenbleiben")
     unit = (WURZEL / "box"
             / "pluggytv-ap-schnittstelle.service").read_text(encoding="utf-8")
+    pruefe("  und die Unit gibt ihm Zeit",
+           "TimeoutStartSec" in unit,
+           "systemd bricht sonst vor dem Skript ab")
     pruefe("die Unit laeuft vor NetworkManager",
            "Before=NetworkManager.service" in unit)
     pruefe("  und nur einmal", "Type=oneshot" in unit
