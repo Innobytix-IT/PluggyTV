@@ -10,14 +10,23 @@ kein Konto, keine App. Wer die Box aufsetzen will, findet das in
 
 Drei Kabel, mehr nicht:
 
-| Buchse | wohin |
-|---|---|
-| **HDMI** | an den Fernseher |
-| **Strom** | in die Steckdose |
-| **Netzwerk** | ans Router-Kabel — fürs erste Einrichten nötig, siehe unten |
+| Buchse | Kabel | wohin |
+|---|---|---|
+| **HDMI** | flach, breit | an den Fernseher |
+| **Strom** | Netzteil | in die Steckdose |
+| **Netzwerk** | quadratischer Stecker, klickt beim Einrasten | in eine freie Buchse am Router (dort meist „LAN 1–4") |
 
-Dann den Fernseher auf den richtigen HDMI-Eingang stellen. Nach etwa
-einer Minute steht **„TV-Portal bereit"** auf dem Bildschirm.
+Das Netzwerkkabel heißt auch **LAN-Kabel** oder **Ethernet-Kabel**.
+Es sieht aus wie ein dickeres Telefonkabel und rastet hörbar ein.
+Welche Buchse am Router, ist egal — nur nicht die, an der schon das
+Internet hängt (meist „WAN" oder „DSL").
+
+Dann den Fernseher auf den richtigen **HDMI-Eingang** stellen (die
+Fernbedienung des Fernsehers hat dafür eine Taste, oft „Source",
+„Input" oder „AV").
+
+Nach etwa einer Minute steht **„TV-Portal bereit"** auf dem
+Bildschirm.
 
 > **Für den allerersten Start brauchst du das Kabel.** Nicht, weil die
 > Box kein WLAN könnte — sie kann es. Aber eingestellt wird das WLAN
@@ -36,6 +45,11 @@ einer Minute steht **„TV-Portal bereit"** auf dem Bildschirm.
 
 ## 2. Das Handy verbinden
 
+> **Zuerst:** Das Handy muss im **selben Netz** sein wie die Box — also
+> im WLAN zu Hause, nicht im Mobilfunk und nicht im Gastnetz. Das ist
+> mit Abstand der häufigste Grund, warum es nicht klappt. Im Zweifel am
+> Handy kurz ins WLAN-Menü sehen.
+
 Auf dem Fernseher steht ein **QR-Code**, darunter eine Adresse und eine
 **PIN**.
 
@@ -43,6 +57,11 @@ Auf dem Fernseher steht ein **QR-Code**, darunter eine Adresse und eine
    Browser eingeben, meist `http://pluggytv.local:5000/`
 2. Die PIN vom Fernseher eintippen
 3. Fertig
+
+> **„Nicht sicher" im Browser?** Das ist hier normal und kein Grund zur
+> Sorge. Die Warnung erscheint bei jeder Adresse, die mit `http://`
+> statt `https://` beginnt. Im eigenen Heimnetz verlässt nichts davon
+> die Wohnung — die Box redet nur mit deinem Handy.
 
 Das Handy bleibt dann verbunden und fragt nicht wieder — auch nicht
 nach Wochen. Erst wenn du den Browser-Speicher löschst oder ein anderes
@@ -99,6 +118,17 @@ einen Sender am Namen.
 
 **Aufnahmen ansehen** geht über den Knopf *Aufn.* im Reiter TV.
 
+Die Aufnahmen liegen **auf der Box selbst**, nicht in einer Cloud.
+Auf der Prototyp-Box sind das rund **88 GB frei** — je nach Sender
+etwa 60 bis 120 Stunden. Wie viel noch frei ist, steht in der
+Aufnahmeliste.
+
+Wird es eng, bricht eine laufende Aufnahme mit dem Hinweis *„Kein
+Platz mehr auf der Platte"* ab; was bis dahin aufgenommen wurde,
+bleibt abspielbar. Alte Aufnahmen löschst du in derselben Liste —
+dort lässt sich wählen, ob nur der Eintrag verschwindet oder auch
+die Datei.
+
 ---
 
 ## 5. WLAN einrichten
@@ -112,11 +142,41 @@ Im Reiter **Optionen**, Abschnitt *Netzwerk*:
 Danach kannst du das Netzwerkkabel abziehen — die Box merkt sich das
 Netz und wählt sich bei jedem Start von selbst wieder ein.
 
+> **Wichtig: Die Seite lädt danach nicht mehr?** Das ist kein Fehler.
+> Über Kabel und über WLAN hat die Box **zwei verschiedene Adressen**
+> — auf der Prototyp-Box etwa `192.168.152.40` am Kabel und
+> `192.168.152.43` im WLAN. Wer die Zahlenadresse eingetippt hat,
+> landet nach dem Umstieg ins Leere.
+>
+> **Deshalb immer `http://pluggytv.local:5000/` verwenden.** Dieser
+> Name folgt der Box, egal über welchen Weg sie gerade hängt. Hilft
+> auch das nicht, steht die aktuelle Adresse jederzeit auf dem
+> Fernseher unter „Handy verbinden".
+
 Der Abschnitt bleibt verborgen, wenn die Box gar kein Funkgerät hat.
+
+### Wenn die Box gar nicht ins Netz kommt
+
+Hat sie **kein** WLAN — beim allerersten Start, oder weil du das
+WLAN-Kennwort geändert hast —, macht sie nach kurzer Zeit selbst ein
+Funknetz auf (einen **Hotspot**) und zeigt dafür einen QR-Code auf
+dem Fernseher.
+Damit verbindest du das Handy direkt mit der Box und trägst dort das
+richtige WLAN ein. Sobald das steht, verschwindet das Netz wieder von
+selbst.
 
 ---
 
-## 6. Eigene Senderliste
+## 6. Senderliste
+
+**Sender sind schon drauf.** Im Auslieferzustand bringt die Box
+**132 frei empfangbare Programme** mit — die öffentlich-rechtlichen
+(Das Erste, ZDF, arte, 3sat, phoenix, KiKA), alle dritten Programme
+von BR bis WDR, dazu eine Reihe freier Sender. Du musst nichts
+einrichten, um fernzusehen.
+
+Nicht dabei sind Programme, die ein Abonnement verlangen. Wer so
+etwas hat, bringt seine eigene Liste mit:
 
 Hast du eine eigene Liste als `.m3u` oder `.txt`:
 
@@ -148,8 +208,15 @@ Bildschirm von selbst ab, wenn niemand zusieht.
 
 ## 8. Wenn etwas klemmt
 
+**Die Box tut gar nichts.** Erst prüfen, ob eine Leuchte an ihr
+brennt. Wenn nicht: Netzstecker ziehen, **zehn Sekunden warten**,
+wieder einstecken. Die Wartezeit ist nicht Aberglaube — das Netzteil
+braucht sie, um sich zu entladen. Reagiert sie danach immer noch
+nicht, liegt es an Strom oder Netzteil, nicht an der Software.
+
 **Der Fernseher bleibt schwarz.** Richtiger HDMI-Eingang? Die Box
-braucht nach dem Einschalten etwa eine Minute.
+braucht nach dem Einschalten etwa eine Minute. Hilft das nicht: HDMI
+einmal ab- und wieder anstecken, bei laufender Box.
 
 **Das Handy findet die Box nicht.** Beide müssen im selben Netz sein —
 nicht das Handy im Gastnetz und die Box im Hauptnetz. Statt
@@ -167,6 +234,10 @@ Bewegung: Im Senderfenster steht die Einstellung *Entflechten*. Auf
 
 **Die Fernbedienung zeigt eine alte Fassung.** Seite im Browser neu
 laden.
+
+**Nach dem WLAN-Umstieg geht nichts mehr.** Siehe Schritt 5: Die Box
+hat über Kabel und WLAN verschiedene Adressen. `pluggytv.local`
+nehmen, nicht die Zahlen.
 
 ---
 

@@ -170,6 +170,74 @@ def main():
     pruefe("  beides gibt es wirklich",
            "nie" in tv_html and "auto" in tv_html.lower())
 
+    print("--- Die Zahlen im Blatt stimmen mit der Auslieferung ---")
+
+    # Der Anwender am 22.12.2026: "Nirgends steht, welche Sender schon
+    # drauf sind. Ein Laie hat keine eigene m3u-Datei. Ohne
+    # vorinstallierte Standardliste sieht er einen leeren Bildschirm."
+    #
+    # Er hat recht, dass es dastehen muss - und die Zahl muss zur
+    # mitgelieferten Datei passen, sonst verspricht das Blatt etwas,
+    # das eine spaetere Fassung nicht mehr haelt.
+    import json
+    liste = json.loads((WURZEL / "pluggytv" / "data"
+                        / "channels.json").read_text(encoding="utf-8"))
+    sender = liste if isinstance(liste, list) else liste.get("channels", [])
+    pruefe(f"die Auslieferliste hat {len(sender)} Sender",
+           len(sender) > 50, f"{len(sender)} - zu wenige fuer 'ist schon drauf'")
+    pruefe(f"  und das Blatt nennt genau diese Zahl",
+           str(len(sender)) in blatt,
+           f"im Blatt steht eine andere Zahl als {len(sender)}")
+
+    # Die genannten Sender AUS DEM BLATT LESEN, nicht aus einer Liste
+    # hier.
+    #
+    # Ein erster Anlauf ging eine feste Liste durch - und die
+    # Gegenprobe, die "Sky Sport" ins Blatt schmuggelte, blieb gruen,
+    # weil dieser Name in meiner Liste nicht vorkam. Geprueft wird
+    # jetzt, was wirklich in der Klammer steht.
+    namen = {str(c.get("name", "")) for c in sender}
+    klammer = re.search(r"die öffentlich-rechtlichen\s*\(([^)]*)\)", blatt)
+    pruefe("  das Blatt nennt Sender beim Namen", klammer is not None)
+    if klammer:
+        genannte = [s.strip() for s in klammer.group(1).split(",")]
+        for genannt in genannte:
+            if not genannt:
+                continue
+            pruefe(f"    '{genannt}' ist wirklich dabei",
+                   any(genannt.lower() in n.lower() for n in namen),
+                   "im Blatt genannt, aber nicht in der Auslieferliste")
+
+    print("--- Und der Hinweis auf den Adresswechsel ---")
+
+    # Der wichtigste Stolperstein beim Umstieg vom Kabel aufs WLAN:
+    # Die Box hat dann eine andere Adresse, und wer die Zahlen
+    # eingetippt hat, landet im Leeren. pluggytv.local folgt ihr.
+    pruefe("das Blatt warnt vor dem Adresswechsel",
+           "zwei verschiedene Adressen" in blatt)
+    # IM RICHTIGEN ABSCHNITT, nicht irgendwo.
+    #
+    # Ein Zaehler >= 2 blieb gruen, als der Hinweis im WLAN-Abschnitt
+    # verschwand - der Name steht ja auch in Schritt 2. Geprueft wird
+    # der Abschnitt, in dem der Umstieg passiert.
+    wlan_teil = blatt[blatt.index("## 5."):]
+    wlan_teil = wlan_teil[:wlan_teil.index("## 6.")]
+    pruefe("  und nennt pluggytv.local als Ausweg",
+           "pluggytv.local" in wlan_teil,
+           "im WLAN-Abschnitt fehlt der Name - dort passiert der Umstieg")
+    pruefe("  der Name wird auch wirklich angekuendigt",
+           "mdns" in (WURZEL / "pluggytv" / "config.py").read_text(
+               encoding="utf-8").lower(),
+           "ohne mDNS gaebe es pluggytv.local gar nicht")
+
+    print("--- Und was es ueber den Hotspot sagt ---")
+
+    pruefe("das Blatt kennt den Einrichtungs-Hotspot",
+           "selbst ein Funknetz" in blatt or "Hotspot" in blatt)
+    pruefe("  und der ist auch gebaut",
+           "def hotspot_auf" in (WURZEL / "pluggytv"
+                                 / "wlan.py").read_text(encoding="utf-8"))
+
     print("--- Das Blatt verweist nur auf Vorhandenes ---")
 
     for ziel in re.findall(r"\]\(([^)h][^)]*)\)", blatt):
