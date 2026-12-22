@@ -1,0 +1,24 @@
+# Voruebergehender PXE-Dienst fuer den Box-Neuaufbau.
+#
+# Bewusst eine EIGENE Unit und nicht das Paket "dnsmasq": Dessen
+# Standard-Dienst braechte eine eigene Konfiguration mit, die sich
+# mit libvirts dnsmasq auf diesem Rechner streiten koennte. So liegt
+# alles an einer Stelle und laesst sich mit einem Befehl wieder
+# abschalten:
+#
+#     sudo systemctl disable --now pluggytv-pxe
+#
+[Unit]
+Description=PXE-Boot fuer den PluggyTV-Box-Neuaufbau (voruebergehend)
+Documentation=file:///srv/pluggytv-pxe/dnsmasq.conf
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/srv/pluggytv-pxe/dnsmasq.conf
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,72 @@
+# PXE-Boot für einen Box-Neuaufbau
+
+Damit lässt sich ein Futro ohne USB-Stick aufsetzen: Er holt den
+Debian-Installer über das Netz. Gebraucht wurde das am 22.12.2026, um
+zu prüfen, ob `box/einrichten.sh` wirklich alles mitbringt — auf der
+Prototyp-Box fällt das nie auf, weil dort längst alles liegt.
+
+**Vorübergehend gedacht.** Nach dem Aufsetzen wieder abschalten.
+
+## Aufsetzen
+
+Auf einem Rechner im selben Netz, der durchläuft:
+
+```sh
+sudo install -d -m 755 /srv/pluggytv-pxe/tftp
+cd /srv/pluggytv-pxe
+sudo curl -fsSLO https://deb.debian.org/debian/dists/bookworm/main/installer-amd64/current/images/netboot/netboot.tar.gz
+sudo tar -xzf netboot.tar.gz -C tftp/ && sudo rm netboot.tar.gz
+
+sudo install -m 644 dnsmasq.conf            /srv/pluggytv-pxe/dnsmasq.conf
+sudo install -m 644 pluggytv-pxe.service    /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start pluggytv-pxe
+```
+
+In `dnsmasq.conf` die **Schnittstelle** anpassen (`interface=enp1s0`)
+und das Netz in der `dhcp-range`-Zeile.
+
+## Abschalten, wenn fertig
+
+```sh
+sudo systemctl disable --now pluggytv-pxe
+sudo rm -rf /srv/pluggytv-pxe /etc/systemd/system/pluggytv-pxe.service
+sudo systemctl daemon-reload
+```
+
+## Was dabei zu beachten ist
+
+**Kein zweiter DHCP-Server.** Im Heimnetz vergibt der Router die
+Adressen. Die Konfiguration läuft deshalb im **Proxy-Modus**: Sie
+antwortet nur auf PXE-Anfragen, die Adresse kommt weiter vom Router.
+Ein vollwertiger zweiter DHCP-Server würde sich mit ihm um jede
+Anfrage streiten.
+
+**`bind-interfaces` ist Pflicht**, wenn auf dem Rechner schon ein
+dnsmasq läuft. Auf dem HomeServer war das libvirts dnsmasq für
+`virbr0` — es hält Port 67, aber nur auf seiner eigenen
+Schnittstelle. Ohne `bind-interfaces` stürben beide. Prüfen mit:
+
+```sh
+sudo ss -lunp | grep ":67 "
+```
+
+Danach müssen **zwei** Zeilen dastehen, jede auf ihrer Schnittstelle.
+
+**UEFI oder BIOS.** Der S740 meldete sich mit `Start PXE over IPv6` —
+eine UEFI-Firmware. Die lädt `bootnetx64.efi`, ältere BIOS-Rechner
+dagegen `pxelinux.0`. Beide Wege stehen in der Konfiguration;
+dnsmasq unterscheidet sie an der Architektur aus der Anfrage.
+
+**IPv6 beantwortet diese Konfiguration nicht.** Bleibt die Firmware
+bei IPv6 stehen, im BIOS auf **IPv4** umstellen (oft unter *Network
+Stack* oder *PXE Boot Protocol*). Die meisten Firmwares versuchen
+IPv6 zuerst und fallen danach von selbst auf IPv4 zurück.
+
+## Wer fragt da an?
+
+Hängen mehrere gleiche Geräte im Netz, verrät das Protokoll die MAC:
+
+```sh
+sudo journalctl -u pluggytv-pxe -f | grep -i dhcp
+```
