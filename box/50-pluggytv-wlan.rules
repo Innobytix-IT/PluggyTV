@@ -1,0 +1,46 @@
+// PluggyTV darf das WLAN einrichten - und sonst nichts.
+//
+// Nach /etc/polkit-1/rules.d/50-pluggytv-wlan.rules auf die Box kopieren,
+// root:root, 644. NetworkManager liest sie ohne Neustart.
+//
+// WARUM ES DAS BRAUCHT
+//
+// Der Server laeuft als Benutzer "pluggy". Ohne diese Regel fragt polkit
+// bei jedem Verbindungsversuch nach einer Anmeldung, und ein Dienst kann
+// darauf nicht antworten: der Aufruf scheitert still.
+//
+// Bewusst eng: namentlich dieser Benutzer, und nur die Aktionen, die fuer
+// Suchen, Speichern, Verbinden und den Einrichtungs-Hotspot noetig sind.
+// Kein pauschales NetworkManager.*, damit hier nicht unbemerkt Rechte
+// mitwachsen, wenn NetworkManager spaeter neue Aktionen bekommt.
+//
+// Die Kabelverbindung ist davon nicht betroffen - die steht in
+// /etc/NetworkManager/conf.d/99-nur-wlan.conf auf "unmanaged".
+//
+// WARUM share.protected UND NICHT share.open
+//
+// Am 22.12.2026 kam der Einrichtungs-Hotspot dazu, und der erste Versuch
+// scheiterte an genau dieser Zeile:
+//
+//     Error: Failed to setup a Wi-Fi hotspot:
+//            Not authorized to share connections via wifi.
+//
+// NetworkManager kennt zwei Aktionen zum Teilen: ".open" fuer ein Funknetz
+// ohne Kennwort und ".protected" fuer eines mit. Hier steht nur die
+// zweite. Ein offenes Netz, das eine Box im Wohnzimmer aufmacht und das
+// niemand bemerkt, waere ein Geschenk an die Nachbarschaft - der
+// Einrichtungs-Hotspot traegt deshalb immer ein Kennwort (siehe
+// wlan._hotspot_zugangsdaten).
+polkit.addRule(function(action, subject) {
+    var erlaubt = [
+        "org.freedesktop.NetworkManager.wifi.scan",
+        "org.freedesktop.NetworkManager.settings.modify.own",
+        "org.freedesktop.NetworkManager.settings.modify.system",
+        "org.freedesktop.NetworkManager.network-control",
+        "org.freedesktop.NetworkManager.enable-disable-wifi",
+        "org.freedesktop.NetworkManager.wifi.share.protected"
+    ];
+    if (subject.user === "pluggy" && erlaubt.indexOf(action.id) !== -1) {
+        return polkit.Result.YES;
+    }
+});

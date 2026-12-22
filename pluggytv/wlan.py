@@ -27,9 +27,11 @@ Beides steht in box/README.md beschrieben.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
+import secrets
 import shutil
 import subprocess
 
@@ -262,6 +264,242 @@ def kann_gleichzeitig(phy: str | None = None) -> dict:
 
     return {"gleichzeitig": ok, "grund": grund, "phy": phy,
             "kanaele": kanaele, "zeile": text[:300]}
+
+
+#: Name der Hotspot-Verbindung in NetworkManager.
+#:
+#: Fest, damit hotspot_zu() sie wiederfindet, auch nach einem
+#: Neustart des Dienstes - eine vergessene Hotspot-Verbindung waere
+#: ein offenes Funknetz, das niemand mehr zumacht.
+HOTSPOT_VERBINDUNG = "pluggytv-einrichtung"
+
+#: Wo Name und Kennwort des Hotspots liegen.
+HOTSPOT_DATEI = "hotspot.json"
+
+
+def _hotspot_zugangsdaten() -> dict:
+    """Name und Kennwort des Einrichtungs-Hotspots, stabil pro Box.
+
+    Beim ersten Mal erzeugt, danach gelesen. Das Kennwort ist
+    ZUFAELLIG, nicht aus der MAC abgeleitet: Die MAC funkt das Geraet
+    ohnehin heraus, ein daraus gerechnetes Kennwort waere fuer jeden
+    lesbar, der in Reichweite steht.
+
+    Der Name traegt die letzten MAC-Stellen, damit sich zwei Boxen in
+    einer Wohnung nicht verwechseln lassen.
+    """
+    from .config import app_dir
+
+    datei = app_dir() / HOTSPOT_DATEI
+    try:
+        if datei.exists():
+            daten = json.loads(datei.read_text(encoding="utf-8"))
+            if daten.get("ssid") and daten.get("passwort"):
+                return daten
+    except (OSError, json.JSONDecodeError) as exc:
+        log.warning("hotspot.json unlesbar (%s) - wird neu erzeugt", exc)
+
+    kennung = ""
+    dev = geraet()
+    if dev:
+        code, aus = _iw("dev", dev, "info")
+        if code == 0:
+            for zeile in aus.splitlines():
+                if zeile.strip().startswith("addr "):
+                    kennung = zeile.split()[-1].replace(":", "")[-4:]
+                    break
+
+    daten = {
+        "ssid": f"PluggyTV-{kennung}" if kennung else "PluggyTV",
+        # 12 Stellen aus einem Alphabet ohne 0/O und 1/l/I: Wer das
+        # Kennwort vom Fernseher abtippen muss, soll sich nicht
+        # vertippen koennen.
+        "passwort": "".join(secrets.choice("23456789ABCDEFGHJKLMNPQRSTUVWXYZ")
+                            for _ in range(12)),
+    }
+    try:
+        datei.write_text(json.dumps(daten, indent=2) + "\n", encoding="utf-8")
+    except OSError as exc:
+        log.warning("hotspot.json nicht schreibbar: %s", exc)
+    return daten
+
+
+def _wifi_qr(ssid: str, passwort: str) -> str:
+    """Die Zeichenkette, die ein Handy als Netz-Einladung liest.
+
+    Format nach ZXing, das Android und iOS beide verstehen:
+    ``WIFI:S:<Name>;T:WPA;P:<Kennwort>;;``
+
+    Semikolon, Komma, Doppelpunkt und Backslash muessen escaped
+    werden - sonst bricht ein Name mit Sonderzeichen den Code.
+    """
+    def sauber(s: str) -> str:
+        for zeichen in ("\\", ";", ",", ":", '"'):
+            s = s.replace(zeichen, "\\" + zeichen)
+        return s
+
+    return f"WIFI:S:{sauber(ssid)};T:WPA;P:{sauber(passwort)};;"
+
+
+def hotspot_laeuft() -> bool:
+    """Ist der Einrichtungs-Hotspot gerade offen?"""
+    code, aus, _ = _nmcli("-t", "-f", "NAME", "connection", "show", "--active")
+    if code != 0:
+        return False
+    return any(_zerlegen(z) and _zerlegen(z)[0] == HOTSPOT_VERBINDUNG
+               for z in aus.splitlines())
+
+
+def hotspot_zugang() -> dict:
+    """Was auf dem Fernseher stehen muss, damit jemand hereinkommt."""
+    daten = _hotspot_zugangsdaten()
+    return {
+        "ssid": daten["ssid"],
+        "passwort": daten["passwort"],
+        "qr": _wifi_qr(daten["ssid"], daten["passwort"]),
+        "laeuft": hotspot_laeuft(),
+    }
+
+
+def _funkschnittstellen() -> set[str]:
+    """Namen aller WLAN-Schnittstellen, die gerade existieren."""
+    code, aus = _iw("dev")
+    if code != 0:
+        return set()
+    return {z.split()[-1] for z in aus.splitlines()
+            if z.strip().startswith("Interface ")}
+
+
+def _zweite_schnittstelle(dev: str) -> tuple[str, str]:
+    """Eine zweite Schnittstelle im AP-Betrieb anlegen.
+
+    DER NAME IST NICHT DER, DEN MAN ANGIBT
+
+    ``iw dev <dev> interface add ap0 type __ap`` legt sie an, aber
+    systemd-udevd benennt sie sofort um - am 22.12.2026 auf der Box
+    aus ``ap0`` wurde ``wlx86772b020a4f``: dieselbe MAC wie das
+    Funkgeraet, nur mit gesetztem "locally administered"-Bit (86
+    statt 8c). Der folgende nmcli-Aufruf auf "ap0" scheiterte dann
+    mit *Cannot find device "ap0"*, obwohl die Schnittstelle da war
+    und einwandfrei lief.
+
+    Deshalb wird nicht geraten, sondern verglichen: Was nach dem
+    Anlegen neu in der Liste steht, ist sie.
+    """
+    vorher = _funkschnittstellen()
+    code, _ = _iw("dev", dev, "interface", "add", "ap0", "type", "__ap")
+    if code != 0:
+        return "", "Zweite Schnittstelle ließ sich nicht anlegen"
+    nachher = _funkschnittstellen()
+    neu = nachher - vorher
+    if not neu:
+        return "", "Zweite Schnittstelle ist nicht aufgetaucht"
+    name = sorted(neu)[0]
+    log.info("Zweite Schnittstelle fuer den Hotspot: %s "
+             "(angelegt als ap0)", name)
+    return name, ""
+
+
+def _schnittstelle_weg(name: str) -> None:
+    """Eine angelegte Schnittstelle wieder entfernen."""
+    if not name:
+        return
+    _iw("dev", name, "del")
+
+
+def hotspot_auf() -> tuple[bool, str]:
+    """Den Einrichtungs-Hotspot oeffnen.
+
+    ZWEI WEGE, JE NACH FUNKGERAET
+
+    Der Anwender am 22.12.2026: Geraete, die zwei Kanaele zugleich
+    halten, sollen waehrend der Einrichtung beides offen haben;
+    die anderen sollen umschalten, mit kurzem Blindflug.
+
+    Beides am selben Tag auf der Box gemessen:
+
+    * ``nmcli device wifi hotspot ifname <dev>`` SCHALTET UM, auch
+      wenn das Geraet mehr koennte. Danach stand die Schnittstelle
+      auf ``type AP``, die Verbindung zu MyHome war weg und die
+      Adresse lautete 10.42.0.1. Das ist der Blindflug-Weg.
+    * Mit einer zweiten Schnittstelle bleibt das WLAN stehen: nach
+      ``iw dev <dev> interface add`` liefen ``wlx8c772b020a4f``
+      (managed, MyHome, 192.168.152.43) und die neue im AP-Betrieb
+      nebeneinander.
+
+    Welcher Weg genommen wird, entscheidet kann_gleichzeitig() -
+    nicht eine Annahme ueber die Hardware.
+    """
+    dev = geraet()
+    if not dev:
+        return False, "Kein Funkgerät gefunden"
+    if hotspot_laeuft():
+        return True, ""
+
+    daten = _hotspot_zugangsdaten()
+    koennen = kann_gleichzeitig()
+    ziel, angelegt = dev, ""
+
+    if koennen["gleichzeitig"]:
+        name, fehler = _zweite_schnittstelle(dev)
+        if name:
+            ziel, angelegt = name, name
+        else:
+            # Kein Beinbruch: Dann eben umschalten. Die Oberflaeche
+            # erfaehrt ueber hotspot_zugang(), dass es diesmal der
+            # Blindflug-Weg wird.
+            log.warning("Zweite Schnittstelle nicht moeglich (%s) - "
+                        "es wird umgeschaltet", fehler)
+
+    code, _, fehler = _nmcli(
+        "device", "wifi", "hotspot", "ifname", ziel,
+        "con-name", HOTSPOT_VERBINDUNG,
+        "ssid", daten["ssid"], "password", daten["passwort"],
+        frist=FRIST_VERBINDEN)
+    if code != 0:
+        _schnittstelle_weg(angelegt)
+        return False, fehler or "Hotspot ließ sich nicht öffnen"
+
+    log.info("Einrichtungs-Hotspot offen: %s auf %s (%s)",
+             daten["ssid"], ziel,
+             "neben dem WLAN" if angelegt else "statt des WLANs")
+    return True, ""
+
+
+def hotspot_zu() -> tuple[bool, str]:
+    """Den Einrichtungs-Hotspot schliessen.
+
+    Laeuft er gar nicht, ist das kein Fehler - diese Funktion wird
+    auch aufgerufen, wenn das WLAN von selbst zurueckkommt.
+    """
+    if not hotspot_laeuft():
+        # Trotzdem aufraeumen: Eine Schnittstelle kann stehen
+        # geblieben sein, wenn der Dienst zwischendurch neu startete.
+        _uebrige_schnittstellen_weg()
+        return True, ""
+    code, _, fehler = _nmcli("connection", "down", HOTSPOT_VERBINDUNG)
+    if code != 0:
+        return False, fehler or "Hotspot ließ sich nicht schließen"
+    _nmcli("connection", "delete", HOTSPOT_VERBINDUNG)
+    _uebrige_schnittstellen_weg()
+    log.info("Einrichtungs-Hotspot geschlossen")
+    return True, ""
+
+
+def _uebrige_schnittstellen_weg() -> None:
+    """Angelegte Zweitschnittstellen entfernen, das Funkgeraet behalten.
+
+    Am 22.12.2026 blieb eine davon stehen, weil das Aufraeumen sie
+    unter dem Namen suchte, den es angegeben hatte (ap0), und nicht
+    unter dem, den udev vergeben hatte. Deshalb wird hier nach dem
+    Ausschlussverfahren geraeumt: alles, was nicht das eigentliche
+    Funkgeraet ist.
+    """
+    dev = geraet()
+    for name in _funkschnittstellen():
+        if name != dev and not name.startswith("p2p-"):
+            log.info("Zweitschnittstelle %s entfernt", name)
+            _schnittstelle_weg(name)
 
 
 def status() -> dict:

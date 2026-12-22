@@ -2578,6 +2578,78 @@ antwortet aber nicht). Ein Hotspot-Versuch von außen wäre ein Flug
 ohne Rückweg — danach wäre die Box nur noch am Fernseher bedienbar.
 Gemessen wird das, wenn ein Kabel steckt.
 
+#### Am 22.12.2026 gebaut und gemessen
+
+`wlan.hotspot_auf()`, `hotspot_zu()`, `hotspot_zugang()` stehen. Was
+der Versuch am lebenden Gerät ergab — über das Kabel gefahren, damit
+ein Fehlschlag die Box nicht unerreichbar macht:
+
+| Schritt | Ergebnis |
+|---|---|
+| Hotspot öffnen | **1,7 s**, Netz `PluggyTV-0a4f`, Adresse `10.42.0.1` |
+| Schließen und aufräumen | sauber: eine Schnittstelle, `MyHome` wieder da |
+| QR-Text | `WIFI:S:PluggyTV-0a4f;T:WPA;P:…;;` — auch mit Sonderzeichen korrekt |
+
+**Zwei Dinge kamen dabei heraus, die keine Überlegung vorhergesagt
+hätte:**
+
+**1. `nmcli device wifi hotspot` schaltet um, es ergänzt nicht.** Auch
+auf einem Gerät, das beides könnte. Nach dem Aufruf stand die
+Schnittstelle auf `type AP`, die Verbindung zu MyHome war weg. Für
+echtes Gleichzeitig braucht es eine **zweite virtuelle
+Schnittstelle**:
+
+```
+iw dev wlx8c772b020a4f interface add ap0 type __ap
+```
+
+Damit lief beides nebeneinander — `wlx8c772b020a4f` (managed, MyHome,
+192.168.152.43) und die neue im AP-Betrieb. Bewiesen, nicht vermutet.
+
+**2. Der Name, den man angibt, ist nicht der, den man bekommt.**
+`systemd-udevd` benennt `ap0` sofort um, auf der Box in
+`wlx86772b020a4f` — dieselbe MAC wie das Funkgerät, nur mit gesetztem
+„locally administered"-Bit (86 statt 8c). Der folgende nmcli-Aufruf
+auf `ap0` scheiterte dann mit *Cannot find device "ap0"*, obwohl die
+Schnittstelle existierte und lief. Der Code vergleicht deshalb die
+Schnittstellenliste vor und nach dem Anlegen, statt den gewünschten
+Namen zu verwenden. Dieselbe Falle beim Aufräumen: Eine Schnittstelle
+blieb stehen, weil sie unter `ap0` gesucht wurde.
+
+#### Was noch fehlt: ein Recht
+
+Beide Wege sind gebaut, und die Fallunterscheidung greift. Nur:
+
+```
+pluggy: iw dev … interface add  ->  Operation not permitted (-1)
+root:   dasselbe                ->  angelegt als wlx86772b020a4f
+```
+
+`pluggy` darf keine Schnittstelle anlegen. Der Code fällt deshalb
+heute auf den Umschaltweg zurück — richtig gehandelt, aber nicht der
+gewünschte Weg. Drei Möglichkeiten, noch nicht entschieden:
+
+* eine `sudo`-Regel für genau diesen einen Befehl,
+* `CAP_NET_ADMIN` auf das `iw`-Programm — **nein**, das gälte für
+  jeden Aufrufer,
+* die zweite Schnittstelle **beim Systemstart** anlegen, als root in
+  `pluggytv-start.sh`, und liegen lassen. Sie kostet nichts, solange
+  kein Hotspot darauf läuft, und `pluggy` braucht kein neues Recht.
+  Das ist der Favorit.
+
+Für den Hotspot selbst fehlte eine polkit-Aktion; sie steht jetzt in
+`box/50-pluggytv-wlan.rules`, die damit auch erstmals im Repository
+liegt statt nur in der Beschreibung. Bewusst nur
+`wifi.share.protected`, nicht `.open` — ein offenes Funknetz, das eine
+Box im Wohnzimmer aufmacht und niemand bemerkt, wäre ein Geschenk an
+die Nachbarschaft.
+
+> **Nebenbefund:** `pkcheck` sagt, `pluggy` dürfe auch `.open` teilen,
+> obwohl das nicht in der Regel steht. Vermutlich derselbe Grund wie
+> beim Abschalten: Er sitzt an `seat0`, und polkit gibt lokal
+> Angemeldeten vieles frei. Die enge Liste bewirkt also weniger, als
+> sie verspricht — gut zu wissen, bevor sich jemand darauf verlässt.
+
 #### Wo die Fallen liegen
 
 * **Kurze Aussetzer.** Ein WLAN, das zwei Sekunden weg ist, darf nicht
