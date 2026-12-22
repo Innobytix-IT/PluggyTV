@@ -806,12 +806,80 @@ body.collapsed #epgnow { bottom: 20px; }
 
 /* --- Sendungsdetails und Aufnahmen ---------------------------------------- */
 
-#detail-wann { color: var(--text-dim); font-size: .85rem; margin-bottom: 10px; }
-#detail-text {
-  max-height: 34vh; overflow-y: auto;
-  white-space: pre-wrap;
-  font-size: .9rem; line-height: 1.5;
+/* DIESES FENSTER WIRD AUS DREI METERN GELESEN.
+   Die Groessen von vorher (.85rem fuer die Zeit, .9rem fuer den Text in
+   Grau) stammen aus einer Zeit, als dasselbe Stylesheet den Bildschirm
+   am Schreibtisch bediente. Am 22.12.2026 angehoben; den Platz dafuer
+   liefert die Knopfreihe, die nicht mehr zweizeilig umbricht. */
+#detail-wann {
+  color: var(--accent);
+  font-size: 1rem;
+  margin-bottom: 12px;
 }
+#detail-text {
+  max-height: 30vh; overflow-y: auto;
+  white-space: pre-wrap;
+  font-size: 1.02rem; line-height: 1.5;
+  color: var(--text);
+  margin-bottom: 18px;
+}
+
+/* Die Hauptsache: gross, ueber die volle Breite, und der erste Halt der
+   Fernbedienung (Dialoge.aufwecken sucht .btn-ok). */
+#detail .detail-haupt {
+  width: 100%;
+  min-height: 56px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  margin-bottom: 14px;
+}
+
+/* Die drei Nebenaktionen - dieselbe Bauart wie die Menuezeilen, aber
+   eine eigene Klasse: Dialoge.aufwecken() bevorzugt .appact und wuerde
+   den Rahmen sonst hierher setzen statt auf "Einschalten". */
+#detail .detail-weiter { display: flex; flex-direction: column; gap: 8px; }
+.detailact {
+  display: flex; align-items: center; gap: 14px;
+  width: 100%; min-height: 58px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  font: inherit; font-size: 1rem; font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.detailact:active { background: var(--panel-2, #262626); }
+.detailact .sym { font-size: 1.3rem; width: 28px; text-align: center; flex: 0 0 auto; }
+.detailact .sub {
+  display: block; font-size: .76rem; font-weight: 400;
+  color: var(--text-dim); margin-top: 2px;
+}
+.detailact:focus-visible, .detailact:focus {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+/* Schliessen als Kreuz in der Ecke. Steht im Quelltext ZULETZT, damit es
+   nicht der erste Halt der Pfeiltasten ist; die Ecke bekommt es hier. */
+#detail .sheet-inner { position: relative; }
+.blatt-zu {
+  position: absolute; top: 14px; right: 16px;
+  width: 40px; height: 40px;
+  border-radius: 20px;
+  background: var(--panel-2, #262626);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  font: inherit; font-size: 1.3rem; line-height: 1;
+  cursor: pointer;
+}
+.blatt-zu:focus-visible, .blatt-zu:focus {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+/* Platz fuer das Kreuz, damit der Titel nicht darunter laeuft. */
+#detail-titel { padding-right: 52px; }
 /* Die Knopfleiste des Sendungsfensters.
  *
  * Hier stand "flex: 1" - gleich breite Knoepfe. Das ging, solange es drei

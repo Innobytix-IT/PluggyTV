@@ -331,23 +331,55 @@
   </div>
 
 
-  <!-- Was eine Sendung ist, und was man mit ihr tun kann. -->
+  <!-- Was eine Sendung ist, und was man mit ihr tun kann.
+
+       NACH GEWICHT GEORDNET, seit dem 22.12.2026.
+       Vorher standen hier fuenf gleich grosse Knoepfe in einer Reihe,
+       die bei 1280 px Schirmbreite 3 + 2 umbrach. "Schliessen" stand an
+       erster Stelle und "Einschalten" an letzter - verkehrt herum fuer
+       ein Fenster, das mit vier Pfeilen bedient wird.
+
+       Jetzt: die Hauptsache gross und ueber die volle Breite, die drei
+       Nebenaktionen darunter als Zeilen mit Erklaerung, Schliessen als
+       Kreuz in der Ecke. Escape schliesst weiterhin.
+
+       Die Zeilen tragen "detailact" und nicht "appact": Dialoge.
+       aufwecken() bevorzugt .appact und wuerde den Rahmen sonst auf
+       "Aufnehmen" setzen statt auf "Einschalten". -->
   <div id="detail" class="sheet">
     <div class="sheet-inner">
       <h2 id="detail-titel">Sendung</h2>
       <div id="detail-wann"></div>
       <p id="detail-text"></p>
-      <div class="sheet-buttons">
-        <button class="btn" id="detail-zu">Schlie&szlig;en</button>
-        <button class="btn" id="detail-rec">&#9210; Aufnehmen</button>
-        <!-- Zwei Knoepfe statt einer Auswahlliste: auf einem Fernseher
+
+      <button class="btn btn-ok detail-haupt" id="detail-an">
+        &#9654; Einschalten
+      </button>
+
+      <div class="detail-weiter">
+        <button class="detailact" id="detail-rec">
+          <span class="sym">&#9210;</span>
+          <span>Aufnehmen<span class="sub">Mit Vor- und Nachlauf
+            mitschneiden</span></span>
+        </button>
+        <!-- Zwei Zeilen statt einer Auswahlliste: auf einem Fernseher
              bedient man mit vier Pfeilen und OK, und eine Liste waere
-             ein Schritt mehr. Was sie tun, steht im Knopf. -->
-        <button class="btn" id="detail-merk">&#128276; Erinnern</button>
-        <button class="btn" id="detail-merk-um">&#128276; Erinnern und umschalten</button>
-        <button class="btn btn-ok" id="detail-an">Einschalten</button>
+             ein Schritt mehr. Was sie tun, steht jetzt in der
+             Unterzeile statt im Knopf. -->
+        <button class="detailact" id="detail-merk">
+          <span class="sym">&#128276;</span>
+          <span>Erinnern<span class="sub">F&uuml;nf Minuten vorher eine
+            Meldung im Bild</span></span>
+        </button>
+        <button class="detailact" id="detail-merk-um">
+          <span class="sym">&#128276;</span>
+          <span>Erinnern und umschalten<span class="sub">Meldung &ndash; und
+            zur vollen Zeit schaltet die Box um</span></span>
+        </button>
       </div>
 
+      <button class="blatt-zu" id="detail-zu" title="Schlie&szlig;en"
+              aria-label="Schlie&szlig;en">&times;</button>
     </div>
   </div>
 

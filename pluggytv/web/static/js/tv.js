@@ -2984,8 +2984,12 @@
 
       // Was laeuft, kann man nicht mehr vormerken - nur noch sofort
       // mitschneiden, und dann fehlt der Anfang.
-      $("#detail-rec").textContent = sendung.running
-        ? "\u23fa Ab jetzt aufnehmen" : "\u23fa Aufnehmen";
+      this.zeileBeschriften(
+        $("#detail-rec"),
+        sendung.running ? "Ab jetzt aufnehmen" : "Aufnehmen",
+        sendung.running
+          ? "Der Anfang fehlt \u2013 die Sendung l\u00e4uft schon"
+          : "Mit Vor- und Nachlauf mitschneiden");
       this.merkKnoepfe(kanal, sendung);
       $("#detail").classList.add("open");
     },
@@ -3029,6 +3033,27 @@
      *   Unsichtbare Knoepfe zaehlt Dialoge.ziele nicht mit, der Rahmen
      *   ueberspringt sie also von selbst.
      */
+    /** Eine Zeile im Sendungsfenster beschriften.
+     *
+     * Seit dem 22.12.2026 bestehen diese Zeilen aus Symbol, Titel und
+     * Unterzeile. Ein schlichtes textContent auf den Knopf wuerde alle
+     * drei durch einen String ersetzen - der Knopf saehe danach aus wie
+     * ein nackter Text, und die Erklaerung waere fort.
+     */
+    zeileBeschriften(knopf, titel, unterzeile) {
+      if (!knopf) return;
+      const kopf = knopf.querySelector("span:not(.sym):not(.sub)");
+      const sub = knopf.querySelector(".sub");
+      if (!kopf) { knopf.textContent = titel; return; }
+      // Nur den ersten Textknoten ersetzen, damit das sub-span bleibt.
+      if (kopf.firstChild && kopf.firstChild.nodeType === 3) {
+        kopf.firstChild.textContent = titel;
+      } else {
+        kopf.insertBefore(document.createTextNode(titel), kopf.firstChild);
+      }
+      if (sub && unterzeile !== undefined) sub.textContent = unterzeile;
+    },
+
     merkKnoepfe(kanal, sendung) {
       const nur = $("#detail-merk");
       const um = $("#detail-merk-um");
@@ -3046,13 +3071,16 @@
       if (merker) {
         // Eine Beschriftung fuer beide Faelle. Was gestrichen wird - mit
         // oder ohne Umschalten - steht in der Zeile unter dem Titel.
-        nur.textContent = "\u{1F514} Nicht mehr erinnern";
+        this.zeileBeschriften(nur, "Nicht mehr erinnern",
+                              "Die Vormerkung wieder streichen");
         um.style.display = "none";
         return;
       }
 
-      nur.textContent = "\u{1F514} Erinnern";
-      um.textContent = "\u{1F514} Erinnern und umschalten";
+      this.zeileBeschriften(nur, "Erinnern",
+                            "F\u00fcnf Minuten vorher eine Meldung im Bild");
+      this.zeileBeschriften(um, "Erinnern und umschalten",
+                            "Meldung \u2013 und zur vollen Zeit schaltet die Box um");
       um.style.display = "";
     },
 

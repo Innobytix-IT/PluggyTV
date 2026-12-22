@@ -265,13 +265,25 @@ body.no-video #controls { flex: 1 1 auto; }
 
 .tabs {
   display: flex;
-  flex: 0 0 46px;
+  /* 58 statt 46: Seit dem 22.12.2026 traegt jeder Reiter ein Wort unter
+     seinem Symbol. Die zwoelf Pixel kosten nichts, was gebraucht wuerde -
+     die Leiste steht ohnehin fest und wechselt nicht mit der Ansicht. */
+  flex: 0 0 58px;
   background: var(--panel-2);
   border-bottom: 1px solid var(--border);
 }
 
 .tab {
   flex: 1;
+  /* Symbol oben, Wort darunter. min-width 0, damit ein laengeres Wort
+     den Reiter nicht breiter macht als seine Nachbarn - "Optionen" ist
+     doppelt so lang wie "TV". */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
   border: 0;
   background: transparent;
   color: var(--text-dim);
@@ -280,6 +292,18 @@ body.no-video #controls { flex: 1 1 auto; }
   font-family: inherit;
   cursor: pointer;
   padding: 0;
+}
+.tab .sym, .tabmenu .sym { font-size: 1.05rem; line-height: 1; }
+.tab .wort, .tabmenu .wort {
+  font-size: .62rem;
+  font-weight: 600;
+  letter-spacing: .2px;
+  line-height: 1;
+  /* Lieber abgeschnitten als umgebrochen: Zwei Zeilen Wort schoeben das
+     Symbol aus der Mitte, und die Leiste waere je Reiter anders hoch. */
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
 }
 .tab.active {
   color: var(--accent);
@@ -292,7 +316,13 @@ body.no-video #controls { flex: 1 1 auto; }
    deshalb nie "aktiv" und traegt nie den Balken. Schmaler als ein
    Reiter, damit die fuenf Reiter ihre Breite behalten. */
 .tabmenu {
-  flex: 0 0 48px;
+  flex: 0 0 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
   border: 0;
   border-left: 1px solid var(--border);
   background: transparent;
@@ -446,6 +476,24 @@ label.field .feldkopf {
   gap: 8px;
 }
 label.field .value { color: var(--accent); font-weight: 700; }
+
+/* Ueberschrift eines Abschnitts in den Optionen.
+   Seit dem 22.12.2026: Vorher standen vier Schalter untereinander, die
+   drei verschiedene Dinge betrafen, und nichts sagte, welcher wohin
+   gehoert. Klein und in der Akzentfarbe - sie soll gliedern, nicht mit
+   den Schaltern um Aufmerksamkeit streiten. */
+.abschnitt {
+  flex: 0 0 auto;
+  font-size: .66rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--accent);
+  padding: 14px 2px 4px;
+}
+/* Der erste Abschnitt braucht oben keinen Abstand - darueber sitzt die
+   Reiterleiste, und die trennt schon. */
+.view > .abschnitt:first-child { padding-top: 6px; }
 
 .switch {
   display: flex;

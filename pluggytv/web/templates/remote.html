@@ -36,12 +36,30 @@
   </div>
 
   <div id="controls">
+    <!-- JEDER REITER TRAEGT EIN WORT.
+         Bis zum 22.12.2026 standen hier nur Symbole. Was hinter dem
+         Finger oder der Antenne steckt, musste man ausprobieren - und
+         wer die Fernbedienung zum ersten Mal in der Hand hat, probiert
+         nicht gern, waehrend am Fernseher etwas laeuft.
+         Je Reiter stehen bei 360 px rund 60 Pixel zur Verfuegung; ein
+         kurzes Wort passt darunter. Die Leiste waechst dafuer von 46 auf
+         58 Pixel - einmalig, und sie bleibt beim Reiterwechsel stehen. -->
     <div class="tabs">
-      <button class="tab active" data-view="tv">&#128250;</button>
-      <button class="tab" data-view="touch">&#128070;</button>
-      <button class="tab" data-view="text">&#9000;</button>
-      <button class="tab" data-view="sender">&#128225;</button>
-      <button class="tab" data-view="setup">&#9881;</button>
+      <button class="tab active" data-view="tv">
+        <span class="sym">&#128250;</span><span class="wort">TV</span>
+      </button>
+      <button class="tab" data-view="touch">
+        <span class="sym">&#128070;</span><span class="wort">Maus</span>
+      </button>
+      <button class="tab" data-view="text">
+        <span class="sym">&#9000;</span><span class="wort">Text</span>
+      </button>
+      <button class="tab" data-view="sender">
+        <span class="sym">&#128225;</span><span class="wort">Sender</span>
+      </button>
+      <button class="tab" data-view="setup">
+        <span class="sym">&#9881;</span><span class="wort">Optionen</span>
+      </button>
       <!-- Kein sechster Reiter, sondern eine Einblendung: sie legt sich
            ueber die laufende Ansicht, statt sie zu ersetzen. Wer das
            Menue aufruft, verliert damit seinen Platz nicht mehr.
@@ -50,7 +68,9 @@
            remote.js sucht seine Ziele mit .tab und wuerde hier nach
            einer Ansicht namens "undefined" greifen - querySelector gibt
            dann null, und der Griff danach beendet das ganze Skript. -->
-      <button class="tabmenu" id="menu-open" title="Men&uuml;">&#9776;</button>
+      <button class="tabmenu" id="menu-open" title="Men&uuml;">
+        <span class="sym">&#9776;</span><span class="wort">Mehr</span>
+      </button>
     </div>
 
     <!-- Fernsehbedienung, uebernommen aus Version 9 des Vorgaengerprojekts -->
@@ -61,7 +81,19 @@
         <button class="btn" data-key="volumeup" data-repeat>Vol +</button>
       </div>
       <div class="row">
-        <button class="btn" data-key="volumemute" style="flex:.45">&#128263;</button>
+        <!-- GEHOERT DEM PORTAL, mit dem System als Ersatz.
+             Bis zum 22.12.2026 war das data-key="volumemute" - die
+             Medientaste, die den GANZEN Rechner stummschaltet. Im
+             Senderreiter stand daneben ein zweiter Knopf "Ton aus"
+             (data-tv="mute"), der nur das Videoelement im Portal traf.
+             Zwei Knoepfe, zwei Namen fuer dasselbe Wort, zwei
+             verschiedene Zustaende - wer beide mischte, bekam einen, den
+             er nicht mehr aufloesen konnte.
+             Jetzt gibt es einen: Er trifft das Portal, und nur wenn das
+             ablehnt (eine Fremd-App liegt davor), geht die Medientaste
+             ans Betriebssystem. Genau dann ist sie auch richtig. -->
+        <button class="btn" data-tv="mute" data-fallback-key="volumemute"
+                style="flex:.45" title="Ton aus">&#128263;</button>
         <!-- Nur das Symbol, kein Wort - so hat der Anwender es gewollt.
              Eingebettet als SVG und nicht als Zeichen U+23FB: dessen
              Darstellung haengt von der Schrift des Telefons ab, und fehlt
@@ -90,8 +122,24 @@
         <button class="btn" data-tv="live">Live</button>
         <button class="btn" data-tv="vorwaerts" data-repeat>30 s &#9193;</button>
       </div>
+      <!-- LINKS DER SENDER, IN DER MITTE DAS STEUERKREUZ, RECHTS DIE
+           ANSICHT.
+           Bis zum 22.12.2026 standen hier Kiosk, ESC und Win - drei
+           Tasten, die den PC bedienen und nicht den Fernseher. Sie sind
+           in den Reiter "Maus" gezogen, wo die uebrige PC-Bedienung
+           ohnehin steht.
+           An ihre Stelle kommen drei Dinge, die es im Portal laengst
+           gibt, zu denen aber kein Knopf fuehrte: Sender vor und zurueck
+           (die klassischste Fernsehtaste ueberhaupt) und "Was laeuft
+           gerade". Am Geraet lagen sie auf den Tasten Hoch/Runter und i;
+           wer mit dem Handy auf dem Sofa sitzt, kam nie daran.
+
+           Sender +/- schalten SOFORT um (actions.next/prev), das
+           Steuerkreuz daneben blaettert nur und braucht OK. Beides
+           nebeneinander ist Absicht: Wer durchzappen will, nimmt links;
+           wer suchen will, die Mitte. -->
       <div class="row">
-        <button class="btn" data-app="kiosk" style="color:#2196f3">Kiosk</button>
+        <button class="btn" data-tv="next">Sender +</button>
         <button class="btn" data-tv="up" data-fallback-key="up" data-repeat>&#9650;</button>
         <button class="btn" data-tv="fullscreen" data-fallback-key="f11">Vollbild</button>
       </div>
@@ -101,9 +149,11 @@
         <button class="btn" data-tv="right" data-fallback-key="right" data-repeat>&#9654;</button>
       </div>
       <div class="row">
-        <button class="btn btn-danger" data-app="esc">ESC</button>
+        <button class="btn" data-tv="prev">Sender &minus;</button>
         <button class="btn" data-tv="down" data-fallback-key="down" data-repeat>&#9660;</button>
-        <button class="btn" data-key="win">Win</button>
+        <!-- Ohne Ersatztaste: "i" ans Betriebssystem zu schicken, waere
+             in einer Fremd-App ein Buchstabe im naechsten Textfeld. -->
+        <button class="btn" data-tv="info">Info</button>
       </div>
       <!-- DREI KNOEPFE, NICHT VIER.
            Am 22.12.2026 auf dem Handy des Anwenders (360 px breit)
@@ -157,6 +207,17 @@
         <button class="btn btn-small" data-hotkey="copy">Kopieren</button>
         <button class="btn btn-small" data-hotkey="paste">Einf&uuml;gen</button>
       </div>
+      <!-- Hierher gezogen am 22.12.2026, aus dem TV-Reiter.
+           Alle drei bedienen den PC und nicht den Fernseher: Kiosk holt
+           das Portalfenster nach vorn, ESC schliesst eine Fremd-App, Win
+           oeffnet das Startmenue. Zwischen Lautstaerke und Play/Pause
+           waren sie Fremdkoerper; hier stehen sie bei Alt+Tab und
+           Desktop, wo man sie sucht. -->
+      <div class="row fixed" style="min-height:40px">
+        <button class="btn btn-small" data-app="kiosk" style="color:#2196f3">Kiosk</button>
+        <button class="btn btn-small btn-danger" data-app="esc">ESC</button>
+        <button class="btn btn-small" data-key="win">Win</button>
+      </div>
       <div class="hint">
         1 Finger: bewegen &middot; 2 Finger: scrollen &middot; Tippen: Klick<br>
         Lang dr&uuml;cken: Rechtsklick &middot; Doppeltippen und halten: ziehen
@@ -191,28 +252,21 @@
 
     <!-- Senderliste -->
     <div id="view-sender" class="view">
-      <div class="row fixed" style="min-height:40px">
+      <!-- SUCHFELD UND EIN PUNKT, SONST NICHTS.
+           Bis zum 22.12.2026 standen hier drei Werkzeugzeilen mit neun
+           Knoepfen uebereinander; der erste Sendername erschien erst
+           290 Pixel unter dem oberen Rand. Fuenf davon (30 s, Play,
+           Vollbild, Ton, CC) wiederholten nur den Reiter TV, einen Tipp
+           entfernt. Die vier Werkzeuge liegen jetzt hinter dem Punkt.
+
+           Dasselbe Muster hat das Portal seit Wochen: Dort stand ueber
+           der Senderliste frueher ein Suchfeld mit sieben Knoepfen -
+           rund 190 Pixel, dauerhaft belegt von Dingen, die man beim
+           Fernsehen fast nie anfasst. -->
+      <div class="row fixed" style="min-height:42px">
         <input type="text" id="channel-filter" placeholder="Sender suchen&hellip;">
-      </div>
-      <div class="row fixed" style="min-height:38px">
-        <button class="btn btn-small" data-tv="zurueck">&#9194; 30 s</button>
-        <button class="btn btn-small" data-tv="playpause">Play / Pause</button>
-        <button class="btn btn-small" data-tv="fullscreen">Vollbild</button>
-        <button class="btn btn-small" data-tv="mute">Ton aus</button>
-        <button class="btn btn-small" data-tv="subtitles">CC</button>
-      </div>
-      <div class="row fixed" style="min-height:38px">
-        <button class="btn btn-small" id="btn-scan">&#128260; Sender pr&uuml;fen</button>
-        <button class="btn btn-small" id="btn-showdead">Tote zeigen</button>
-      </div>
-      <!-- Erst sichtbar, wenn ein Empfangsteil angeschlossen ist.
-           Ohne Tuner koennen diese Knoepfe nichts ausrichten, und ein
-           Knopf, der nur eine Absage erzeugt, gehoert nicht auf eine
-           Fernbedienung. Eingeschaltet wird die Zeile von
-           dvbKnoepfeZeigen() in remote.js. -->
-      <div class="row fixed" id="row-dvb" style="min-height:38px; display:none">
-        <button class="btn btn-small" id="btn-dvb-antenne">&#128225; Antenne suchen</button>
-        <button class="btn btn-small" id="btn-dvb-kabel">&#128268; Kabel suchen</button>
+        <button class="btn" id="sender-mehr" style="flex:0 0 48px"
+                title="Senderwerkzeuge">&#8943;</button>
       </div>
       <div id="scanbar-m"><div id="scanfill-m"></div><span id="scantext-m"></span></div>
       <div id="channel-list"></div>
@@ -222,7 +276,14 @@
     </div>
 
     <!-- Einstellungen -->
+    <!-- DREI ABSCHNITTE STATT EINER LISTE.
+         Bis zum 22.12.2026 standen hier vier Schalter untereinander, alle
+         gleich aussehend - und sie betrafen drei verschiedene Dinge: was
+         ans Handy geht, wie das Bild dorthin kommt, und was der Fernseher
+         tut. Eine Ueberschrift je Abschnitt kostet 22 Pixel und nimmt das
+         Raten weg. -->
     <div id="view-setup" class="view">
+      <div class="abschnitt">Bild&uuml;bertragung</div>
       <div class="switch">
         <span>Video anzeigen</span>
         <!-- Bewusst OHNE "checked": die Vorschau ist der teuerste Posten im
@@ -231,48 +292,8 @@
         <input type="checkbox" id="opt-video">
       </div>
       <div class="switch">
-        <span>Ton auf dem Handy</span>
-        <!-- Steht hier, direkt neben dem Bild, weil beide Schalter
-             dieselbe Frage beantworten: was geht ans Handy. Die
-             Zeitversetzung weiter unten betrifft dagegen das Bild am
-             Fernseher.
-
-             ABER ER GILT UMGEKEHRT. Beim Bild entscheidet zusaetzlich
-             der offene Reiter, ob es wirklich flieszt (videoPruefen) -
-             wer nicht hinsieht, braucht es nicht. Der Ton soll gerade
-             dann laufen, wenn niemand hinsieht: Handy in der Tasche,
-             Bildschirm gesperrt, Anwender am Grill.
-
-             Bewusst OHNE "checked" UND bewusst nicht gespeichert. Das
-             ist kein Mangel, sondern die Loesung eines Problems:
-             Browser lassen Ton nur nach einer Beruehrung anlaufen, und
-             der Klick auf dieses Kaestchen IST diese Beruehrung. Ein
-             gemerktes Haekchen stuende beim naechsten Oeffnen auf "an",
-             ohne dass jemand getippt haette - und der Browser bliebe
-             stumm. -->
-        <input type="checkbox" id="opt-ton">
-      </div>
-      <div class="switch">
         <span>Mauszeiger einzeichnen</span>
         <input type="checkbox" id="opt-cursor" checked>
-      </div>
-      <!-- Der Entertain-Weg. Bewusst OHNE "checked": Er laesst die Box
-           dauerhaft mitschreiben, und das ist nichts, was man jemandem
-           unterschiebt. Dass der Senderwechsel dabei schnell bleibt,
-           kostet die doppelte Bandbreite, solange ein Sender laeuft -
-           Begruendung samt Messung bei ZeitversetzungConfig in
-           config.py und bei SPRUNG_SEKUNDEN in tv.js. -->
-      <div class="switch">
-        <span>Zeitversetzung f&uuml;r alle Sender</span>
-        <input type="checkbox" id="opt-zeitversetzung">
-      </div>
-      <div class="hint" id="zeitversetzung-hinweis">
-        Die Box schreibt dann bei jedem Sender mit, und
-        <b>&#9194; 30 s</b> springt zur&uuml;ck. Das Umschalten bleibt so
-        schnell wie jetzt; daf&uuml;r l&auml;dt die Box jeden laufenden
-        Sender zweimal. <b>Bei 33 Sendern geht Zur&uuml;ck auch ohne
-        diesen Schalter</b> &ndash; die ARD-Anstalten, ARTE und DW halten
-        ihre letzten zwei Stunden selbst vor.
       </div>
       <!-- Die Beschriftung gehoert in EINE Klammer.
            label.field ist ein flex-column-Kasten, und darin wird jeder
@@ -299,9 +320,35 @@
         Monitor
         <select id="opt-monitor"></select>
       </label>
+
+      <!-- Der Entertain-Weg. Bewusst OHNE "checked": Er laesst die Box
+           dauerhaft mitschreiben, und das ist nichts, was man jemandem
+           unterschiebt. Dass der Senderwechsel dabei schnell bleibt,
+           kostet die doppelte Bandbreite, solange ein Sender laeuft -
+           Begruendung samt Messung bei ZeitversetzungConfig in
+           config.py und bei SPRUNG_SEKUNDEN in tv.js.
+           Steht seit dem 22.12.2026 unter einer eigenen Ueberschrift:
+           Alles darueber betrifft das Handy, das hier den Fernseher. -->
+      <div class="abschnitt">Am Fernseher</div>
+      <div class="switch">
+        <span>Zeitversetzung f&uuml;r alle Sender</span>
+        <input type="checkbox" id="opt-zeitversetzung">
+      </div>
+      <div class="hint" id="zeitversetzung-hinweis">
+        Die Box schreibt dann bei jedem Sender mit, und
+        <b>&#9194; 30 s</b> springt zur&uuml;ck. Das Umschalten bleibt so
+        schnell wie jetzt; daf&uuml;r l&auml;dt die Box jeden laufenden
+        Sender zweimal. <b>Bei 33 Sendern geht Zur&uuml;ck auch ohne
+        diesen Schalter</b> &ndash; die ARD-Anstalten, ARTE und DW halten
+        ihre letzten zwei Stunden selbst vor.
+      </div>
+
       <!-- WLAN. Bleibt verborgen, wenn die Box gar kein Funkgeraet hat -
-           ein leerer Abschnitt mit "keine Netze" waere nur verwirrend. -->
+           ein leerer Abschnitt mit "keine Netze" waere nur verwirrend.
+           Die Ueberschrift sitzt deshalb IM Block und verschwindet mit
+           ihm; davor stand sie allein da, wenn kein Funkgeraet da war. -->
       <div id="wlan-block" style="display:none">
+        <div class="abschnitt">Netzwerk</div>
         <div id="wlan-kopf">
           <span id="wlan-status">WLAN wird gepr&uuml;ft&hellip;</span>
           <button class="btn btn-small" id="wlan-suchen">Suchen</button>
@@ -326,6 +373,44 @@
            Bildrate, Qualitaet und WLAN; Systembefehle hatten in den
            Anzeigeeinstellungen nie etwas zu suchen. -->
       <div class="hint" id="info-line"></div>
+    </div>
+  </div>
+
+  <!-- Die Werkzeuge der Senderliste.
+       Lagen bis zum 22.12.2026 als zwei Knopfzeilen ueber der Liste und
+       belegten dort Platz, den man beim Suchen braucht. Hier stehen sie
+       mit Erklaerung - dieselbe Bauart wie das Menue und die
+       App-Auswahl, fingerhohe Zeilen statt kleiner Knoepfe. -->
+  <div id="sender-sheet" class="sheet">
+    <div class="sheet-inner">
+      <h2>Senderliste</h2>
+      <button class="appact" id="btn-scan">
+        <span class="sym">&#128260;</span>
+        <span>Alle Sender pr&uuml;fen<span class="sub">Dauert einige Minuten &ndash;
+          danach steht an jedem Sender, ob er l&auml;uft</span></span>
+      </button>
+      <button class="appact" id="btn-showdead">
+        <span class="sym">&#128065;</span>
+        <span>Tote Sender zeigen<span class="sub">Auch die, die beim letzten
+          Pr&uuml;flauf nicht antworteten</span></span>
+      </button>
+      <!-- Erst sichtbar, wenn ein Empfangsteil angeschlossen ist. Ohne
+           Tuner koennen diese Knoepfe nichts ausrichten, und ein Knopf,
+           der nur eine Absage erzeugt, gehoert nicht auf eine
+           Fernbedienung. Eingeschaltet von dvbKnoepfeZeigen(). -->
+      <button class="appact" id="btn-dvb-antenne" style="display:none">
+        <span class="sym">&#128225;</span>
+        <span>Antenne durchsuchen<span class="sub">DVB-T2 &ndash; findet, was
+          die Zimmerantenne hergibt</span></span>
+      </button>
+      <button class="appact" id="btn-dvb-kabel" style="display:none">
+        <span class="sym">&#128268;</span>
+        <span>Kabel durchsuchen<span class="sub">DVB-C &ndash; findet, was am
+          Kabelanschluss anliegt</span></span>
+      </button>
+      <div class="sheet-buttons">
+        <button class="btn" id="sender-cancel">Schlie&szlig;en</button>
+      </div>
     </div>
   </div>
 
@@ -363,6 +448,29 @@
         <span class="sym">&#128190;</span>
         <span>Sender einlesen<span class="sub" id="stick-unterzeile">Datentr&auml;ger erkannt</span></span>
       </button>
+      <!-- DER TON AUFS HANDY.
+           Stand bis zum 22.12.2026 in den Optionen, zwischen "Video
+           anzeigen" und "Mauszeiger einzeichnen". Dort war er falsch
+           einsortiert (es ist kein Bild) und zugleich zu tief: Er wird
+           NIE gespeichert, auch nicht von "Als Standard speichern" -
+           wer ihn will, setzt ihn jedes Mal neu. Etwas, das man jedes
+           Mal antippt, gehoert naeher an die Hand, nicht tiefer. Das
+           Menue ist aus jedem Reiter einen Griff entfernt.
+
+           Ein Knopf statt eines Kaestchens, und das ist wichtig:
+           Browser lassen Ton nur nach einer Beruehrung anlaufen, und
+           der Klick HIER ist diese Beruehrung. Darum wird der Ton im
+           Klick selbst angeworfen und nicht aus einer Meldung heraus.
+
+           Das Menue bleibt dabei offen, wie bei den Nachbarzeilen - so
+           sieht man die Unterzeile umspringen und weiss, dass es
+           gewirkt hat. -->
+      <button class="appact" id="opt-ton">
+        <span class="sym">&#128266;</span>
+        <span>Ton aufs Handy<span class="sub" id="opt-ton-stand">aus &ndash;
+          antippen, dann h&ouml;rt man mit</span></span>
+      </button>
+
       <!-- Behebt den Fehler nicht, sondern macht den Handgriff dagegen zu
            einem Druck: der Abspieler wird neu aufgebaut, der Sender bleibt.
            Siehe actions.tonneu in tv.js - dort steht, was gemessen wurde. -->

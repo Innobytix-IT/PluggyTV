@@ -113,7 +113,13 @@ BEDIENTE = {
     "text-input", "send-text", "clip-get", "clip-set",
     # Senderliste
     "channel-filter", "channel-list", "btn-scan", "btn-showdead",
-    "row-dvb", "btn-dvb-antenne", "btn-dvb-kabel",
+    # "row-dvb" ist am 22.12.2026 entfallen: Die beiden Suchlauf-Knoepfe
+    # teilten sich eine gemeinsame Zeile, die als Ganzes ein- und
+    # ausgeblendet wurde. Jetzt sind es zwei Zeilen im Blatt hinter dem
+    # Punkt, jede fuer sich sichtbar oder nicht - eine Huelle dafuer
+    # braucht es nicht mehr. Die Knoepfe selbst gibt es weiter.
+    "sender-mehr", "sender-sheet", "sender-cancel",
+    "btn-dvb-antenne", "btn-dvb-kabel",
     "scanbar-m", "scanfill-m", "scantext-m", "tv-hint",
     # Einstellungen
     "opt-video", "opt-cursor", "opt-fps", "opt-quality", "opt-width",

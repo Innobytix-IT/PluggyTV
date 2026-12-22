@@ -1422,32 +1422,52 @@
               ? "Bild erlaubt – erscheint auf Touchfeld und Tastatur"
               : "Bild aus – spart Akku, Funk und Rechenzeit am Fernseher");
       });
-      $("#opt-ton").addEventListener("change", async (e) => {
-        // Der Ton wird HIER angeworfen, im Klick selbst - nicht spaeter
-        // und nicht aus einer Meldung heraus. Nur dann zaehlt er dem
-        // Browser als erlaubte Geste.
-        if (!e.target.checked) {
+      /* Der Ton aufs Handy - seit dem 22.12.2026 eine Menuezeile.
+       *
+       * Vorher ein Kaestchen in den Optionen und damit ein
+       * change-Ereignis; jetzt ein Knopf und ein click. Fuer den
+       * Browser ist beides dieselbe Beruehrung, und genau darauf kommt
+       * es an: Ton laeuft nur an, wenn eine Geste ihn anwirft. Deshalb
+       * steht Ton.an() hier im Klick selbst und nicht in einer Antwort
+       * auf irgendeine Meldung.
+       *
+       * Den Zustand haelt die Zeile selbst (Klasse "back", wie bei den
+       * uebrigen Menuezeilen), nicht eine Variable daneben - sonst
+       * laufen Anzeige und Wirklichkeit auseinander, sobald der Ton
+       * anderswo endet.
+       */
+      $("#opt-ton").addEventListener("click", async (e) => {
+        const zeile = e.currentTarget;
+        const stand = $("#opt-ton-stand");
+        const laeuft = zeile.classList.contains("back");
+
+        if (laeuft) {
           Ton.aus();
+          zeile.classList.remove("back");
+          stand.textContent = "aus \u2013 antippen, dann h\u00f6rt man mit";
           toast("Ton aus");
           return;
         }
         if (await Ton.an()) {
-          toast("Ton laeuft \u2013 bleibt an, auch wenn das Handy sperrt");
+          zeile.classList.add("back");
+          stand.textContent = "l\u00e4uft \u2013 auch wenn das Handy sperrt";
+          toast("Ton l\u00e4uft \u2013 bleibt an, auch wenn das Handy sperrt");
           return;
         }
         // Lief es nicht an, dann meistens, weil die Box keinen Ton geben
         // kann - oder weil schon zwei zuhoeren. Den Grund holen, statt
         // "ging nicht" zu sagen.
-        e.target.checked = false;
+        zeile.classList.remove("back");
         let grund = "Ton nicht moeglich";
         try {
           const antwort = await fetch("/api/ton", { credentials: "same-origin" });
-          const stand = await antwort.json();
-          if (!stand.moeglich && stand.grund) grund = stand.grund;
-          else if (stand.zuhoerer >= stand.hoechstens) {
-            grund = `Schon ${stand.hoechstens} Zuh\u00f6rer`;
+          const sagt = await antwort.json();
+          if (!sagt.moeglich && sagt.grund) grund = sagt.grund;
+          else if (sagt.zuhoerer >= sagt.hoechstens) {
+            grund = `Schon ${sagt.hoechstens} Zuh\u00f6rer`;
           }
         } catch (err) { /* dann bleibt es beim allgemeinen Satz */ }
+        stand.textContent = grund;
         toast(grund);
       });
       $("#opt-zeitversetzung").addEventListener("change", (e) => {
@@ -1468,13 +1488,37 @@
 
       $("#channel-filter").addEventListener("input", () => this.renderChannels());
 
-      $("#btn-scan").addEventListener("click", () => this.startScan());
-      $("#btn-dvb-antenne").addEventListener("click", () => this.dvbScan("antenne"));
-      $("#btn-dvb-kabel").addEventListener("click", () => this.dvbScan("kabel"));
+      // Die Werkzeuge liegen seit dem 22.12.2026 hinter dem Punkt im
+      // Senderreiter, nicht mehr als Knopfzeilen ueber der Liste.
+      $("#sender-mehr").addEventListener("click",
+        () => $("#sender-sheet").classList.add("open"));
+      $("#sender-cancel").addEventListener("click",
+        () => $("#sender-sheet").classList.remove("open"));
+      $("#sender-sheet").addEventListener("click", (e) => {
+        if (e.target.id === "sender-sheet") e.target.classList.remove("open");
+      });
+
+      $("#btn-scan").addEventListener("click", () => {
+        // Das Blatt zumachen: Der Fortschrittsbalken steht darunter in
+        // der Liste, und wer ihn nicht sieht, haelt den Lauf fuer tot.
+        $("#sender-sheet").classList.remove("open");
+        this.startScan();
+      });
+      $("#btn-dvb-antenne").addEventListener("click", () => {
+        $("#sender-sheet").classList.remove("open");
+        this.dvbScan("antenne");
+      });
+      $("#btn-dvb-kabel").addEventListener("click", () => {
+        $("#sender-sheet").classList.remove("open");
+        this.dvbScan("kabel");
+      });
       this.dvbKnoepfeZeigen();
       $("#btn-showdead").addEventListener("click", (e) => {
         this.showDead = !this.showDead;
-        e.currentTarget.classList.toggle("pressed", this.showDead);
+        // "back" statt "pressed": Das hier ist seit dem 22.12.2026 eine
+        // Menuezeile im Blatt, kein Knopf - und "pressed" ist die Farbe
+        // eines gedrueckten Knopfes.
+        e.currentTarget.classList.toggle("back", this.showDead);
         this.renderChannels();
         // Dem Server sagen, damit der Fernseher dasselbe zeigt. Vorher
         // lebte der Schalter nur hier: im Handy verschwanden die toten
@@ -1622,8 +1666,13 @@
      * der ins Leere fuehrt.
      */
     async dvbKnoepfeZeigen() {
-      const zeile = $("#row-dvb");
-      if (!zeile) return;
+      // Seit dem 22.12.2026 sind es zwei Zeilen im Blatt hinter dem
+      // Punkt, nicht mehr eine gemeinsame Knopfzeile - jede wird fuer
+      // sich ein- oder ausgeblendet. Eine Huelle, die beide traegt,
+      // gibt es nicht mehr.
+      const antenne = $("#btn-dvb-antenne");
+      const kabel = $("#btn-dvb-kabel");
+      if (!antenne || !kabel) return;
       try {
         const antwort = await fetch("/api/dvb", { credentials: "same-origin" });
         if (!antwort.ok) return;
@@ -1632,11 +1681,10 @@
         if (!geraete.length) return;
 
         const kann = (merkmal) => geraete.some((g) => g[merkmal]);
-        $("#btn-dvb-antenne").style.display = kann("antenne") ? "" : "none";
-        $("#btn-dvb-kabel").style.display = kann("kabel") ? "" : "none";
-        if (kann("antenne") || kann("kabel")) zeile.style.display = "";
+        antenne.style.display = kann("antenne") ? "" : "none";
+        kabel.style.display = kann("kabel") ? "" : "none";
       } catch (fehler) {
-        /* Auskunft nicht erreichbar: Zeile bleibt aus. */
+        /* Auskunft nicht erreichbar: beide bleiben aus. */
       }
     },
 
@@ -1739,7 +1787,8 @@
       if ("tote" in data) {
         this.showDead = Boolean(data.tote);
         const knopf = $("#btn-showdead");
-        if (knopf) knopf.classList.toggle("pressed", this.showDead);
+        // Siehe oben: seit dem 22.12.2026 eine Menuezeile, also "back".
+        if (knopf) knopf.classList.toggle("back", this.showDead);
       }
       this.groups = data.groups || [];
       this.channels = [];

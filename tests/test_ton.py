@@ -275,23 +275,33 @@ pruefe("nichts wird zwischengespeichert",
        "no-store" in strecke, strecke[:600])
 
 print()
-print("--- Der Schalter sitzt neben dem Bild ---")
+print("--- Der Schalter steht im Menue ---")
+# UMGEZOGEN AM 22.12.2026. Vorher ein Kaestchen in den Optionen, direkt
+# unter "Video anzeigen". Der Grund fuer den Umzug ist derselbe, der ihn
+# dort hielt: Er wird NIE gespeichert, auch nicht von "Als Standard
+# speichern" - wer ihn will, setzt ihn jedes Mal neu. Etwas, das man
+# jedes Mal antippt, gehoert naeher an die Hand, nicht tiefer, und das
+# Menue ist aus jedem Reiter einen Griff entfernt.
 pruefe("es gibt ihn", 'id="opt-ton"' in REMOTE_HTML, "")
-pruefe("direkt nach dem Bildschalter",
-       0 < REMOTE_HTML.find('id="opt-ton"') - REMOTE_HTML.find('id="opt-video"') < 1600,
-       str(REMOTE_HTML.find('id="opt-ton"') - REMOTE_HTML.find('id="opt-video"')))
-schalter = ausschnitt(REMOTE_HTML, '<span>Ton auf dem Handy</span>',
-                      '<span>Mauszeiger')
-pruefe("ohne checked",
-       'id="opt-ton">' in schalter and "checked" not in schalter.split("<input")[1],
-       schalter[-120:])
+menue = ausschnitt(REMOTE_HTML, '<div id="menu-sheet"', '<div id="pair-sheet"')
+pruefe("im Menue", 'id="opt-ton"' in menue, "")
+pruefe("neben 'Ton neu aufsetzen'",
+       0 < menue.find('data-tv="tonneu"') - menue.find('id="opt-ton"') < 900,
+       str(menue.find('data-tv="tonneu"') - menue.find('id="opt-ton"')))
+optionen = ausschnitt(REMOTE_HTML, '<div id="view-setup"', '<div id="apps-sheet"')
+pruefe("und nicht mehr in den Optionen", 'id="opt-ton"' not in optionen, "")
+pruefe("als Knopf, nicht als Kaestchen",
+       'class="appact" id="opt-ton"' in menue
+       and 'type="checkbox" id="opt-ton"' not in REMOTE_HTML,
+       "")
 
 # Der Punkt, den der Anwender ausdruecklich entschieden hat: die
-# Einstellung wird NIE gemerkt, weil das Haekchen selbst die Geste ist,
+# Einstellung wird NIE gemerkt, weil der Klick selbst die Geste ist,
 # die der Browser verlangt.
 pruefe("der Schalter wird nirgends gespeichert",
-       REMOTE_JS.count("opt-ton") == 1, 
-       f"{REMOTE_JS.count('opt-ton')} Stellen - gespeichert wuerde er mehrfach vorkommen")
+       "opt-ton" in REMOTE_JS and '"set"' not in
+       REMOTE_JS.split('#opt-ton')[1][:900],
+       "gespeichert wuerde er ein set an den Server schicken")
 pruefe("und schickt kein set an den Server",
        "ton:" not in REMOTE_JS.split("#opt-ton")[1][:900]
        if "#opt-ton" in REMOTE_JS else False, "")
@@ -326,8 +336,10 @@ pruefe("der Klick ruft Ton.an() unmittelbar",
        "Ton.an()" in klick, klick[:400])
 pruefe("und beim Abschalten Ton.aus()",
        "Ton.aus()" in klick, klick[:400])
-pruefe("scheitert es, geht das Haekchen zurueck",
-       "checked = false" in klick, klick[:600])
+# Seit dem Umzug ins Menue traegt die Zeile ihren Zustand als Klasse
+# "back", nicht als checked - ein Knopf hat kein Haekchen.
+pruefe("scheitert es, bleibt die Zeile aus",
+       'classList.remove("back")' in klick, klick[:600])
 pruefe("und der Grund wird geholt, statt 'ging nicht' zu sagen",
        "/api/ton" in klick, klick[:800])
 
