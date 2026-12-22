@@ -118,24 +118,58 @@ def main():
     pruefe(".btn traegt min-width: 0",
            re.search(r"min-width:\s*0\s*;", btn) is not None,
            "ohne das schrumpft kein Knopf unter seinen Text")
+    # Die zweite Haelfte des Riegels. Ohne sie tauscht min-width nur
+    # einen Fehler gegen einen anderen: Die Zeile bleibt in Form, aber
+    # der Text quillt aus dem Knopf in den Nachbarn.
+    pruefe(".btn schneidet Ueberstehendes ab",
+           re.search(r"overflow:\s*hidden\s*;", btn) is not None,
+           "sonst quillt ein zu langer Text aus dem Knopf heraus")
+    pruefe("die Beschriftung im Knopf darf mitschrumpfen",
+           re.search(r"\.btn\s*>\s*\*\s*\{[^}]*min-width:\s*0",
+                     css, re.S) is not None,
+           "sonst schneidet es mitten im Wort statt am Rand")
 
-    print("--- Die Beschriftungen des Anzeige-Knopfes ---")
+    print("--- Drei Knoepfe in der untersten Zeile, nicht vier ---")
 
-    # Der Platzhalter im HTML
-    platz = re.search(r'id="display-label"[^>]*>([^<]*)<', html)
-    pruefe("display-label im HTML gefunden", platz is not None)
-    if platz:
-        text = platz.group(1).strip()
-        pruefe(f"Platzhalter hoechstens {HOECHSTENS_ZEICHEN} Zeichen",
-               len(text) <= HOECHSTENS_ZEICHEN, f"{text!r} = {len(text)}")
+    # Die Zeile selbst: zwischen ihrem div und dem Ende der Ansicht.
+    zeilenstelle = re.search(
+        r'<div class="row fixed" style="min-height:44px">(.*?)</div>',
+        html, re.S)
+    pruefe("unterste Zeile gefunden", zeilenstelle is not None)
+    if zeilenstelle:
+        knoepfe = re.findall(r"<button", zeilenstelle.group(1))
+        pruefe("  genau drei Knoepfe", len(knoepfe) == 3,
+               f"{len(knoepfe)} - bei 360 px passen nicht mehr hinein")
+        pruefe("  die Anzeigetaste ist NICHT mehr darin",
+               'id="display-toggle"' not in zeilenstelle.group(1),
+               "sie sprengte die Zeile auf schmalen Handys")
 
-    # Die drei Texte, die applyDisplay() setzt
+    print("--- Die Anzeigetaste steht im Menue ---")
+
+    menue = re.search(r'<div id="menu-sheet".*?</div>\s*</div>\s*</div>',
+                      html, re.S)
+    pruefe("Menue gefunden", menue is not None)
+    if menue:
+        stelle = menue.group(0)
+        pruefe("  display-toggle liegt darin", 'id="display-toggle"' in stelle)
+        pruefe("  als Menuezeile, nicht als Knopf",
+               re.search(r'class="appact"[^>]*id="display-toggle"', stelle)
+               is not None,
+               "eine .btn-Zeile saesse im Menue falsch")
+        pruefe("  mit Symbol und Zustandszeile",
+               'id="display-icon"' in stelle and 'id="display-label"' in stelle)
+
+    # applyDisplay darf jetzt ganze Saetze schreiben - der Platz ist da.
     gesetzt = re.findall(r'label\.textContent\s*=\s*"([^"]*)"', js)
-    pruefe("applyDisplay setzt Beschriftungen", len(gesetzt) >= 3,
+    pruefe("applyDisplay setzt drei Zustaende", len(gesetzt) >= 3,
            f"{len(gesetzt)} gefunden")
-    for text in gesetzt:
-        pruefe(f"  {text!r} hoechstens {HOECHSTENS_ZEICHEN} Zeichen",
-               len(text) <= HOECHSTENS_ZEICHEN, f"{len(text)} Zeichen")
+    pruefe("  und nutzt den Platz (ein Satz, kein Wort)",
+           any(len(t) > 20 for t in gesetzt),
+           "im Menue ist die volle Breite da")
+    # Die Hervorhebung heisst im Menue "back", nicht "pressed".
+    pruefe("  Hervorhebung passt zur Menuezeile",
+           'classList.add("back")' in js and 'classList.add("pressed")' not in js,
+           '"pressed" ist die Farbe eines gedrueckten Knopfes')
 
     print("--- Die Beschriftung der Regler steht in EINER Zeile ---")
 

@@ -105,30 +105,40 @@
         <button class="btn" data-tv="down" data-fallback-key="down" data-repeat>&#9660;</button>
         <button class="btn" data-key="win">Win</button>
       </div>
+      <!-- DREI KNOEPFE, NICHT VIER.
+           Am 22.12.2026 auf dem Handy des Anwenders (360 px breit)
+           nachgemessen, was jeder Knopf fuer Symbol, Wort und Polsterung
+           braucht:
+
+               Apps       65 px      Aufn.     67 px
+               Programm  112 px      Nur TV    81 px
+
+           Mit allen vieren ging es bei 360 px nicht auf - "Programm"
+           wurde angeschnitten, bei 320 px drei von vier. Mit dreien ist
+           bis hinunter zu 320 px alles lesbar. Die Anzeigetaste ist
+           deshalb ins Menue gezogen; sie ist ohnehin eine Einstellung
+           und keine Fernsehtaste.
+
+           Die Anteile folgen dem gemessenen Bedarf und nicht einem
+           Gefuehl: Vorher trug "Programm" den Anteil .5 fuer 112 Pixel
+           Bedarf, waehrend die Anzeigetaste mit Anteil 1 den groessten
+           Happen bekam und am wenigsten brauchte. -->
       <div class="row fixed" style="min-height:44px">
         <!-- Ein Knopf, nicht einer je Dienst: die Auswahl klappt auf.
              Sonst waere das Bedienfeld nach dem dritten Dienst zu. -->
-        <button class="btn" id="apps-open" style="flex:.42">
+        <button class="btn" id="apps-open" style="flex:.6">
           <span>&#9776;</span><span>Apps</span>
         </button>
         <!-- Die Programmtaste. Geht ans Portal; ohne Portal gibt es nichts
-             anzuzeigen, deshalb keine Ersatztaste. -->
-        <button class="btn" data-tv="guide" style="flex:.5">
+             anzuzeigen, deshalb keine Ersatztaste.
+             Das laengste Wort der Zeile, deshalb der groesste Anteil. -->
+        <button class="btn" data-tv="guide" style="flex:1">
           <span>&#128197;</span><span>Programm</span>
         </button>
         <!-- Aufnahmeliste. Aufnehmen selbst geschieht aus der Uebersicht
              heraus, wo man sieht, was man aufnimmt. -->
-        <button class="btn" data-tv="recordings" style="flex:.42">
+        <button class="btn" data-tv="recordings" style="flex:.6">
           <span>&#9210;</span><span>Aufn.</span>
-        </button>
-        <!-- Die Beschriftung ist ein Platzhalter fuer die Sekunden vor der
-             ersten Statusmeldung; danach setzt applyDisplay() sie auf
-             "Nur TV" oder "Notebook". Sie muss deshalb so kurz sein wie
-             jene beiden - mit "Anzeige umschalten" ragte der Knopf bei
-             375 px Breite 9 px ueber den Rand. -->
-        <button class="btn" id="display-toggle">
-          <span id="display-icon">&#128421;</span>
-          <span id="display-label">Anzeige</span>
         </button>
       </div>
     </div>
@@ -365,6 +375,20 @@
         <span class="sym">&#128241;</span>
         <span>Handy verbinden<span class="sub">Adresse und QR-Code f&uuml;r ein weiteres Ger&auml;t</span></span>
       </button>
+      <!-- Die Anzeigetaste. Stand bis zum 22.12.2026 unten im TV-Reiter,
+           als vierter Knopf einer Zeile, die bei 360 px Breite nur drei
+           traegt - "Programm" wurde dort angeschnitten. Hier hat sie die
+           volle Breite, und der Zustand passt in die Unterzeile statt in
+           ein Wort.
+
+           Sie gehoert ohnehin hierher: Was am Fernseher zu sehen ist,
+           stellt man einmal ein, nicht beim Zusehen. -->
+      <button class="appact" id="display-toggle">
+        <span class="sym" id="display-icon">&#128421;</span>
+        <span>Anzeige umschalten<span class="sub" id="display-label">wird
+          gepr&uuml;ft&hellip;</span></span>
+      </button>
+
       <button class="appact" data-hotkey="lock">
         <span class="sym">&#128274;</span>
         <span>PC sperren<span class="sub">Sperrbildschirm am Ger&auml;t</span></span>

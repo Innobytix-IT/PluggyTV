@@ -1526,23 +1526,30 @@
 
       if (!display.supported) {
         btn.disabled = true;
-        // Kurz halten: Dieser Knopf teilt sich seine Zeile mit drei
-        // anderen. "Umschalten nicht möglich" sprengte sie - 375 px
-        // Inhalt bei 363 verfügbaren, und der Knopf wuchs auf 72 px.
-        label.textContent = "Nicht möglich";
+        label.textContent = "An diesem Gerät nicht möglich";
+        btn.classList.remove("back");
         return;
       }
       btn.disabled = false;
       // Beschriftet wird, was der Tipp bewirkt - nicht, was gerade gilt.
-      // Im Vorgänger stand immer nur "TV" auf dem Knopf, unabhängig vom Modus.
+      // Im Vorgänger stand immer nur "TV" auf dem Knopf, unabhängig vom
+      // Modus.
+      //
+      // Seit dem 22.12.2026 steht die Taste im Menü und hat die volle
+      // Breite. Vorher musste der Zustand in ein Wort passen ("Nur TV",
+      // "Notebook"), weil der Knopf sich seine Zeile mit drei anderen
+      // teilte; jetzt steht in der Unterzeile ein ganzer Satz. Die
+      // Hervorhebung heißt hier "back" wie bei den übrigen Menüzeilen,
+      // nicht "pressed" - "pressed" ist die Farbe eines gedrückten
+      // Knopfes und säße auf einer Menüzeile falsch.
       if (display.tv_mode) {
         icon.innerHTML = "&#128187;";
-        label.textContent = "Notebook";
-        btn.classList.add("pressed");
+        label.textContent = "Läuft nur am Fernseher – zurück auf beide";
+        btn.classList.add("back");
       } else {
         icon.innerHTML = "&#128250;";
-        label.textContent = "Nur TV";
-        btn.classList.remove("pressed");
+        label.textContent = "Läuft auf beiden – nur auf den Fernseher";
+        btn.classList.remove("back");
       }
     },
 
