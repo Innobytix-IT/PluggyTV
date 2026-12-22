@@ -53,6 +53,30 @@ sudo ss -lunp | grep ":67 "
 
 Danach müssen **zwei** Zeilen dastehen, jede auf ihrer Schnittstelle.
 
+**Die Firewall ist der erste Verdächtige.** Auf Ubuntu läuft oft `ufw`
+mit `policy DROP`, und dann kommen die DHCP-Pakete **nie bei dnsmasq
+an** — obwohl `tcpdump` sie anzeigt. Das führt in die Irre: tcpdump
+greift vor der Firewall, dnsmasq dahinter.
+
+Am 22.12.2026 hat das eine knappe Stunde gekostet. Erst schien ein
+zweites dnsmasq schuld (libvirts für `virbr0`), dann die Bindeart —
+beides falsch. Das Protokoll von dnsmasq schwieg einfach, während
+tcpdump im Sekundentakt Anfragen zeigte.
+
+```sh
+sudo ufw status                       # aktiv?
+sudo ufw allow from 192.168.152.0/24 to any port 67 proto udp
+sudo ufw allow from 192.168.152.0/24 to any port 69 proto udp
+sudo ufw allow from 192.168.152.0/24 to any port 4011 proto udp
+```
+
+Nur aus dem eigenen Netz, und hinterher wieder entfernen:
+
+```sh
+sudo ufw status numbered              # Nummern ablesen
+sudo ufw delete <nummer>              # von hinten nach vorn
+```
+
 **UEFI oder BIOS.** Der S740 meldete sich mit `Start PXE over IPv6` —
 eine UEFI-Firmware. Die lädt `bootnetx64.efi`, ältere BIOS-Rechner
 dagegen `pxelinux.0`. Beide Wege stehen in der Konfiguration;
@@ -62,6 +86,21 @@ dnsmasq unterscheidet sie an der Architektur aus der Anfrage.
 bei IPv6 stehen, im BIOS auf **IPv4** umstellen (oft unter *Network
 Stack* oder *PXE Boot Protocol*). Die meisten Firmwares versuchen
 IPv6 zuerst und fallen danach von selbst auf IPv4 zurück.
+
+## Was die Anfrage verrät
+
+`tcpdump -v` zeigt, was der Rechner wirklich will:
+
+```
+ARCH (93), length 2: 7
+Vendor-Class (60): "PXEClient:Arch:00007:UNDI:003016"
+```
+
+`PXEClient` heißt: eine echte PXE-Anfrage, auf die der Proxy
+antworten darf. Die **Arch-Nummer** sagt, welche Bootdatei gebraucht
+wird — 7 und 9 sind UEFI x86-64 (`bootnetx64.efi`), 0 ist altes BIOS
+(`pxelinux.0`). Steht dort etwas anderes, fehlt die passende
+`pxe-service`-Zeile.
 
 ## Wer fragt da an?
 
