@@ -2818,7 +2818,15 @@ Ausgang (ALC671) statt ueber HDMI.
 
 Gemessen:
 
+```
+aplay -l:  Karte 0 Geraet 0  ALC671 Analog
+           Karte 0 Geraet 3  HDMI 0
+           Karte 0 Geraet 7  HDMI 1
+           Karte 0 Geraet 8  HDMI 2
 
+pulseaudio:  laeuft nicht in der Sitzung
+pactl:       nur auto_null, keine echte Senke
+```
 
 Was NICHT die Ursache ist, beides nachgeprueft: pluggy ist in der
 Gruppe audio, und die laufende Sitzung hat sie auch (Groups: 24 29 44
@@ -2826,10 +2834,10 @@ Gruppe audio, und die laufende Sitzung hat sie auch (Groups: 24 29 44
 Gruppe.
 
 Die HDMI-Senke heisst auf Intel anders als auf AMD - pluggytv-start.sh
-sucht nach  im Namen, aber ohne laufenden PulseAudio-Server gibt
+sucht nach `hdmi` im Namen, aber ohne laufenden PulseAudio-Server gibt
 es gar keine Senke zu durchsuchen. Zu klaeren ist deshalb zuerst,
 warum PulseAudio in der Autologin-Sitzung nicht hochkommt.
 
-Ein Start von Hand ueber  beweist nichts: Dort fehlt
+Ein Start von Hand ueber `sudo -u pluggy` beweist nichts: Dort fehlt
 der udev-Zugriff, und PulseAudio meldet dann nur auto_null.
 
