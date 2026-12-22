@@ -2395,6 +2395,121 @@ wird durch eine Attrappe ersetzt, und ohne Bestätigung darf sie nicht
 angefasst worden sein. Ein Textvergleich wäre zu wenig — wer die Abfrage
 versehentlich umdreht, hätte sie weiterhin im Quelltext stehen.
 
-Dabei kam heraus, dass der Dienst auf der Box **als root** läuft und nicht
-als `pluggy`. Mit `pkcheck` geprüft: `org.freedesktop.login1.power-off` und
-`.reboot` sind beide erlaubt, eine eigene polkit-Regel braucht es nicht.
+Dabei kam heraus, dass `org.freedesktop.login1.power-off` und `.reboot`
+beide erlaubt sind und es keine eigene polkit-Regel braucht.
+
+> **Nachtrag vom 22.12.2026 — die Begründung hier war falsch.** An dieser
+> Stelle stand, der Dienst laufe „als root". Nachgemessen läuft er als
+> **`pluggy`**:
+>
+> ```
+> PID 4736 laeuft als pluggy
+> power-off: erlaubt
+> reboot:    erlaubt
+> ```
+>
+> Erlaubt ist es trotzdem, nur aus einem anderen Grund: `pluggy` sitzt an
+> einer **lokalen Sitzung** (`loginctl` zeigt `seat0`, `tty1`), und polkit
+> gibt lokal angemeldeten Benutzern das Abschalten frei. Das Ergebnis
+> stimmte, die Erklärung nicht — und mit der falschen Erklärung hätte man
+> bei einer Box ohne lokale Anmeldung, etwa einer über SSH gestarteten,
+> den Fehler nicht gefunden.
+
+---
+
+## Ersteinrichtung ohne Kommandozeile — der erste Produktpunkt
+
+*Aufgenommen am 22.12.2026, auf Anstoß des Anwenders.*
+
+Bis hierher sammelt diese Datei, was die Box technisch kann. Dieser Punkt
+fragt etwas anderes: **Bekommt jemand außer mir sie zum Laufen?** Für
+Testnutzer — Freunde, die eine Box geschenkt bekommen — entscheidet das
+alles.
+
+### Die Aufteilung
+
+Der Anwender hat sie so vorgeschlagen, und sie trägt:
+
+| wo | was |
+|---|---|
+| **Vor dem Versand** | alles mit Fachwissen: Debian, Autostart, Kiosk, Firmware, Selbsttest. Die Box kommt fertig an. |
+| **Beim Empfänger** | nur, was ohne Terminal geht: Netz, Fernbedienung koppeln, Senderliste. |
+
+### Was schon gebaut ist — nachgemessen, nicht erinnert
+
+Beim Nachsehen am 22.12.2026 war mehr fertig, als ich dachte. Ich hatte
+behauptet, WLAN gehe nur über die Kommandozeile. **Das stimmt nicht:**
+
+* **WLAN** steckt vollständig in der Fernbedienung, Reiter *Optionen*,
+  Abschnitt *Netzwerk*: Netze suchen, Passwort eingeben, verbinden,
+  trennen. Dahinter `pluggytv/wlan.py` über `nmcli` und die Endpunkte
+  `/api/wlan`, `/api/wlan/connect`, `/api/wlan/disconnect`. Auf der Box
+  gegengeprüft — der Endpunkt liefert `netze` (mit SSID, Signal,
+  gesichert) und `status` (Gerät, Adresse). Dafür liegt dort eine
+  polkit-Regel: `50-pluggytv-wlan.rules`.
+* **Koppeln** über QR-Code und PIN am Fernseher. Die Sitzung hält
+  danach zehn Jahre (gemessen: *gültig bis 19.12.2036*).
+* **Senderliste** vom USB-Stick, nur lesend eingehängt, Import wird von
+  selbst angeboten (`/api/stick`).
+* **Ein Begleitblatt** gibt es seit heute: `ANLEITUNG.md`, für den, der
+  die fertige Box in die Hand gedrückt bekommt.
+
+### Was wirklich fehlt: das erste Netz
+
+Es bleibt genau **eine** Lücke, und sie ist ein Henne-Ei-Problem:
+
+> Um die Fernbedienung zu erreichen, braucht das Handy eine Verbindung
+> zur Box. Um die Box ins WLAN zu bringen, braucht man die
+> Fernbedienung.
+
+Heute löst man das mit einem Netzwerkkabel: anstecken, WLAN einrichten,
+Kabel wieder abziehen. Das ist zumutbar, aber es setzt voraus, dass ein
+Kabel bis zum Fernseher reicht.
+
+**Der Weg, den der Anwender vorschlägt:** Beim ersten Start zeigt die
+Box selbst einen QR-Code, das Handy öffnet eine Einrichtungsseite, dort
+wählt man WLAN und Senderliste. Danach braucht niemand mehr ein
+Terminal.
+
+Technisch heißt das: Die Box macht beim ersten Start einen **eigenen
+Zugangspunkt** auf, über den das Handy sie erreicht, bis das richtige
+WLAN steht. `nmcli device wifi hotspot` kann das.
+
+**Der Stick kann es auch** — am 22.12.2026 auf der Prototyp-Box
+gemessen, `iw phy phy0 info`:
+
+```
+Supported interface modes:
+     * managed
+     * AP            <- darum geht es
+     * AP/VLAN
+     * monitor
+     * mesh point
+     * P2P-client / P2P-GO / P2P-device
+```
+
+Damit ist der Weg frei: kein neuer Stick nötig, keine Treiberfrage. Was
+noch fehlt, ist der Code drumherum — wann der Zugangspunkt aufgeht, wie
+die Box merkt, dass sie fertig eingerichtet ist, und wie sie ihn wieder
+zumacht.
+
+### Was das für die Testnutzer heißt
+
+Solange der Zugangspunkt fehlt, gilt: Boxen mit **eingerichtetem WLAN**
+ausliefern, oder mit der Bitte, einmal ein Kabel zu stecken. Alles
+andere — koppeln, umschalten, aufnehmen, Senderliste — ist für einen
+Laien schon jetzt da.
+
+### Offene Fragen
+
+* ~~Kann der verbaute WLAN-Stick überhaupt Zugangspunkt?~~ **Ja**,
+  gemessen am 22.12.2026 (siehe oben).
+* Soll die Einrichtungsseite dieselbe Oberfläche sein wie die
+  Fernbedienung, oder eine eigene, abgespeckte?
+* Wann geht der Zugangspunkt auf? Beim allerersten Start, oder immer
+  dann, wenn die Box nach einer Weile in gar keinem Netz hängt? Das
+  zweite ist freundlicher, kann aber eine Box, die nur kurz offline
+  ist, unnötig umschalten.
+* Was passiert, wenn das WLAN-Passwort falsch war und die Box danach
+  weder im alten noch im neuen Netz hängt? Heute: Kabel. Künftig:
+  Zugangspunkt wieder aufmachen.
