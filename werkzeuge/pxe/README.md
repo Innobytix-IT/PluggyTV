@@ -151,6 +151,31 @@ wird — 7 und 9 sind UEFI x86-64 (`bootnetx64.efi`), 0 ist altes BIOS
 (`pxelinux.0`). Steht dort etwas anderes, fehlt die passende
 `pxe-service`-Zeile.
 
+## Der Stolperstein, der am laengsten gekostet hat
+
+`shim` (also `bootnetx64.efi`) sucht die naechste Stufe — `grubx64.efi` —
+**in der TFTP-Wurzel**, nicht neben sich selbst. Im Protokoll sieht das
+so aus:
+
+```
+sent .../debian-installer/amd64/bootnetx64.efi to 192.168.152.240
+file /srv/pluggytv-pxe/tftp/grubx64.efi not found for 192.168.152.240
+```
+
+Auf dem Bildschirm steht dann nur `Welcome to GRUB!`, und es geht nicht
+weiter. Behoben mit Verweisen in die Wurzel:
+
+```sh
+cd /srv/pluggytv-pxe/tftp
+sudo ln -s debian-installer/amd64/grubx64.efi    grubx64.efi
+sudo ln -s debian-installer/amd64/bootnetx64.efi bootnetx64.efi
+sudo ln -s debian-installer/amd64/linux          linux
+sudo ln -s debian-installer/amd64/initrd.gz      initrd.gz
+sudo ln -s debian-installer/amd64/grub           grub
+```
+
+Danach kam das Installationsmenue sofort.
+
 ## So sieht es aus, wenn es klappt
 
 ```
