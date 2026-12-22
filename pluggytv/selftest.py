@@ -920,6 +920,7 @@ def check_fremdteile() -> Section:
     # laeuft auch dort, wo es weder /lib/firmware noch dkms gibt.
     import os
     import subprocess
+    import os
     from pathlib import Path
 
     s = Section("Fremdteile")
@@ -994,28 +995,77 @@ def check_fremdteile() -> Section:
 
     # --- Die Firmware, ohne die es kein Bild gibt -----------------------
     #
-    # Nicht geraten, sondern am 14.12.2026 auf der Box nachgesehen:
-    # genau diese Dateien fordert der Kern beim Start an. mullins_* ist
-    # die Grafikeinheit, bonaire_* die Video-Einheit darin (sie heisst
-    # intern anders als der Chip - deshalb stehen beide Namen hier).
-    gebraucht = [
-        ("radeon/mullins_ce.bin", "Grafik"),
-        ("radeon/mullins_me.bin", "Grafik"),
-        ("radeon/mullins_mec.bin", "Grafik"),
-        ("radeon/mullins_pfp.bin", "Grafik"),
-        ("radeon/mullins_rlc.bin", "Grafik"),
-        ("radeon/mullins_sdma.bin", "Grafik"),
-        ("radeon/bonaire_uvd.bin", "Dekodierung"),
-        ("radeon/BONAIRE_vce.bin", "Kodierung"),
-    ]
-    fehlend = [(n, w) for n, w in gebraucht if not (firmware / n).exists()]
-    if fehlend:
-        s.add(FAIL, "Grafik-Firmware fehlt",
-              "%d von %d Dateien" % (len(fehlend), len(gebraucht)),
-              "Ohne sie bleibt der Fernseher beim naechsten Start schwarz. "
-              "Nachholen mit: apt install firmware-amd-graphics")
+    # ERST FRAGEN, WELCHE GRAFIK DA IST.
+    #
+    # Dasselbe Muster wie beim Tuner ein paar Zeilen weiter oben: Dort
+    # stand einmal fest "si2168", und die Pruefung war gruen, obwohl
+    # die Box einen MN88472 hat. Ein fester Geraetename in einer
+    # Pruefung prueft am Ende nur, ob jemand denselben Namen getippt
+    # hat.
+    #
+    # Bis zum 23.12.2026 stand hier eine feste Liste von radeon-Dateien
+    # - gemessen am 14.12.2026 auf der Prototyp-Box, und fuer die auch
+    # richtig. Auf der zweiten Box, einem S740 mit Intel UHD 600,
+    # meldete der Selbsttest daraufhin "Grafik-Firmware fehlt: 8 von 8
+    # Dateien" und riet zu apt install firmware-amd-graphics. Beides
+    # falsch: Die Box braucht keine davon, i915 steckt im Kern.
+    #
+    # PluggyTV soll auf verschiedener Hardware laufen. Eine Pruefung,
+    # die nur eine Geraeteklasse kennt, meldet anderswo Fehler, wo
+    # keine sind - und verdeckt damit die echten.
+    #
+    # Gefragt wird der Kern selbst: Welches Modul haengt am
+    # Grafikgeraet? Danach richtet sich, welche Dateien noetig sind.
+    treiber = ""
+    for pfad in sorted(Path("/sys/class/drm").glob("card?")):
+        verweis = pfad / "device" / "driver"
+        if verweis.exists():
+            treiber = os.path.basename(os.path.realpath(str(verweis)))
+            break
+
+    # Die radeon-Liste gilt fuer die Prototyp-Box (Kabini/Mullins).
+    # mullins_* ist die Grafikeinheit, bonaire_* die Video-Einheit
+    # darin - sie heisst intern anders als der Chip.
+    nach_treiber = {
+        "radeon": [
+            ("radeon/mullins_ce.bin", "Grafik"),
+            ("radeon/mullins_me.bin", "Grafik"),
+            ("radeon/mullins_mec.bin", "Grafik"),
+            ("radeon/mullins_pfp.bin", "Grafik"),
+            ("radeon/mullins_rlc.bin", "Grafik"),
+            ("radeon/mullins_sdma.bin", "Grafik"),
+            ("radeon/bonaire_uvd.bin", "Dekodierung"),
+            ("radeon/BONAIRE_vce.bin", "Kodierung"),
+        ],
+        # i915 bringt mit, was es braucht; eigene Firmware verlangt es
+        # auf dieser Geraeteklasse nicht. amdgpu waere wieder anders.
+        "i915": [],
+    }
+
+    if not treiber:
+        s.add(WARN, "Grafik-Firmware", "nicht pruefbar",
+              "Kein Grafikgeraet unter /sys/class/drm gefunden.")
+    elif treiber not in nach_treiber:
+        s.add(WARN, "Grafik-Firmware", f"Treiber {treiber} unbekannt",
+              "Diese Pruefung kennt radeon und i915. Welche Dateien der "
+              "Kern wirklich anfordert, zeigt: dmesg | grep -i firmware")
     else:
-        s.add(OK, "Grafik-Firmware", "%d Dateien (radeon)" % len(gebraucht))
+        gebraucht = nach_treiber[treiber]
+        if not gebraucht:
+            s.add(OK, "Grafik-Firmware",
+                  f"{treiber} braucht keine eigene")
+        else:
+            fehlend = [(n, w) for n, w in gebraucht
+                       if not (firmware / n).exists()]
+            if fehlend:
+                s.add(FAIL, "Grafik-Firmware fehlt",
+                      "%d von %d Dateien" % (len(fehlend), len(gebraucht)),
+                      "Ohne sie bleibt der Fernseher beim naechsten Start "
+                      "schwarz. Nachholen mit: "
+                      "apt install firmware-amd-graphics")
+            else:
+                s.add(OK, "Grafik-Firmware",
+                      "%d Dateien (%s)" % (len(gebraucht), treiber))
 
     # --- Wem gehoeren sie? ---------------------------------------------
     #
