@@ -3,6 +3,8 @@
 #
 #     sudo box/einrichten.sh --trocken     nur sagen, was geschaehe
 #     sudo box/einrichten.sh               wirklich tun
+#     sudo box/einrichten.sh --ja          ohne Rueckfrage, fuer die
+#                                          unbeaufsichtigte Fertigung
 #
 # Aufzurufen aus dem ausgecheckten Projektordner heraus, denn das Skript
 # legt die Dateien aus box/ ab und braucht sie zur Hand.
@@ -27,12 +29,14 @@ export LC_ALL=C
 
 TROCKEN=0
 NUR=""
+OHNE_RUECKFRAGE=0
 for a in "$@"; do
   case "$a" in
     --trocken|-n) TROCKEN=1 ;;
     --schritt=*)  NUR="${a#*=}" ;;
+    --ja|-y)      OHNE_RUECKFRAGE=1 ;;
     -h|--help)    sed -n '2,30p' "$0" | sed 's/^# \?//'; exit 0 ;;
-    *) echo "Unbekannt: $a  (--trocken, --schritt=N, --help)" >&2; exit 2 ;;
+    *) echo "Unbekannt: $a  (--trocken, --schritt=N, --ja, --help)" >&2; exit 2 ;;
   esac
 done
 
@@ -102,9 +106,30 @@ if [ -d "$ZIEL/.venv" ] && id "$NUTZER" >/dev/null 2>&1; then
   if [ "$TROCKEN" != 1 ]; then
     sagen "         Jeder Schritt prueft zwar selbst, ob er noetig ist -"
     sagen "         aber lauf das erst mit --trocken, wenn du unsicher bist."
-    printf '  Trotzdem weiter? [tippe JA] '
-    read -r antwort < /dev/tty || antwort=""
-    [ "$antwort" = "JA" ] || { echo "  Abgebrochen."; exit 0; }
+    if [ "$OHNE_RUECKFRAGE" = 1 ]; then
+      sagen "         --ja angegeben - wird fortgesetzt."
+    else
+      # UND WENN KEIN TERMINAL DA IST?
+      #
+      # Am 22.12.2026 beim zweiten Durchlauf auf der neuen Box: Das
+      # Skript lief ueber nohup im Hintergrund, und "read < /dev/tty"
+      # brach mit "No such device or address" ab. Die Sicherung hat
+      # also gegriffen, nur eben ungewollt - fuer eine Fertigung, die
+      # Boxen am Band aufsetzt, ist eine Rueckfrage ohne Antwortweg
+      # eine Sackgasse.
+      #
+      # Deshalb --ja. Ohne den Schalter bleibt es bei der Rueckfrage,
+      # und ohne Terminal bricht es weiterhin ab statt blind
+      # weiterzulaufen.
+      printf '  Trotzdem weiter? [tippe JA] '
+      read -r antwort < /dev/tty 2>/dev/null || {
+        echo ""
+        echo "  Kein Terminal fuer die Rueckfrage. Mit --ja laeuft es"
+        echo "  unbeaufsichtigt weiter."
+        exit 0
+      }
+      [ "$antwort" = "JA" ] || { echo "  Abgebrochen."; exit 0; }
+    fi
   fi
 fi
 
