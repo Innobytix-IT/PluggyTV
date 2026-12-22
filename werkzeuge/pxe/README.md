@@ -65,12 +65,29 @@ tcpdump im Sekundentakt Anfragen zeigte.
 
 ```sh
 sudo ufw status                       # aktiv?
-sudo ufw allow from 192.168.152.0/24 to any port 67 proto udp
-sudo ufw allow from 192.168.152.0/24 to any port 69 proto udp
-sudo ufw allow from 192.168.152.0/24 to any port 4011 proto udp
+sudo ufw allow in on enp1s0 to any port 67 proto udp
+sudo ufw allow in on enp1s0 to any port 69 proto udp
+sudo ufw allow in on enp1s0 to any port 4011 proto udp
 ```
 
-Nur aus dem eigenen Netz, und hinterher wieder entfernen:
+> **Keine Quell-Adresse angeben!** Das war am 22.12.2026 der zweite
+> Fehler, und er kostete noch einmal eine halbe Stunde. Die
+> naheliegende Regel
+>
+> ```sh
+> sudo ufw allow from 192.168.152.0/24 to any port 67 proto udp
+> ```
+>
+> sieht sicherer aus, schließt aber genau die Pakete aus, um die es
+> geht: **Ein PXE-Client hat noch keine Adresse.** Er sendet von
+> `0.0.0.0` an `255.255.255.255` — und `0.0.0.0` liegt nicht in
+> `192.168.152.0/24`. Die Regel zählte stundenlang null Pakete,
+> während `tcpdump` die Anfragen im Sekundentakt zeigte.
+>
+> `in on <schnittstelle>` grenzt genauso gut ein: Nur was am
+> Heimnetz-Anschluss hereinkommt, darf durch.
+
+Hinterher wieder entfernen:
 
 ```sh
 sudo ufw status numbered              # Nummern ablesen
@@ -133,6 +150,29 @@ antworten darf. Die **Arch-Nummer** sagt, welche Bootdatei gebraucht
 wird — 7 und 9 sind UEFI x86-64 (`bootnetx64.efi`), 0 ist altes BIOS
 (`pxelinux.0`). Steht dort etwas anderes, fehlt die passende
 `pxe-service`-Zeile.
+
+## So sieht es aus, wenn es klappt
+
+```
+PXE(enp1s0) 4c:52:62:25:a5:1b proxy
+Name der Bootdatei: debian-installer/amd64/bootnetx64.efi
+Nächster Server: 192.168.152.30
+sent /srv/pluggytv-pxe/tftp/debian-installer/amd64/bootnetx64.efi to 192.168.152.52
+sent /srv/pluggytv-pxe/tftp/debian-installer/amd64/grubx64.efi to 192.168.152.52
+```
+
+Die Adresse (hier `.52`) kommt vom Router, die Bootdatei vom Proxy —
+genau so ist es gedacht.
+
+Dazwischen stehen Zeilen wie
+
+```
+file .../revocations_sku.efi not found
+file .../shim_certificate_0.efi not found
+```
+
+Die sind **normal**: `shim` fragt nach optionalen Dateien für Secure
+Boot und kommt ohne sie zurecht.
 
 ## Wer fragt da an?
 
