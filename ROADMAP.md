@@ -2607,14 +2607,48 @@ Damit lief beides nebeneinander — `wlx8c772b020a4f` (managed, MyHome,
 192.168.152.43) und die neue im AP-Betrieb. Bewiesen, nicht vermutet.
 
 **2. Der Name, den man angibt, ist nicht der, den man bekommt.**
-`systemd-udevd` benennt `ap0` sofort um, auf der Box in
-`wlx86772b020a4f` — dieselbe MAC wie das Funkgerät, nur mit gesetztem
-„locally administered"-Bit (86 statt 8c). Der folgende nmcli-Aufruf
-auf `ap0` scheiterte dann mit *Cannot find device "ap0"*, obwohl die
-Schnittstelle existierte und lief. Der Code vergleicht deshalb die
-Schnittstellenliste vor und nach dem Anlegen, statt den gewünschten
-Namen zu verwenden. Dieselbe Falle beim Aufräumen: Eine Schnittstelle
-blieb stehen, weil sie unter `ap0` gesucht wurde.
+`systemd-udevd` benennt `ap0` sofort um — dieselbe MAC wie das
+Funkgerät, nur mit gesetztem „locally administered"-Bit. Der folgende
+nmcli-Aufruf auf `ap0` scheiterte dann mit *Cannot find device
+"ap0"*, obwohl die Schnittstelle existierte und lief. Der Code
+vergleicht deshalb die Schnittstellenliste vor und nach dem Anlegen,
+statt den gewünschten Namen zu verwenden. Dieselbe Falle beim
+Aufräumen: Eine Schnittstelle blieb stehen, weil sie unter `ap0`
+gesucht wurde.
+
+> **Und der Name ist nicht einmal stabil.** Am selben Abend über drei
+> Starts hinweg beobachtet: `wlx86772b020a4f`, dann
+> `wlx8a772b020a4f` — das Funkgerät selbst heißt durchgehend
+> `wlx8c772b020a4f`. Ein fest eingetragener Name hätte also nicht nur
+> beim ersten Mal gefehlt, sondern bei jedem Start woanders. Der
+> Vergleich vorher/nachher ist nicht Vorsicht, sondern notwendig.
+
+#### Und der Dienst muss auf den USB-Stick warten
+
+Nach einem echten Neustart am 22.12.2026 um 20:30:
+
+```
+pluggytv-ap: kein Funkgeraet - nichts zu tun
+Schnittstellen: 1
+```
+
+Die Unit läuft früh (`Before=NetworkManager.service`), damit die
+zweite Schnittstelle dasteht, bevor NetworkManager die Geräte
+einsammelt. Der Stick hängt aber an USB, und der Kernel braucht
+Zeit. Ohne Warten lag sie nach **jedem** Neustart nicht bereit, und
+der Hotspot wäre auf den Umschaltweg gefallen — mit Blindflug,
+obwohl das Gerät beides kann.
+
+Das Skript wartet jetzt sekundenweise, höchstens 30 s. Beim Neustart
+um 21:11 gemessen:
+
+```
+pluggytv-ap: auf das Funkgeraet gewartet: 6 s
+pluggytv-ap: zweite Schnittstelle bereit: wlx8a772b020a4f
+```
+
+**Sechs Sekunden.** Kein Trockenlauf hätte das gezeigt — nur der
+echte Neustart.
 
 #### Gelöst: die Schnittstelle liegt beim Start bereit
 
