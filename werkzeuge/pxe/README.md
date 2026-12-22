@@ -208,6 +208,22 @@ Alles aus `box/NEUE-BOX.md`, damit beides nicht auseinanderläuft:
 | **Benutzer `einrichter`** | `pluggy` legt `einrichten.sh` später selbst an |
 | **SSH-Schlüssel** | wird gleich hinterlegt, damit die Box ohne Kennwort erreichbar ist |
 
+### Wie lange es dauert
+
+Am 22.12.2026 gemessen, vom Neustart bis SSH antwortet: **rund fünf
+Minuten**. Dazwischen ist kein Tastendruck nötig.
+
+```
+Rechner:  pluggytv-neu
+System:   Debian GNU/Linux 12 (bookworm)
+Benutzer: einrichter    sudo ohne Passwort: ja
+Desktop-Pakete: 0       SSH-Server: active
+Platte:   233G gesamt, 219G frei
+```
+
+Der Schlüssel aus `preseed.cfg` liegt dann schon da — die Box ist
+sofort ohne Kennwort erreichbar.
+
 ## Der Stolperstein, der am laengsten gekostet hat
 
 `shim` (also `bootnetx64.efi`) sucht die naechste Stufe — `grubx64.efi` —
