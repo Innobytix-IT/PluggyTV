@@ -41,6 +41,7 @@
 /home/pluggy/chromium.log
 /home/pluggy/bildschirm.log
 /home/pluggy/wlan-beobachtung.log
+/home/pluggy/ton.log
 {
     weekly
     maxsize 20M

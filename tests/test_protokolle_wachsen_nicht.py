@@ -197,9 +197,20 @@ def main():
 
     print("--- Die lebenden Protokolle der Box sind gedeckt ---")
 
-    # Am 22.12.2026 auf der Box gemessen: diese schreiben noch.
+    # Am 22.12.2026 auf der Box gemessen: diese schreiben noch - bis
+    # auf chromium.log, das am selben Tag geloescht wurde (62 Tage
+    # alt, aus einer Chromium-Installation vor dem Wechsel auf
+    # Chrome). Es bleibt VORSORGLICH in der Regel: "missingok" faengt
+    # die fehlende Datei ab, und wer auf einer anderen Box Chromium
+    # einsetzt, hat die Grenze dann schon.
+    # ton.log kam am 22.12.2026 dazu. Es sah nach totem Rest aus -
+    # 1,6 KB, und ich wollte es loeschen -, aber pluggytv-start.sh
+    # schreibt bei jedem Systemstart eine Zeile hinein. Gefunden nur,
+    # weil die Suche vor dem Loeschen auch die Skripte durchging; das
+    # Skript schreibt "$HOME/ton.log", nicht den vollen Pfad.
     lebend = ["pluggytv.log", "chrome.log", "chromium.log",
-              "bildschirm.log", "wlan-beobachtung.log", "diagnose.log"]
+              "bildschirm.log", "wlan-beobachtung.log", "diagnose.log",
+              "ton.log"]
     for name in lebend:
         pruefe(f"  {name}",
                any(Path(d).name == name for d in alle_dateien))
